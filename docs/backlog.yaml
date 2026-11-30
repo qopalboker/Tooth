@@ -1,0 +1,548 @@
+project: BITA ENDODONTICS
+reference_version: '1.2'
+tasks:
+- id: SET-001
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: ممیزی مخزن و استخراج الزامات
+  goal: ساختار موجود مخزن، وضعیت ابزارها و فاصله آن با مرجع نسخه ۱.۲ را بدون تغییر
+    کد مشخص کن.
+  deps: بدون پیش‌نیاز
+  scope: فقط خواندن؛ بررسی فایل‌ها، دستورات build/test، ساختار اپ‌ها و وضعیت Git.
+    هیچ بازنویسی یا نصب وابستگی بدون اجازه انجام نشود.
+  accept: گزارش معماری فعلی، ریسک‌ها، فایل‌های موجود/غایب و پیشنهاد قدم بعد ارائه
+    شود؛ هیچ فایل محصولی تغییر نکرده باشد.
+  tests: ثبت خروجی audit و تأیید صحت دستورات قابل اجرا.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: SET-002
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: ثبت تصمیم‌های معماری و تصمیم‌های باز (ADR)
+  goal: تصمیم‌های قطعی نسخه ۱.۲ را از موارد باز جدا کن تا ایجنت چیزی را خودسرانه نهایی
+    نکند.
+  deps: SET-001
+  scope: ساخت ADR برای Modular Monolith، Next.js، Go، PostgreSQL، Redis، WebSocket،
+    Zibal، Kavenegar، Docker و جداسازی پنل‌ها؛ ساخت فهرست OPEN_DECISIONS.
+  accept: هر تصمیم وضعیت Confirmed / Proposed / Open داشته باشد؛ مالک تصمیم و اثر
+    آن مشخص باشد. موارد مالی، حریم خصوصی و مجوزها بدون تأیید انسانی قطعی نشوند.
+  tests: بازبینی تطبیق ADRها با PRODUCT_REFERENCE_v1.2.md.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: SET-003
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: ERD، State Machines و ماتریس مجوزها
+  goal: مدل داده و وضعیت‌های دامنه را پیش از کدنویسی طراحی کن.
+  deps: SET-002
+  scope: ERD برای بیمار، کارمند، Conversation، Message، Attachment، InternalNote،
+    Appointment، AppointmentRequest، SlotHold، Payment/Refund، PartnerProgram، WalletLedger
+    و AuditLog؛ نمودار وضعیت مشاوره/رزرو/تغییر/لغو و ماتریس Permission.
+  accept: شروع مشاوره فقط Conversation بسازد؛ AppointmentRequest فقط برای رزرو/تغییر/لغو
+    باشد؛ دسترسی‌ها ریزدانه باشند؛ مدل کیف پول تا تعیین مالکیت، تصمیم‌نشده بماند.
+  tests: بازبینی سناریوهای عادی، رد رزرو، پرداخت صفر، تکرار Callback، لغو و تغییر
+    زمان.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: SET-004
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: قراردادهای REST و WebSocket
+  goal: قرارداد API و رویدادهای Real-time را پیش از پیاده‌سازی هماهنگ کن.
+  deps: SET-003
+  scope: تعریف endpointها، request/response، خطاها، pagination، idempotency، مجوز
+    هر عملیات و رویدادهای WebSocket؛ نسخه‌بندی /api/v1/.
+  accept: قراردادها شامل auth، patients، conversations، messages، attachments، appointments،
+    calendar، payments، partner coverage، wallet (پس از تصمیم)، content و analytics
+    باشند.
+  tests: اعتبارسنجی schemaها و سناریوهای منفی/عدم مجوز.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: SET-005
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: نمونه فنی پرریسک (Technical Spikes)
+  goal: ریسک‌های Go/WebSocket/آپلود/OTP/پرداخت را با نمونه کوچک کاهش بده.
+  deps: SET-004
+  scope: نمونه مجزا برای WebSocket و reconnect، آپلود خصوصی S3-compatible، Kavenegar
+    adapter با mock، Zibal sandbox merchant `zibal`، job worker و migration tooling.
+  accept: نتایج، انتخاب کتابخانه‌ها، محدودیت‌ها و ADR ثبت شوند؛ نمونه فنی به کد Production
+    نشت نکند.
+  tests: اجرای تست اتصال، retry، idempotency، خطای سرویس و verify آزمایشی بدون پرداخت
+    واقعی.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: SET-006
+  phase: ۰ — تحلیل و آماده‌سازی
+  title: Design System و وایرفریم Responsive
+  goal: قواعد بصری و تجربه کاربری را از مرجع V6 به Design System قابل پیاده‌سازی تبدیل
+    کن.
+  deps: SET-001
+  scope: توکن‌های رنگ/تایپوگرافی/spacing، اجزای پایه، صفحه عمومی، پنل بیمار، پنل کارکنان،
+    چت و تقویم در موبایل/تبلت/دسکتاپ؛ رزرو مستقیم در سایت عمومی ممنوع.
+  accept: حالت‌های loading/empty/error/offline/reconnecting/success مشخص باشند؛ RTL/LTR
+    و prefers-reduced-motion لحاظ شوند.
+  tests: بازبینی وایرفریم در عرض‌های موبایل، تبلت و دسکتاپ.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-001
+  phase: ۱ — زیرساخت و اسکلت
+  title: ساخت Monorepo و قرارداد Workspace
+  goal: ساختار مخزن مطابق معماری محصول ایجاد کن.
+  deps: SET-002, SET-006
+  scope: ساخت apps/site، apps/staff، apps/api، packages/ui، docs، scripts و تنظیمات
+    workspace؛ انتخاب package manager با ADR.
+  accept: اپ‌های سایت عمومی/بیمار و کارکنان جدا build شوند؛ UI shared باشد؛ ساختار
+    Go Modular Monolith حفظ شود.
+  tests: اجرای install، lint، typecheck و build اولیه.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-002
+  phase: ۱ — زیرساخت و اسکلت
+  title: Docker Compose توسعه
+  goal: محیط توسعه تکرارپذیر و قابل راه‌اندازی با یک فرمان بساز.
+  deps: INF-001, SET-005
+  scope: Dockerfile چندمرحله‌ای برای frontend و Go؛ Compose برای site، staff، api،
+    worker، PostgreSQL، Redis، MinIO و در صورت نیاز reverse proxy؛ volume، شبکه خصوصی،
+    healthcheck و health dependencies.
+  accept: '`docker compose up --build` از محیط پاک بالا بیاید؛ پورت‌های داخلی غیرضروری
+    public نباشند؛ Secret داخل image نباشد؛ API و Worker جدا اجرا شوند.'
+  tests: تست از صفر، healthcheck، restart و پایداری volume.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-003
+  phase: ۱ — زیرساخت و اسکلت
+  title: CI و کیفیت کد
+  goal: کنترل کیفیت خودکار برای هر تغییر ایجاد کن.
+  deps: INF-001
+  scope: Pipeline برای Go tests/vet/lint، frontend lint/typecheck/test/build، بررسی
+    migration و Docker build.
+  accept: Pull request بدون عبور از کنترل‌های پایه قابل ادغام نباشد؛ نسخه‌ها در lockfile
+    تثبیت شوند.
+  tests: اجرای CI روی یک PR آزمایشی شامل شکست عمدی و اصلاح آن.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-004
+  phase: ۱ — زیرساخت و اسکلت
+  title: اسکلت Go API و Worker
+  goal: برنامه Go را با لایه‌بندی دامنه، transport و infrastructure راه‌اندازی کن.
+  deps: INF-001, SET-005
+  scope: config، structured logging، graceful shutdown، health/readiness endpoints،
+    Chi router در صورت تأیید spike، API versioning و entrypoint مجزای worker.
+  accept: API و Worker به‌صورت process جدا از یک codebase اجرا شوند؛ خطاها و shutdown
+    مدیریت شوند؛ منطق دامنه به handlerها نچسبد.
+  tests: unit tests، health tests، build هر دو process.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-005
+  phase: ۱ — زیرساخت و اسکلت
+  title: PostgreSQL، migration و داده ساختگی
+  goal: دیتابیس قابل تکامل و seedهای امن ایجاد کن.
+  deps: INF-004, SET-003
+  scope: مهاجرت‌های versioned، seed فقط برای development، factory/fixtures ساختگی
+    و اتصال Redis/MinIO.
+  accept: هیچ داده واقعی بیمار در seed نباشد؛ migrationها قابل اجرا و rollback policy
+    مشخص داشته باشند.
+  tests: تست migrate up، ساخت دیتابیس پاک، seed و backup/restore آزمایشی.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: INF-006
+  phase: ۱ — زیرساخت و اسکلت
+  title: اسکلت Next.js و Design Tokens
+  goal: اسکلت رابط عمومی/بیمار و پنل کارکنان را بساز.
+  deps: INF-001, SET-006
+  scope: apps/site و apps/staff، packages/ui، routing پایه، RTL/LTR، فونت و Design
+    Tokens؛ layoutهای responsive بدون داده واقعی.
+  accept: دو اپ از هم جدا build/deploy شوند؛ در موبایل و دسکتاپ layout نشکند؛ هیچ
+    لینک ورود staff در سایت عمومی نباشد.
+  tests: lint، typecheck، build و visual smoke test در viewportهای تعریف‌شده.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-001
+  phase: ۲ — هویت و پنل‌ها
+  title: ورود بیمار با OTP کاوه‌نگار
+  goal: ورود Passwordless بیمار را پیاده‌سازی کن.
+  deps: INF-004, INF-005
+  scope: شماره normalize، ارسال OTP از adapter، Redis TTL، rate-limit، verify، ایجاد/بازیابی
+    حساب و نشست Secure HttpOnly.
+  accept: OTP یک‌بارمصرف و کوتاه‌عمر باشد؛ محدودیت شماره/IP و تلاش اعمال شود؛ کد/شماره/توکن
+    در log یا analytics افشا نشود.
+  tests: تست کد صحیح/غلط/منقضی/تکراری، resend، rate-limit و adapter mock.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-002
+  phase: ۲ — هویت و پنل‌ها
+  title: ورود کارکنان و نشست مستقل
+  goal: ورود username/password را فقط در پنل کارکنان بساز.
+  deps: INF-004, INF-005
+  scope: StaffAccount، Argon2id، login/logout، session rotation، lockout/rate-limit
+    و جداسازی cookie/session از بیمار.
+  accept: ورود staff در رابط بیمار نمایش داده نشود؛ حساب توسط سوپرادمین مدیریت شود؛
+    password خام هرگز ذخیره/log نشود.
+  tests: تست brute-force controls، session fixation، logout و جداسازی نشست‌ها.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-003
+  phase: ۲ — هویت و پنل‌ها
+  title: RBAC و Permission Enforcement
+  goal: مجوزها را در Backend اعمال کن و UI را با آن همگام کن.
+  deps: AUTH-002, SET-003
+  scope: role/permission registry، middleware/policy، مجوزهای patient.read، attachment.read،
+    appointment.approve، internal_note.create و wallet.read پس از تصمیم.
+  accept: هر endpoint و WebSocket subscription مجوز سمت سرور داشته باشد؛ پنهان‌کردن
+    دکمه تنها کنترل نباشد؛ denialها تست شوند.
+  tests: تست ماتریسی تمام نقش‌ها برای مجوز مجاز/غیرمجاز.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-004
+  phase: ۲ — هویت و پنل‌ها
+  title: پروفایل بیمار و پنل چهار تب
+  goal: پنل بیمار را با چهار تب نهایی بساز.
+  deps: AUTH-001, INF-006
+  scope: Dashboard، Chat shell، Requests shell و Settings؛ پروفایل، تنظیمات زبان/اعلان،
+    نشست‌ها و ورود به مشاوره جدید.
+  accept: چهار تب دقیقاً مطابق مرجع باشند؛ Requests فقط رزرو/تغییر/لغو را نشان دهد؛
+    بیمار password field نداشته باشد.
+  tests: تست route guards، empty states، responsive و دسترسی به داده بیمار دیگر.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-005
+  phase: ۲ — هویت و پنل‌ها
+  title: پنل کارکنان و جست‌وجوی کاربران
+  goal: چهار تب مشترک کارکنان و بخش کاربران را بساز.
+  deps: AUTH-002, AUTH-003, INF-006
+  scope: Dashboard، Chat، Requests، Settings؛ فهرست بیماران، سرچ نام/موبایل، فیلتر
+    و دسترسی به پرونده بر اساس مجوز.
+  accept: هر نقش فقط داده مجاز ببیند؛ جست‌وجو در Backend مجوز و pagination اعمال کند؛
+    در mobile جدول به کارت/لیست تبدیل شود.
+  tests: تست دسترسی نقش‌ها، pagination/search و responsive.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: AUTH-006
+  phase: ۲ — هویت و پنل‌ها
+  title: پروفایل کامل بیمار و Audit Timeline
+  goal: پرونده تجمیعی بیمار را در پنل کارکنان ایجاد کن.
+  deps: AUTH-003, AUTH-005
+  scope: پروفایل، گفتگوها، تصاویر/فایل‌ها، نوبت‌ها، Activity Timeline و Internal Notes
+    جداگانه؛ ثبت اقدام‌کننده/زمان.
+  accept: یادداشت داخلی برای بیمار قابل مشاهده نباشد؛ دسترسی به هر بخش جداگانه کنترل
+    شود؛ تغییرات حساس audit شوند.
+  tests: تست عدم نشت یادداشت، مجوز فایل/چت و timeline correctness.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: WEB-001
+  phase: ۳ — سایت عمومی و محتوا
+  title: پیاده‌سازی Homepage مطابق V6 بدون رزرو
+  goal: صفحه اصلی کارفرما را به نسخه عملیاتی و بدون رزرو مستقیم تبدیل کن.
+  deps: INF-006
+  scope: Hero تمام‌عرض، مزیت‌ها، خدمات، معرفی پزشک، CTA مشاوره، تجربه بیماران، CTA
+    پایانی و Footer؛ حذف لینک/بخش/فرم booking و همه CTAهای رزرو.
+  accept: تنها CTA عملیاتی شروع مشاوره باشد؛ پس از کلیک بیمار احراز هویت می‌شود؛ نظرات
+    نمونه منتشر نشوند؛ تصاویر و رزومه با محتوا تأییدشده جایگزین شوند.
+  tests: visual tests، لینک‌های بدون مقصد، تست موبایل/دسکتاپ و تست عدم وجود booking
+    CTA.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: WEB-002
+  phase: ۳ — سایت عمومی و محتوا
+  title: صفحات عمومی خدمات و پزشک
+  goal: صفحات معرفی خدمات و پزشک را تکمیل کن.
+  deps: WEB-001
+  scope: صفحه About، خدمات مستقل، تصاویر آموزشی، FAQ مرتبط، CTA مشاوره و اطلاعات مطب.
+  accept: محتوا قابل مدیریت، قابل ایندکس و فاقد ادعای پزشکی تأییدنشده باشد؛ CTAها
+    به مشاوره بروند نه رزرو.
+  tests: تست route، metadata، لینک داخلی و responsive.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: WEB-003
+  phase: ۳ — سایت عمومی و محتوا
+  title: مدیریت محتوا در پنل اختصاصی
+  goal: ماژول محتوا برای صفحات، خدمات، مقالات، FAQ و نظرات بساز.
+  deps: AUTH-003, AUTH-005
+  scope: CRUD با نقش‌های مجاز، draft/publish، مدیریت رسانه عمومی، دسته‌بندی و ترتیب
+    نمایش.
+  accept: WordPress استفاده نشود؛ محتوای عمومی از پنل اختصاصی مدیریت شود؛ نظرات تنها
+    پس از تأیید و رضایت منتشر شوند.
+  tests: تست مجوز، انتشار/لغو انتشار و CRUD محتوا.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: WEB-004
+  phase: ۳ — سایت عمومی و محتوا
+  title: دو‌زبانه، SEO و عملکرد
+  goal: فارسی/انگلیسی و SEO صفحات عمومی را اجرا کن.
+  deps: WEB-002, WEB-003
+  scope: RTL/LTR، URL و metadata هر زبان، sitemap، robots، canonical، structured data
+    مناسب و بهینه‌سازی تصویر.
+  accept: صفحات خصوصی noindex باشند؛ صفحات عمومی crawlable باشند؛ انتشار هر زبان مستقل
+    باشد.
+  tests: تست SEO metadata، sitemap، language alternates و Lighthouse baseline.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: WEB-005
+  phase: ۳ — سایت عمومی و محتوا
+  title: تحلیل منبع ورودی و GA4/GSC
+  goal: منبع جذب بازدیدکننده را با حفظ حریم خصوصی اندازه بگیر.
+  deps: WEB-001, AUTH-001, SET-002
+  scope: GA4 و Search Console فقط طبق سیاست حریم خصوصی روی صفحات عمومی؛ first/last
+    touch و UTM در دیتابیس داخلی با شناسه ناشناس؛ dashboard گزارش تجمیعی.
+  accept: Direct/Unknown، Organic، Social و campaignها قابل گزارش باشند؛ PII، سلامت،
+    پیام، موبایل و شناسه بیمار به GA4 ارسال نشود.
+  tests: تست UTM، referrer، first/last attribution و بررسی payload شبکه برای عدم PII.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-001
+  phase: ۴ — چت و رسانه
+  title: شروع مشاوره و ساخت Conversation
+  goal: CTA مشاوره را به ایجاد گفتگوی واقعی متصل کن.
+  deps: AUTH-001, AUTH-004, SET-003
+  scope: فرم اولیه کمینه، شرح مشکل، consent، فایل اولیه و ایجاد Conversation؛ redirect
+    به همان چت.
+  accept: شروع مشاوره فقط Conversation ایجاد کند و AppointmentRequest نسازد؛ کنترل
+    تکراری‌بودن گفتگو طبق تصمیم مصوب اجرا شود.
+  tests: تست create conversation، duplicate policy، consent و مالکیت گفتگو.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-002
+  phase: ۴ — چت و رسانه
+  title: Inbox و مدیریت گفتگو در پنل کارکنان
+  goal: لیست گفتگوهای مجاز و assign/filters را بساز.
+  deps: AUTH-003, AUTH-005, CHAT-001
+  scope: inbox، status، assignee، unread، search/filter، ورود به پرونده از چت.
+  accept: گفتگوها براساس مجوز و انتساب نمایش داده شوند؛ دستیار/منشی محدودیت‌های مصوب
+    را رعایت کنند.
+  tests: تست authorization، assignment و فیلترها.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-003
+  phase: ۴ — چت و رسانه
+  title: WebSocket، پیام زنده و بازیابی
+  goal: قابلیت پیام‌رسانی Real-time را پیاده کن.
+  deps: CHAT-001, CHAT-002, SET-005
+  scope: WebSocket auth، send/receive، event IDs، ACK، read receipts، typing/presence
+    در صورت نیاز، reconnect و sync پس از قطع اتصال.
+  accept: پیام قبل از broadcast پایدار ذخیره شود؛ duplicate event کنترل شود؛ بعد از
+    reconnect تاریخچه با سرور همگام شود.
+  tests: تست multi-client، قطع و وصل شبکه، duplicate delivery و ordering.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-004
+  phase: ۴ — چت و رسانه
+  title: آپلود خصوصی و پیوست‌ها
+  goal: مدیریت فایل‌های بیمار را امن پیاده کن.
+  deps: INF-005, AUTH-003, CHAT-001
+  scope: S3/MinIO private bucket، presigned URL کوتاه‌عمر، MIME sniffing، size/type
+    allowlist، metadata، محدودیت مالکیت و اسکن در صورت دسترس.
+  accept: هیچ فایل پزشکی Public URL نداشته باشد؛ دسترسی دانلود در Backend کنترل شود؛
+    فایل WebSocket منتقل نشود.
+  tests: تست حدس URL، انقضای لینک، نوع فایل جعلی، اندازه و دسترسی بیمار دیگر.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-005
+  phase: ۴ — چت و رسانه
+  title: ارسال تصویر و ویس در چت
+  goal: تجربه ارسال مدیا شبیه پیام‌رسان را تکمیل کن.
+  deps: CHAT-003, CHAT-004
+  scope: Image preview، upload progress، MediaRecorder برای voice note، پخش درون چت،
+    waveform/مدت‌زمان، خطای upload و retry.
+  accept: فایل ابتدا در Storage خصوصی قرار گیرد و فقط metadata از WebSocket ارسال
+    شود؛ UI در موبایل smooth باشد.
+  tests: تست مجوز میکروفون، فرمت پشتیبانی‌شده، قطع upload، retry و playback.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: CHAT-006
+  phase: ۴ — چت و رسانه
+  title: یادداشت داخلی تیم
+  goal: کامنت محرمانه را از پیام بیمار جدا کن.
+  deps: AUTH-006, CHAT-002
+  scope: ثبت/ویرایش در محدوده مجاز یا فقط append-only طبق تصمیم، دسته‌بندی، نویسنده،
+    تاریخ و موضوع مرتبط.
+  accept: InternalNote هرگز به بیمار broadcast یا در endpointهای بیمار برنگردد؛ همه
+    تغییرات audit شوند.
+  tests: تست API response، websocket payload و patient view برای عدم افشا.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: APT-001
+  phase: ۵ — تقویم و پرداخت
+  title: تنظیم ساعات کاری و استثناها
+  goal: پنل مدیریت تقویم را پیاده کن.
+  deps: AUTH-003, SET-003
+  scope: روزهای کاری، چند بازه روز، زمان شروع/پایان، فاصله شروع Slot، مدت خدمت، استراحت،
+    تعطیلات، ظرفیت و رزرو دستی.
+  accept: فاصله Slot و مدت خدمت مستقل باشند؛ تغییر تنظیمات روی نوبت‌های ثبت‌شده گذشته
+    اثر مخرب نگذارد.
+  tests: تست timezone Asia/Tehran، تعطیلات، بازه‌های هم‌پوشان و duration.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: APT-002
+  phase: ۵ — تقویم و پرداخت
+  title: تولید Slot و قفل هم‌زمانی
+  goal: زمان‌های آزاد را با جلوگیری از double booking مدیریت کن.
+  deps: APT-001, INF-005
+  scope: availability API، calendar day/week/month/list، SlotHold با انقضا، transaction/constraint
+    دیتابیس و آزادسازی hold منقضی.
+  accept: دو بیمار نتوانند یک Slot با ظرفیت تکمیل‌شده بگیرند؛ hold هنگام پرداخت منقضی
+    و پاک شود؛ زمان سرور منبع حقیقت باشد.
+  tests: تست concurrent booking، expiration race و timezone edge cases.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: APT-003
+  phase: ۵ — تقویم و پرداخت
+  title: قفل دسترسی رزرو و انتخاب طرف قرارداد
+  goal: رزرو را فقط بعد از اقدام پزشک باز کن و تعرفه را محاسبه کن.
+  deps: CHAT-002, APT-002, SET-002
+  scope: اقدام visit-required در چت؛ فهرست طرف‌های قرارداد قابل فعال/غیرفعال؛ محاسبه
+    قیمت پایه ۲۰۰٬۰۰۰ تومان/تعرفه طرف قرارداد؛ تایید اجباری همراه داشتن دفترچه/مدرک.
+  accept: قبل از visit-required رزرو API و UI غیرقابل دسترس باشد؛ مبلغ صفر یا مبلغ
+    دیگر قابل تنظیم باشد؛ snapshot تعرفه در رزرو ذخیره شود.
+  tests: تست bypass مستقیم API، partner inactive، price zero/positive و consent checkbox.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: PAY-001
+  phase: ۵ — تقویم و پرداخت
+  title: Zibal Adapter و پرداخت امن
+  goal: پرداخت آنلاین را از طریق زیبال اجرا کن.
+  deps: SET-005, APT-002
+  scope: Adapter برای request/callback/verify/refund، Merchant آزمایشی `zibal` فقط
+    در staging، مبلغ و واحد، idempotency و reconciliation.
+  accept: موفقیت فقط پس از Verify سمت سرور ثبت شود؛ Callback تکراری/جعلی پذیرفته نشود؛
+    Production merchant از secret environment بیاید.
+  tests: تست sandbox، مبلغ اشتباه، callback تکراری، timeout، verify fail و تراکنش
+    معلق.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: APT-004
+  phase: ۵ — تقویم و پرداخت
+  title: ایجاد AppointmentRequest پس از پرداخت/مبلغ صفر
+  goal: پس از انتخاب Slot و تعیین مبلغ درخواست رزرو ایجاد کن.
+  deps: APT-003, PAY-001
+  scope: 'برای مبلغ مثبت: پرداخت موفق و Verify؛ مبلغ صفر: بدون درگاه؛ ساخت درخواست
+    در حالت pending approval و اتصال به Conversation/Patient/Slot.'
+  accept: هیچ AppointmentRequest قبل از visit-required ساخته نشود؛ پس از پرداخت یا
+    مبلغ صفر request ساخته شود؛ Slot طبق وضعیت تا تصمیم نگه داشته شود.
+  tests: تست پرداخت مثبت/صفر، idempotency، انقضای hold و rollback.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: APT-005
+  phase: ۵ — تقویم و پرداخت
+  title: تأیید، رد، لغو و تغییر نوبت
+  goal: چرخه درخواست‌های نوبت را با ثبت اقدام‌کننده تکمیل کن.
+  deps: APT-004, AUTH-003
+  scope: تب درخواست‌ها با سه دسته رزرو/تغییر/لغو، approve/reject، reason، previous/new
+    slot، audit trail و حفظ زمان قبلی تا تصمیم نهایی.
+  accept: فقط مجازها اقدام کنند؛ actor/time/reason/before-after ثبت شود؛ سیاست refund
+    طبق تصمیم مصوب اجرا شود.
+  tests: تست approval، rejection، duplicate action، reschedule conflict و cancellation
+    policy.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: PAY-002
+  phase: ۵ — تقویم و پرداخت
+  title: کیف پول/دفتر مالی و ledger
+  goal: دفتر مالی قابل ممیزی را پیاده کن؛ فقط پس از تصمیم مالکیت و قواعد لغو.
+  deps: APT-005, SET-002
+  scope: WalletAccount و append-only Ledger، credit/debit/adjustment/refund، balance
+    projection، مجوز wallet.read و نمایش header فقط در صورت مجوز.
+  accept: هر تراکنش مرجع و دلیل داشته باشد؛ موجودی از ledger قابل بازسازی باشد؛ رکورد
+    مالی پاک/ویرایش مستقیم نشود؛ پزشک دسترسی پیش‌فرض طبق مرجع داشته باشد.
+  tests: تست جمع ledger، تکرار webhook، برگشت، adjustment و مجوز نمایش.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: NOTIF-001
+  phase: ۵ — تقویم و پرداخت
+  title: اعلان‌ها و یادآوری‌ها
+  goal: پیام‌های رویدادی و زمان‌بندی را پیاده کن.
+  deps: AUTH-001, CHAT-003, APT-005
+  scope: اعلان داخل پنل، SMS Kavenegar adapter، templates، retry/backoff، schedule
+    reminders و preference.
+  accept: پیامک حاوی اطلاعات پزشکی/محتوای گفتگو نباشد؛ ارسال تکراری کنترل شود؛ شکست
+    سرویس در صف retry شود.
+  tests: تست template، retry، idempotency و عدم درج PII حساس در log.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: QA-001
+  phase: ۶ — کیفیت و انتشار
+  title: تست End-to-End جریان اصلی
+  goal: جریان کامل بیمار را از مشاوره تا نوبت با تست خودکار پوشش بده.
+  deps: CHAT-005, APT-005, PAY-001
+  scope: سناریوی شروع مشاوره، چت، علامت نیاز به مراجعه، انتخاب طرف قرارداد، Slot،
+    پرداخت/صفر، تأیید کارمند و اعلان.
+  accept: مسیر موفق و خطاها در staging قابل تکرار باشند؛ هیچ رزرو مستقیم از Home قابل
+    انجام نباشد.
+  tests: E2E در viewport موبایل/دسکتاپ و تست API integration.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: QA-002
+  phase: ۶ — کیفیت و انتشار
+  title: بازبینی امنیت و حریم خصوصی
+  goal: امنیت کل محصول را قبل از داده واقعی بررسی کن.
+  deps: AUTH-003, CHAT-004, PAY-002
+  scope: Threat model، auth/session، RBAC، IDOR، upload, CSRF/CORS، rate limits، audit،
+    backup، secrets، analytics payload.
+  accept: فایل/پرونده/گفتگو بین بیماران نشت نکند؛ اطلاعات سلامت به ابزارهای عمومی
+    تحلیل ارسال نشود؛ مشکلات Critical/High رفع شوند.
+  tests: security test suite و گزارش remediation؛ در صورت نیاز بررسی متخصص مستقل.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: QA-003
+  phase: ۶ — کیفیت و انتشار
+  title: Responsive، دسترس‌پذیری و عملکرد
+  goal: همه صفحات و چهار تب پنل‌ها را در نمایشگرهای مختلف بررسی کن.
+  deps: WEB-004, AUTH-004, AUTH-005, CHAT-005
+  scope: تست عرض‌های موبایل کوچک، تبلت و دسکتاپ؛ keyboard/focus/reduced motion، chat
+    performance، تصاویر و Core Web Vitals.
+  accept: بدون overflow/interaction blocker؛ چت موبایل با keyboard/Safe Area درست
+    کار کند؛ loading/error/empty states موجود باشند.
+  tests: visual regression/smoke tests و performance baseline.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: OPS-001
+  phase: ۶ — کیفیت و انتشار
+  title: مانیتورینگ، بکاپ و بازیابی
+  goal: قابلیت نگهداری و بازیابی Production را آماده کن.
+  deps: INF-002, INF-005
+  scope: structured logs بدون PII، metrics/alerts، DB backup، object storage backup،
+    restore drill، retention policy و incident notes.
+  accept: بکاپ طبق برنامه انجام شود و restore واقعی آزمایش شود؛ secrets/logs امن باشند.
+  tests: اجرای restore drill در staging و ثبت نتیجه.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: OPS-002
+  phase: ۶ — کیفیت و انتشار
+  title: استقرار Staging و Production با Docker
+  goal: استقرار کنترل‌شده را آماده کن.
+  deps: INF-002, INF-003, QA-001, QA-002, OPS-001
+  scope: Compose/production config، Nginx/TLS، env secrets، healthchecks، migration
+    gate، rollback procedure، محدودیت شبکه و deployment.
+  accept: هیچ secret در image/repo نباشد؛ API و worker جدا باشند؛ staging با merchant
+    تست؛ production فقط با credential واقعی و تایید انسانی.
+  tests: تست deploy از نسخه پاک، migration، rollback و smoke test.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: OPS-003
+  phase: ۶ — کیفیت و انتشار
+  title: تحویل، مستندسازی و آموزش
+  goal: پروژه را برای بهره‌برداری تحویل بده.
+  deps: OPS-002, QA-003
+  scope: راهنمای کاربری نقش‌ها، راهنمای استقرار، runbook backup/restore، API docs،
+    حساب‌های اولیه، انتقال دسترسی‌ها و آموزش.
+  accept: کارفرما بتواند عملیات روزمره، محتوا، ساعات کاری، طرف قرارداد و کاربران را
+    از پنل مدیریت کند؛ تحویل source، دسترسی و مستندات کامل باشد.
+  tests: چک‌لیست UAT امضاشده و تست سناریوهای اصلی توسط کارفرما.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: FUT-001
+  phase: ۷ — توسعه آتی (خارج از MVP)
+  title: چندپزشکی و پزشکان همکار
+  goal: ساختار چندپزشکی و تخصیص پرونده/تقویم را در آینده توسعه بده.
+  deps: OPS-003 و تصمیم محصول جدید
+  scope: تخصیص پرونده، پزشک همکار، ارجاع و چند تقویم بدون شکستن هسته فعلی.
+  accept: نیازمندی، مجوز، tenant boundary و مدل مالی جدید پیش از کدنویسی مصوب شوند.
+  tests: تست جداسازی اطلاعات پزشکان و ارجاع.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.
+- id: FUT-002
+  phase: ۷ — توسعه آتی (خارج از MVP)
+  title: PWA/اپلیکیشن و ارتباط ویدیویی
+  goal: قابلیت‌های اپ و تماس زنده را به‌عنوان فاز مستقل بررسی کن.
+  deps: OPS-003
+  scope: PWA/mobile clients، push، WebRTC/video و معماری media signaling.
+  accept: فاز فقط با scope و threat model جدید شروع شود؛ voice note فعلی با تماس صوتی/تصویری
+    اشتباه گرفته نشود.
+  tests: Prototype شبکه، permission و کیفیت تماس.
+  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
+    کن و تصمیم لازم را در گزارش بنویس.

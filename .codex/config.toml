@@ -1,0 +1,10 @@
+# Codex project configuration for BITA ENDODONTICS.
+# Loaded only after the user trusts this repository.
+# Workspace edits/tests are allowed; network and out-of-workspace actions
+# remain approval-gated.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+allow_login_shell = false
+
+[sandbox_workspace_write]
+network_access = false
