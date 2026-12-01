@@ -1,0 +1,14 @@
+.git
+.github
+.codex
+.aws
+.ssh
+**/.env*
+**/node_modules
+**/.next
+**/*.pem
+**/*.key
+**/*.log
+**/*.tsbuildinfo
+coverage
+harness

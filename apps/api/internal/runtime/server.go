@@ -40,8 +40,9 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		return err
 	}
 	var check transport.Readiness
+	var services *platform.Services
 	if enabled {
-		services, err := platform.Open(settings)
+		services, err = platform.Open(settings)
 		if err != nil {
 			return err
 		}
@@ -51,7 +52,9 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 	var handler http.Handler
 	switch component {
 	case config.API:
-		handler = transport.API(check)
+		router := transport.API(check)
+		registerFoundation(router, cfg.Environment, services)
+		handler = router
 	case config.Worker:
 		handler = transport.Worker(check)
 	default:

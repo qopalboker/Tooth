@@ -34,3 +34,5 @@ npm run build
 ```
 
 برای build هر اپ از `npm run build --workspace @bita/site` یا `npm run build --workspace @bita/staff` استفاده کنید. UI مشترک در `packages/ui` و ماژول Backend در `apps/api` قرار دارد. [ADR فاز ۱](docs/ADR_PHASE_01_FA.md)
+
+محیط کامل توسعه با Docker Compose و داده ساختگی در [راهنمای Compose](docs/DEVELOPMENT_COMPOSE_FA.md) آمده است.
