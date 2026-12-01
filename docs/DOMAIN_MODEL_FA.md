@@ -33,6 +33,7 @@ erDiagram
     CAPACITY_CLAIM o|--o| APPOINTMENT : protects
     PAYMENT ||--o{ REFUND_REQUEST : backs
     STAFF_ACCOUNT ||--o{ STAFF_AUDIT : acts
+    STAFF_ACCOUNT ||--o{ INTERNAL_NOTE_AUDIT : acts
     DOMAIN_EVENT ||--o{ NOTIFICATION : triggers
 ```
 
@@ -45,14 +46,15 @@ erDiagram
 | Conversation | patient_id، tooth_set canonical، issue_type_code، عنوان، وضعیت، علت بسته‌شدن و ترتیب پیام. کلید مجموعه با حذف تکرار، مرتب‌سازی شناسه‌های معتبر و نمایش canonical بدون ابهام ساخته می‌شود. نوع مشکل کد ثابت است. |
 | Message / ConversationRead | ترتیب افزایشی در همان گفتگو و UNIQUE روی (conversation_id, seq). قید ارسال تکراری روی (conversation_id, sender_realm, sender_id, client_message_id). cursor خواندن جداگانه با UNIQUE روی (conversation_id, staff_id)، به‌روزرسانی با max. cursor بیمار جداست. |
 | Attachment | scope گفتگو، uploader، storage_key غیرقابل‌حدس و یکتا، MIME واقعی، اندازه، وضعیت و پیوند اختیاری به پیام. FK مرکب scope سازگار را کنترل می‌کند. فایل آماده حداکثر به یک پیام متصل می‌شود. برای آپلود اختیاری قبل از OTP فقط مرجع موقت متصل به draft با دسترسی صفر به افراد دیگر قابل طرح است؛ جزئیات retention با OD-18/19 تعیین می‌شود. |
-| InternalNote | patient_id، author_staff_id، متن جاری، زمان ایجاد. هیچ FK به گفتگو یا نوبت ندارد. ویرایش نسخه قبلی متن و حذف رونوشت متن در Audit نمی‌سازد. سیاست نگهداری OD-19 و جزئیات فیلدهای Audit مطابق OD-21 بررسی شود. |
+| InternalNote | patient_id، author_staff_id، متن جاری، زمان ایجاد و نسخه. هیچ FK به گفتگو یا نوبت ندارد. حذف متن جاری را پاک می‌کند و شناسه برای cursor و جلوگیری از بازسازی در retry ثبت حفظ می‌شود. سیاست جامع نگهداری تابع OD-19 است. |
 | VisitEligibility | conversation_id یکتا، patient_id متناظر، ثبت‌کننده مجاز و زمان. خواندن Slot نیازمند بررسی مجدد مالکیت، حساب و شرایط جاری است. |
 | Calendar / Rule / Exception | قاعده روزهای هفته و بازه‌های محلی، چند بازه/استراحت، تعطیلی و تغییر روز مشخص. فواصل شروع و مدت مستقل‌اند. مدت پیش‌فرض قابل تنظیم ۶۰ دقیقه؛ ظرفیت و بازه طبق OD-05. تغییر rule شناسه/زمان نوبت موجود را بازنویسی نمی‌کند. |
 | CapacityClaim / SlotHold | منبع، واحد ظرفیت، بازه نیمه‌باز [start,end)، مالک جاری؛ Hold زمان انقضا، وضعیت و پیوند به Attempt دارد. رزرو در انتظار مانند یک claim پایدار است. |
 | BookingAttempt / AppointmentRequest / Appointment | Attempt شناسه و snapshot زمان/دفترچه/مبلغ؛ Request نوع booking/reschedule/cancel، وضعیت/نسخه، دلیل، شناسه‌های زمان قبلی و پیشنهادی و پیوند نوبت در صورت وجود؛ Appointment زمان فعلی/تاریخی و منبع. شناسه Attempt برای ساخت یک Request یکتا است. |
 | Payment / RefundRequest | Payment دارای merchant mode، trackId یکتا در محیط، مبلغ صحیح عدد صحیح به تومان، مرجع Verify و وضعیت تطبیق است. RefundRequest به پرداخت و مورد لغو وصل است؛ یک درخواست برای هر مورد واجد شرایط و حداکثر یک ثبت عودت نهایی برای همان بیعانه. پرداخت بیرونی جدا از ثبت فرم دستی است. |
 | Notification / DomainEvent | event_id یکتا و داده حداقلی، Notification با recipient و مقصد مجاز و UNIQUE روی (event_id, recipient_id). خواندن اعلان مستقل از cursor چت. Outbox در PostgreSQL با تراکنش داده و تحویل تکرارپذیر. |
-| StaffAudit | actor_id، snapshot نقش، action، timestamp، subject مجاز. برای تصمیم نوبت، reason و status_before/after. برای ویرایش/حذف کامنت actor و زمان با فیلد نوع در انتظار OD-21 و بدون متن قبل/بعد. تغییر وضعیت خود حساب در Audit و سابقه زمان/actor ایجاد نمی‌کند. برنامه، لاگ و outbox از کپی متن کامنت یا داده حساس خودداری می‌کنند. |
+| StaffAudit | actor_id، snapshot نقش، action، timestamp، subject مجاز. برای تصمیم نوبت، reason و status_before/after. تغییر وضعیت خود حساب در Audit و سابقه زمان/actor ایجاد نمی‌کند. برنامه، لاگ و outbox از کپی متن کامنت یا داده حساس خودداری می‌کنند. |
+| InternalNoteAudit | طبق OD-21 دقیقاً `operation` با مقدار `Edit` یا `Delete`، `actor_id` و `occurred_at`. تغییر کامنت و ثبت ممیزی در یک تراکنش انجام می‌شوند. |
 | AcquisitionTouch | شناسه بازدید تصادفی، first/last touch مجاز و لینک داخلی محدود به Patient ID پس از رضایت مصوب. خروجی بیرونی داده هویتی یا پزشکی ندارد. |
 
 زمان‌های مطلق `timestamptz` و مقایسه بر مبنای instant هستند. قواعد کاری و نمایش تاریخ/ساعت از IANA `Asia/Tehran` می‌آیند. رندر شمسی تابع UI است. برای عودت، تاریخ واقعی کارمند از زمان ثبت رکورد متمایز است.
@@ -119,6 +121,6 @@ erDiagram
 | انتقال و رد، زمان قبلی آزاد/پر | انتقال ابتدایی زمان قبلی را آزاد می‌کند. بازگردانی فقط با قفل و claim. حالت پر انتخاب جایگزین می‌خواهد. |
 | هم‌زمانی تأیید/رد و ثبت دو نتیجه عودت | CAS فقط یک تصمیم؛ قید پرداخت و مورد لغو ثبت نهایی تکراری را منع می‌کند. |
 | رد عودت بابت حضور در زمان مسدودی | اجرای شاخه به OD-03 وابسته. مدل نوبت جدید برای این وضع فرض نکرده است. |
-| کامنت بدون گفتگو؛ ویرایش سوپرادمین و آمار دو کارمند | FK تنها به بیمار برای کامنت؛ محتوا و فیلدهای حل‌نشده Audit خارج از payload؛ cursor مستقل. |
+| کامنت بدون گفتگو و ویرایش سوپرادمین | کامنت به پرونده بیمار تعلق دارد. ممیزی فقط نوع عملیات، شناسه کارمند و زمان را ثبت می‌کند. cursor کامنت مستقل است. |
 
 این مرور در سطح طراحی است. آزمون DB، migration، API و رقابت اجراشدنی هنگام داشتن بستر تست ساختگی در کارت‌های وابسته انجام می‌شود.

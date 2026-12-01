@@ -29,7 +29,7 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     {patient && !patient.data && <p role="alert">{fa ? "اطلاعات پایه در دسترس نیست." : "Patient details are unavailable."}</p>}
     {account.capabilities.includes("patient.block") && <PatientAccountState locale={locale} initial={state.data} csrf={account.csrf_token} />}
     {notes?.data && <PatientNotes locale={locale} id={id} csrf={account.csrf_token} initial={notes.data}
-      canCreate={account.capabilities.includes("note.create")} />}
+      canCreate={account.capabilities.includes("note.create")} canManage={account.capabilities.includes("note.manage")} />}
     {notes && !notes.data && <p role="alert">{fa ? "کامنت‌ها در دسترس نیستند." : "Internal notes are unavailable."}</p>}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}

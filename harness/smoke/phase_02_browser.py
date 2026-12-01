@@ -68,6 +68,15 @@ def login_patient(page, origin, mobile, code):
     assert page.locator('a[href*="staff"], a[href*="panel."]').count() == 0
 
 
+def open_patient_record(page, mobile):
+    page.get_by_role("searchbox", name="Name or mobile number").fill(mobile)
+    page.get_by_role("button", name="Search", exact=True).click()
+    record = page.get_by_role("link", name=f"بیمار آزمایشی {mobile}")
+    expect(record).to_be_visible()
+    record.click()
+    expect(page.get_by_role("heading", name="بیمار آزمایشی")).to_be_visible()
+
+
 def exercise(page, patient, staff_origin, site_origin, mobile):
     clock = page.get_by_role("link", name="Calendar and Tehran time")
     expect(clock).to_be_visible()
@@ -79,17 +88,14 @@ def exercise(page, patient, staff_origin, site_origin, mobile):
     clock.click()
     expect(page.get_by_role("heading", name="Appointment calendar")).to_be_visible()
     page.get_by_role("link", name="Dashboard").click()
-    page.get_by_role("searchbox", name="Name or mobile number").fill(mobile)
-    page.get_by_role("button", name="Search", exact=True).click()
-    record = page.get_by_role("link", name=f"بیمار آزمایشی {mobile}")
-    expect(record).to_be_visible()
-    record.click()
-    expect(page.get_by_role("heading", name="بیمار آزمایشی")).to_be_visible()
+    open_patient_record(page, mobile)
 
     note = "Synthetic private Phase 2 note"
     page.get_by_label("Note text").fill(note)
     page.get_by_role("button", name="Add note").click()
     expect(page.get_by_text(note, exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Edit note")).to_have_count(0)
+    expect(page.get_by_role("button", name="Delete note")).to_have_count(0)
     expect(page.get_by_text("Record viewed", exact=True)).to_be_visible()
     page.get_by_role("button", name="Block account", exact=True).click()
     expect(page.get_by_role("button", name="Unblock account")).to_be_visible()
@@ -120,6 +126,31 @@ def exercise(page, patient, staff_origin, site_origin, mobile):
     expect(patient).to_have_url(f"{site_origin}/en/portal/login")
 
 
+def manage_note(admin, mobile):
+    open_patient_record(admin, mobile)
+    original = "Synthetic private Phase 2 note"
+    edited = "Edited synthetic private Phase 2 note"
+    note = admin.get_by_role("listitem").filter(has_text=original)
+    note.get_by_role("button", name="Edit note").click()
+    expect(note.get_by_label("Edited note text")).to_have_value(original)
+    note.get_by_label("Edited note text").fill(edited)
+    note.get_by_role("button", name="Save changes").click()
+    expect(admin.get_by_text(edited, exact=True)).to_be_visible()
+    admin.reload()
+    expect(admin.get_by_text(original, exact=True)).to_have_count(0)
+    expect(admin.get_by_text(edited, exact=True)).to_be_visible()
+
+    delete = admin.get_by_role("listitem").filter(has_text=edited).get_by_role("button", name="Delete note")
+    admin.once("dialog", lambda dialog: dialog.dismiss())
+    delete.click()
+    expect(admin.get_by_text(edited, exact=True)).to_be_visible()
+    admin.once("dialog", lambda dialog: dialog.accept())
+    delete.click()
+    expect(admin.get_by_text(edited, exact=True)).to_have_count(0)
+    admin.reload()
+    expect(admin.get_by_text("No internal notes yet.", exact=True)).to_be_visible()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chromium", type=Path, required=True)
@@ -148,6 +179,7 @@ def main():
         login_staff(admin, staff, username, password)
         login_staff(doctor, staff, *create_doctor(admin))
         exercise(doctor, patient, staff, site, mobile)
+        manage_note(admin, mobile)
         browser.close()
     print("Phase 2 Chromium smoke passed at 320, 768 and 1440 pixels")
 

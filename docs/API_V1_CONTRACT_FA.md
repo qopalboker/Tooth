@@ -47,9 +47,12 @@
 | PUT /{realm}/uploads/{id}/content یا PUT /public/consultation-drafts/{id}/uploads/{upload_id}/content | actor و مجوز موقت bind شده؛ stream → 202 اعتبارسنجی | محدودیت بایت قبل از پذیرش، MIME واقعی و quarantine. طراحی proxy bounded تا تأیید hard limit در مسیر مستقیم S3. |
 | GET /{realm}/uploads/{id} | مالک درخواست یا S دارای scope → جزئیات وضعیت آپلود | ready/rejected؛ lease منقضی یا scope دیگر رد می‌شود. |
 | GET /{realm}/attachments/{id}/content | P مالک یا S با attachment.read و رابطه → stream خصوصی | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
-| GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با text → Note | K برای POST؛ بدون اتصال به Conversation، Appointment یا event بیمار. |
-| PATCH، DELETE /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ PATCH با text و نسخه → Note/204 | K,V؛ Audit بدون متن قبل/بعد. فیلد دقیق تاریخچه OD-21. |
-| GET /staff/patients/{id}/timeline | S با مجوز هر بخش → داده Audit پالایش‌شده | block/unblock در سابقه نیست. متن کامنت در تاریخچه نیست. |
+| GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با `text` و پاسخ `201 Note` با `version` | K برای POST؛ فهرست فقط کامنت‌های جاری. retry پس از ویرایش نسخه جاری و پس از حذف `404` برمی‌گرداند. |
+| PATCH /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ `{text,version}` → `200 Note` با نسخه جدید | K,V. retry ویرایش موفق تا ۲۴ ساعت و تا وقتی نسخه نتیجه جاری است همان نتیجه را می‌دهد. بعد از ویرایش بعدی `409 stale_version` و بعد از حذف `404`. |
+| DELETE /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ نسخه از `If-Match: "2"` → `204` | K,V. retry با همان کلید و نسخه تا ۲۴ ساعت `204` است. پس از حذف، درخواست با کلید تازه `404` است. |
+| GET /staff/patients/{id}/timeline | S با مجوز هر بخش → داده Audit پالایش‌شده | block/unblock در سابقه نیست. ممیزی کامنت در PostgreSQL ثبت می‌شود و Timeline پرونده آن را برنمی‌گرداند. |
+
+برای PATCH و DELETE کامنت، Origin و CSRF معتبر لازم‌اند. عدم تطابق نسخه جاری با نسخه درخواست تازه `409 stale_version` است. تغییر موفق و ممیزی همان تراکنش را دارند. رکورد OD-21 دقیقاً `operation` (`Edit` یا `Delete`)، `actor_id` و `occurred_at` دارد. متن کامنت در ممیزی یا رویداد دامنه ذخیره نمی‌شود.
 
 `{realm}` فقط `patient` یا `staff` با policy مستقل همان ردیف است. فایل‌ها هرکدام حداکثر ۵۰ مگابایت و هر پیام حداکثر ۱۰ فایل دارند. واحد دقیق بایت در schema نمونه ۵۰٬۰۰۰٬۰۰۰ باشد و در طراحی CHAT-004 ثبت شود. سقف کلی فایل اضافه نمی‌شود. برای upload مستقیم، بدون اثبات hard limit در reverse proxy/object storage استفاده از آن به‌عنوان مسیر enforce شده مجاز نیست.
 
