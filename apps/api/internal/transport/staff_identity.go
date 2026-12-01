@@ -15,6 +15,8 @@ func (h identityHTTP) staffRoutes(r chi.Router) {
 	r.Get("/me", h.staffMe)
 	r.Post("/accounts", h.createStaff)
 	r.Patch("/accounts/{id}", h.updateStaff)
+	r.Get("/patients", h.staffPatientDirectory)
+	r.Get("/patients/{id}", h.staffPatientRecord)
 }
 
 func (h identityHTTP) staffLogin(w http.ResponseWriter, r *http.Request) {

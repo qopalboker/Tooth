@@ -42,11 +42,12 @@ export function PublicShell({ locale }: { locale: Locale }) {
   );
 }
 
-export function PanelShell({ locale, realm, active, children }: {
+export function PanelShell({ locale, realm, active, children, headerExtras }: {
   locale: Locale;
   realm: "patient" | "staff";
   active: Tab;
   children?: ReactNode;
+  headerExtras?: ReactNode;
 }) {
   const text = copy[locale];
   const base = realm === "patient" ? "/portal" : "";
@@ -56,6 +57,7 @@ export function PanelShell({ locale, realm, active, children }: {
       <header className="top-bar">
         <span className="font-semibold">{text[realm]}</span>
         <div className="flex flex-wrap items-center gap-2">
+          {headerExtras}
           {realm === "patient" && (
             <a className="focus-ring control" href={`/${locale}`}>{text.home}</a>
           )}

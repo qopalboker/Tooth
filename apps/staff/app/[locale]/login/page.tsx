@@ -1,4 +1,4 @@
-import { isLocale, PageHeading } from "@bita/ui";
+import { isLocale, LanguagePicker, PageHeading } from "@bita/ui";
 import { notFound } from "next/navigation";
 import { StaffLogin } from "./staff-login";
 
@@ -11,9 +11,7 @@ export default async function LoginPage({ params }: { params: Promise<{ locale: 
     <main className="page-frame max-w-md">
       <header className="top-bar">
         <span className="font-semibold">{fa ? "بیتا اندودنتیکس" : "BITA Endodontics"}</span>
-        <a className="control focus-ring" href={fa ? "/en/login" : "/fa/login"} lang={fa ? "en" : "fa"}>
-          {fa ? "English" : "فارسی"}
-        </a>
+        <LanguagePicker locale={locale} path="/login" />
       </header>
       <section className="surface space-y-5">
         <PageHeading>{fa ? "ورود کارکنان" : "Staff sign in"}</PageHeading>

@@ -1,0 +1,22 @@
+import { PanelShell, type Locale, type Tab } from "@bita/ui";
+import type { ReactNode } from "react";
+import type { StaffAccount } from "./staff-session";
+import { TehranClock } from "./tehran-clock";
+
+const roles = {
+  fa: { doctor: "پزشک", assistant: "دستیار", secretary: "منشی", superadmin: "سوپرادمین" },
+  en: { doctor: "Doctor", assistant: "Assistant", secretary: "Secretary", superadmin: "Superadmin" },
+};
+
+export function StaffScreen({ locale, tab, account, children }: {
+  locale: Locale; tab: Tab; account: StaffAccount; children?: ReactNode;
+}) {
+  const toolbar = <>
+    <span className="font-medium">{roles[locale][account.role]}</span>
+    {account.role !== "superadmin" && <TehranClock locale={locale} initial={new Date().toISOString()} />}
+  </>;
+
+  return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar}>
+    {children}
+  </PanelShell>;
+}

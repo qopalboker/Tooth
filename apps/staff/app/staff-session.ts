@@ -13,12 +13,25 @@ export type StaffAccount = {
 };
 
 export async function requireStaff(locale: Locale): Promise<StaffAccount> {
-  const session = (await cookies()).get("bita_staff_session");
-  if (!session || !/^[a-f0-9]{64}$/.test(session.value)) redirect(`/${locale}/login`);
-
-  const origin = process.env.BITA_STAFF_ORIGIN ?? "";
-  const result = await readPanelAPI<StaffAccount>("/staff/me", origin, `bita_staff_session=${session.value}`);
-  if (result.status === 401) redirect(`/${locale}/login`);
+  const result = await readStaffAPI<StaffAccount>(locale, "/staff/me");
   if (!result.data) throw new Error("Staff session service unavailable");
   return result.data;
+}
+
+export type StaffPatient = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  mobile: string;
+  blocked: boolean;
+};
+
+export type StaffPatientPage = { items: StaffPatient[]; next_cursor?: string };
+
+export async function readStaffAPI<T>(locale: Locale, path: string) {
+  const session = (await cookies()).get("bita_staff_session");
+  if (!session || !/^[a-f0-9]{64}$/.test(session.value)) redirect(`/${locale}/login`);
+  const result = await readPanelAPI<T>(path, process.env.BITA_STAFF_ORIGIN ?? "", `bita_staff_session=${session.value}`);
+  if (result.status === 401) redirect(`/${locale}/login`);
+  return result;
 }

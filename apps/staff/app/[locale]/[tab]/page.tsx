@@ -1,6 +1,8 @@
-import { requireStaff } from "../../staff-session";
-import { isLocale, PanelShell, tabs, type Tab } from "@bita/ui";
+import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { StaffLogout } from "../../staff-logout";
+import { StaffScreen } from "../../staff-screen";
+import { requireStaff } from "../../staff-session";
 
 const subpages = tabs.filter((tab) => tab !== "dashboard");
 function isSubpage(value: string): value is Tab {
@@ -15,6 +17,12 @@ export function generateStaticParams() {
 export default async function PanelPage({ params }: { params: Promise<{ locale: string; tab: string }> }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
-  await requireStaff(locale);
-  return <PanelShell locale={locale} realm="staff" active={tab} />;
+  const account = await requireStaff(locale);
+  const fa = locale === "fa";
+
+  return <StaffScreen locale={locale} account={account} tab={tab}>
+    {tab === "chat" && <p>{fa ? "گفت‌وگویی برای نمایش وجود ندارد." : "There are no conversations to display."}</p>}
+    {tab === "requests" && <p>{fa ? "درخواستی برای نمایش وجود ندارد." : "There are no requests to display."}</p>}
+    {tab === "settings" && <StaffLogout locale={locale} csrf={account.csrf_token} />}
+  </StaffScreen>;
 }

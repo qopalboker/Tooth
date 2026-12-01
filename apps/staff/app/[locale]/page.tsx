@@ -1,10 +1,21 @@
-import { requireStaff } from "../staff-session";
-import { isLocale, PanelShell } from "@bita/ui";
+import { isLocale } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { StaffDirectory } from "../staff-directory";
+import { StaffScreen } from "../staff-screen";
+import { readStaffAPI, requireStaff, type StaffPatientPage } from "../staff-session";
 
 export default async function Dashboard({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  await requireStaff(locale);
-  return <PanelShell locale={locale} realm="staff" active="dashboard" />;
+  const account = await requireStaff(locale);
+  const directory = account.capabilities.includes("patient.read.base")
+    ? await readStaffAPI<StaffPatientPage>(locale, "/staff/patients")
+    : null;
+
+  return <StaffScreen locale={locale} account={account} tab="dashboard">
+    {directory?.data && <StaffDirectory locale={locale} initial={directory.data} />}
+    {directory && !directory.data && <p role="alert">
+      {locale === "fa" ? "فهرست بیماران در دسترس نیست." : "The patient directory is unavailable."}
+    </p>}
+  </StaffScreen>;
 }
