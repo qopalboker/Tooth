@@ -1,4 +1,5 @@
-import { isLocale, PanelShell, tabs, type Tab } from "@bita/ui";
+import { PortalScreen } from "../portal-screen";
+import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
 
 const subpages = tabs.filter((tab) => tab !== "dashboard");
@@ -14,5 +15,5 @@ export function generateStaticParams() {
 export default async function PanelPage({ params }: { params: Promise<{ locale: string; tab: string }> }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
-  return <PanelShell locale={locale} realm="patient" active={tab} />;
+  return <PortalScreen locale={locale} tab={tab} />;
 }

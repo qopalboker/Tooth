@@ -14,10 +14,14 @@ import (
 )
 
 type Patient struct {
-	ID        string `json:"id"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Blocked   bool   `json:"blocked"`
+	ID                   string `json:"id"`
+	FirstName            string `json:"first_name"`
+	LastName             string `json:"last_name"`
+	Blocked              bool   `json:"blocked"`
+	HasBooklet           bool   `json:"has_booklet"`
+	Locale               string `json:"locale"`
+	NotificationsEnabled bool   `json:"notifications_enabled"`
+	Version              int64  `json:"version"`
 }
 
 type PatientLogin struct {
@@ -96,8 +100,8 @@ type querier interface {
 
 func (s *Service) patientByMobile(ctx context.Context, db querier, mobile string) (Patient, error) {
 	var patient Patient
-	err := db.QueryRowContext(ctx, `SELECT id, first_name, last_name, blocked FROM patients WHERE mobile = $1`, mobile).
-		Scan(&patient.ID, &patient.FirstName, &patient.LastName, &patient.Blocked)
+	err := db.QueryRowContext(ctx, `SELECT id, first_name, last_name, blocked, has_booklet, locale, notifications_enabled, profile_version FROM patients WHERE mobile = $1`, mobile).
+		Scan(&patient.ID, &patient.FirstName, &patient.LastName, &patient.Blocked, &patient.HasBooklet, &patient.Locale, &patient.NotificationsEnabled, &patient.Version)
 	return patient, err
 }
 
@@ -138,10 +142,10 @@ func (s *Service) PatientSession(ctx context.Context, session string) (Patient, 
 		return Patient{}, ErrUnauthenticated
 	}
 	var patient Patient
-	err := s.db.QueryRowContext(ctx, `SELECT p.id, p.first_name, p.last_name, p.blocked
+	err := s.db.QueryRowContext(ctx, `SELECT p.id, p.first_name, p.last_name, p.blocked, p.has_booklet, p.locale, p.notifications_enabled, p.profile_version
 		FROM patient_sessions s JOIN patients p ON p.id = s.patient_id
 		WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`, sessionHash(session)).
-		Scan(&patient.ID, &patient.FirstName, &patient.LastName, &patient.Blocked)
+		Scan(&patient.ID, &patient.FirstName, &patient.LastName, &patient.Blocked, &patient.HasBooklet, &patient.Locale, &patient.NotificationsEnabled, &patient.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Patient{}, ErrUnauthenticated
 	}

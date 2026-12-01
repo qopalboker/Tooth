@@ -35,6 +35,9 @@ services:
       context: .
       dockerfile: apps/site/Dockerfile
     networks: [private]
+    environment:
+      BITA_INTERNAL_API: http://api:8080
+      BITA_PATIENT_ORIGIN: "http://bita.localhost:${BITA_DEV_PORT:-8080}"
     healthcheck:
       <<: *health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/fa').then(r=>process.exit(r.ok?0:1))"]

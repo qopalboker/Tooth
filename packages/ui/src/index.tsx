@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { LanguagePicker } from "./language-picker";
 import type { Locale } from "./locale";
 
-export { isLocale, localeRedirect, locales, type Locale } from "./locale";
+export { LanguagePicker };
+
+export { isLocale, localeRedirect, localeCookie, locales, type Locale } from "./locale";
 
 export const tabs = ["dashboard", "chat", "requests", "settings"] as const;
 export type Tab = (typeof tabs)[number];
@@ -40,10 +42,11 @@ export function PublicShell({ locale }: { locale: Locale }) {
   );
 }
 
-export function PanelShell({ locale, realm, active }: {
+export function PanelShell({ locale, realm, active, children }: {
   locale: Locale;
   realm: "patient" | "staff";
   active: Tab;
+  children?: ReactNode;
 }) {
   const text = copy[locale];
   const base = realm === "patient" ? "/portal" : "";
@@ -70,6 +73,7 @@ export function PanelShell({ locale, realm, active }: {
         </nav>
         <main className="surface panel-content">
           <PageHeading>{text[active]}</PageHeading>
+          {children && <div className="mt-5 space-y-5">{children}</div>}
         </main>
       </div>
     </div>
