@@ -100,10 +100,10 @@ func Open(settings Settings) (*Services, error) {
 
 func (services *Services) Check(ctx context.Context) error {
 	if err := services.DB.PingContext(ctx); err != nil {
-		return fmt.Errorf("PostgreSQL unavailable")
+		return fmt.Errorf("database unavailable (PostgreSQL)")
 	}
 	if err := services.Redis.Ping(ctx).Err(); err != nil {
-		return fmt.Errorf("Redis unavailable")
+		return fmt.Errorf("cache unavailable (Redis)")
 	}
 	_, err := services.S3.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(services.bucket)})
 	if err != nil {
