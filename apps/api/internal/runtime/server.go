@@ -53,6 +53,9 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 	switch component {
 	case config.API:
 		router := transport.API(check)
+		if err := registerIdentity(router, cfg.Environment, services); err != nil {
+			return err
+		}
 		registerFoundation(router, cfg.Environment, services)
 		handler = router
 	case config.Worker:

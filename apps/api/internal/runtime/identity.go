@@ -1,0 +1,65 @@
+package runtime
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+
+	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/platform"
+	"bita.invalid/clinic/api/internal/transport"
+	"github.com/go-chi/chi/v5"
+)
+
+func registerIdentity(router chi.Router, environment string, services *platform.Services) error {
+	secret := os.Getenv("BITA_IDENTITY_SECRET")
+	if secret == "" && (environment == "development" || environment == "test") {
+		return nil
+	}
+	if services == nil || len(secret) < 32 {
+		return fmt.Errorf("identity requires platform services and BITA_IDENTITY_SECRET of at least 32 bytes")
+	}
+	origin := os.Getenv("BITA_PATIENT_ORIGIN")
+	if err := validateOrigin(origin, environment); err != nil {
+		return fmt.Errorf("invalid BITA_PATIENT_ORIGIN")
+	}
+	options := transport.IdentityOptions{PatientOrigin: origin, TrustProxy: os.Getenv("BITA_IDENTITY_TRUST_PROXY") == "true"}
+	var service *identity.Service
+	if code := os.Getenv("BITA_TEST_OTP"); code != "" {
+		captcha := os.Getenv("BITA_TEST_CAPTCHA")
+		if environment != "development" && environment != "test" ||
+			len(code) != 6 || !asciiDigits(code) || captcha == "" {
+			return fmt.Errorf("invalid identity fixture configuration")
+		}
+		service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
+	} else {
+		var sms identity.Kavenegar
+		var captcha identity.ArCaptcha
+		if os.Getenv("BITA_ENABLE_LIVE_IDENTITY_PROVIDERS") == "true" {
+			sms = identity.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), Template: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
+			captcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
+		}
+		service = identity.New(services.DB, services.Redis, secret, sms, captcha)
+	}
+	transport.RegisterIdentity(router, service, options)
+	return nil
+}
+
+func validateOrigin(value, environment string) error {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Path != "" ||
+		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" ||
+		(parsed.Scheme != "https" && !(parsed.Scheme == "http" && (environment == "development" || environment == "test"))) {
+		return fmt.Errorf("invalid origin")
+	}
+	return nil
+}
+
+func asciiDigits(value string) bool {
+	for _, digit := range value {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+	return true
+}

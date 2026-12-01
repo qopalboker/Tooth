@@ -19,10 +19,13 @@ OTP صحیح/غلط/منقضی/تکراری، resend و rate limit، کپچای 
 ## شرط توقف
 اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن و تصمیم لازم را در گزارش بنویس.
 
-## گزارش اجرا (توسط عامل تکمیل شود)
-- فایل‌های تغییرکرده:
-- Migration/API/Event جدید:
-- دستورهای اجراشده و نتیجه:
-- ریسک/تصمیم باز:
-- Commit:
-- وضعیت نهایی: Backlog / In Progress / Blocked / Review / Done
+## گزارش اجرا
+
+- پیش‌پرواز Ready با INF-004 و INF-005 در Done. پیاده‌سازی در `apps/api/internal/identity`، ثبت API و تنظیمات محیطی در transport/runtime و Compose انجام شد.
+- Migration `00002_patient_identity.sql` جدول بیمار با موبایل یکتا و نشست‌های هش‌شده را می‌سازد. مسیرهای `/public/login/{otp,verify,profile}`، مسیرهای احراز هویت draft لندینگ و `/patient/me` و `/patient/session` به API اضافه شدند. رویداد دامنه تازه ندارد.
+- `go test -count=1 -tags foundationdev ./internal/transport` روی PostgreSQL 16 و Redis 7 موقت پاس شد. آزمون‌ها خطای کد، انقضا، مصرف تکراری، محدودیت تلاش/ارسال، retry، کپچای نامعتبر و سپس معتبر، جدایی purpose، تکمیل حساب جدید، حفظ نام حساب موجود/مسدود و CSRF/خروج را پوشش دادند. migration در schema تازه و اجرای تکراری صفر تغییر پاس شدند.
+- `go mod verify`، تست Go عادی و `foundationdev`، `go vet -mod=readonly -tags foundationdev ./...`، Staticcheck 0.8.2 از کش محلی و `go build ./cmd/...` پاس شدند.
+- UI پنل بیمار در AUTH-004 است. فرم نهایی در WEB-001 و ایجاد/ارجاع گفتگو در CHAT-001 وصل می‌شوند. در این کارت پایان draft فقط نشست را برمی‌گرداند. OD-01 برای میزبان عملیاتی و OD-18/19 برای داده فرم/انتشار بازند. ارسال خارجی اجرا نشد و در تنظیم محلی از fixture استفاده شد.
+- قرارداد Adapterها بر اساس [SDK کاوه‌نگار](https://github.com/kavenegar/kavenegar-go/blob/master/verify_lookup.go) و [SDK آرکپچا](https://github.com/arcaptcha/Arcaptcha.CSharp) بررسی شد.
+- Commit مستقل با شناسه AUTH-001 در Gate فاز ثبت می‌شود.
+- وضعیت نهایی Done

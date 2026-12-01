@@ -20,6 +20,11 @@ x-backend: &backend
     BITA_S3_REGION: us-east-1
     BITA_S3_ACCESS_KEY: bita-dev-fixture
     BITA_S3_SECRET_KEY: bita-development-fixture
+    BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
+    BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
+    BITA_TEST_CAPTCHA: "${BITA_TEST_CAPTCHA:-}"
+    BITA_PATIENT_ORIGIN: "http://bita.localhost:${BITA_DEV_PORT:-8080}"
+    BITA_IDENTITY_TRUST_PROXY: "true"
   tmpfs:
     - /tmp:uid=10001,gid=10001,mode=1777,size=256m
 
