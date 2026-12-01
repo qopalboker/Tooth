@@ -21,3 +21,16 @@
 3. مالک، شروع فاز اجرایی ۰ را جداگانه تأیید کند. [Prompt 01](prompts/codex/01-phase-start.md) برای Preflight و [Prompt 02](prompts/codex/02-phase-execute.md) پس از اجازه اجرا استفاده می‌شوند. Backlog → Ready در Preflight ثبت‌شدنی است. وضعیت جاری در Roadmap است و WEB-003 خارج از دامنه است.
 4. برای Codex هر فاز یک شاخه و هر تسک یک commit محلی دارد. شاخه bootstrap محل آماده‌سازی است. بعد از گزارش و تأیید [Phase Gate](harness/phase-gates/README.md)، شروع فاز بعد مجوز جداگانه می‌خواهد.
 5. ترتیب انتشار Staging → QA و Restore → UAT → اجازه صریح مالک → Production است.
+
+## Workspace توسعه
+
+با Node.js 24.23.0 و npm 11.21.3 از ریشه مخزن اجرا کنید.
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+برای build هر اپ از `npm run build --workspace @bita/site` یا `npm run build --workspace @bita/staff` استفاده کنید. UI مشترک در `packages/ui` و ماژول Backend در `apps/api` قرار دارد. [ADR فاز ۱](docs/ADR_PHASE_01_FA.md)
