@@ -76,7 +76,7 @@
 | WEB-002 | ۳ — سایت عمومی و محتوا | [صفحات عمومی خدمات و پزشک](tasks/WEB-002.md) | WEB-001 | Blocked |
 | WEB-003 | ۳ — سایت عمومی و محتوا | [مدیریت محتوا در پنل اختصاصی (خارج از دامنه)](tasks/WEB-003.md) | بدون پیش‌نیاز | Out of Scope |
 | WEB-004 | ۳ — سایت عمومی و محتوا | [دو‌زبانه، SEO و عملکرد](tasks/WEB-004.md) | WEB-002 | Blocked |
-| WEB-005 | ۳ — سایت عمومی و محتوا | [تحلیل منبع ورودی و GA4/GSC](tasks/WEB-005.md) | WEB-001, AUTH-001, SET-002 | Backlog |
+| WEB-005 | ۳ — سایت عمومی و محتوا | [تحلیل منبع ورودی و GA4/GSC](tasks/WEB-005.md) | WEB-001, AUTH-001, SET-002 | Blocked |
 | CHAT-001 | ۴ — چت و رسانه | [شروع مشاوره و ساخت Conversation](tasks/CHAT-001.md) | AUTH-001, AUTH-004, SET-003 | Backlog |
 | CHAT-002 | ۴ — چت و رسانه | [Inbox و مدیریت گفتگو در پنل کارکنان](tasks/CHAT-002.md) | AUTH-003, AUTH-005, CHAT-001 | Backlog |
 | CHAT-003 | ۴ — چت و رسانه | [WebSocket، پیام زنده و بازیابی](tasks/CHAT-003.md) | CHAT-001, CHAT-002, SET-005 | Backlog |
