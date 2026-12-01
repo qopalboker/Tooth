@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bita.invalid/clinic/api/internal/config"
+	"bita.invalid/clinic/api/internal/platform"
 	"bita.invalid/clinic/api/internal/transport"
 )
 
@@ -34,12 +35,25 @@ func Main(component config.Component) int {
 }
 
 func run(ctx context.Context, component config.Component, cfg config.Config, logger *slog.Logger) error {
+	settings, enabled, err := platform.Load(cfg.Environment)
+	if err != nil {
+		return err
+	}
+	var check transport.Readiness
+	if enabled {
+		services, err := platform.Open(settings)
+		if err != nil {
+			return err
+		}
+		defer services.Close()
+		check = services.Check
+	}
 	var handler http.Handler
 	switch component {
 	case config.API:
-		handler = transport.API(nil)
+		handler = transport.API(check)
 	case config.Worker:
-		handler = transport.Worker(nil)
+		handler = transport.Worker(check)
 	default:
 		return fmt.Errorf("unknown component")
 	}
