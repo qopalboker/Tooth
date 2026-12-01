@@ -1,38 +1,23 @@
-# بسته شروع اجرای AI — BITA ENDODONTICS
+# بسته اجرای BITA ENDODONTICS
 
-این بسته برای استفاده در ریشه مخزن پروژه و هدایت Coding Agent تهیه شده است.
+این مخزن شامل مستندات اجرایی پروژه است. وضعیت و ترتیب کار در [Roadmap اجرایی](docs/ROADMAP_FA.md) ثبت می‌شوند.
 
-## محتویات
-- `AGENTS.md`: قواعدی که عامل باید در تمام تسک‌ها رعایت کند.
-- `docs/ROADMAP_FA.md`: نقشه فازها و backlog مرتب‌شده.
-- `docs/tasks/`: کارت مستقل هر تسک با وابستگی و معیار پذیرش.
-- `docs/OPEN_DECISIONS_FA.md`: مواردی که عامل نباید حدس بزند.
-- `docs/ACCEPTANCE_FA.md`: معیارهای کلان پذیرش.
-- `docs/WORKFLOW_FA.md`: روش اجرای agent و promptهای آماده.
-- `docs/ARCHITECTURE_FA.md`: خلاصه معماری پیاده‌سازی.
-- `prompts/`: prompt ممیزی اولیه، اجرای تسک، بازبینی مستقل و بازبینی پایان فاز.
-- `reference/`: سند اصلی ۱.۲، استخراج Markdown آن و فایل V6 صفحه اصلی به‌عنوان مرجع بصری.
+| سند | کاربرد |
+|---|---|
+| [AGENTS.md](AGENTS.md) | قواعد پروژه و ترتیب اعتبار منابع |
+| [مرجع رسمی ۱.۲](reference/PRODUCT_REFERENCE_v1.2.md) | استخراج مرجع Word رسمی، محفوظ تا اجازه جداگانه انتشار |
+| [مکمل جاری ۱.۲](docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.2.md) | رفتارهای تکمیلی و جایگزین مصوب |
+| [رجیستر تصمیم‌ها](docs/OPEN_DECISIONS_FA.md) | تصمیم نهایی بازگشایی/هدایت، نقاط باز و تغییرات در انتظار نسخه بعدی مرجع |
+| [Backlog](docs/backlog.yaml) و [کارت‌ها](docs/tasks/) | قرارداد دامنه، پذیرش و وابستگی ۴۵ شناسه |
+| [معماری](docs/ARCHITECTURE_FA.md) و [پذیرش](docs/ACCEPTANCE_FA.md) | قراردادهای مشترک و معیارهای پذیرش |
+| [راهنمای Codex](docs/CODEX_WORKFLOW_FA.md) و [گردش کار](docs/WORKFLOW_FA.md) | Preflight، اجرای فازها و تأیید انسانی |
 
-## شروع پیشنهادی
-1. این zip را در ریشه مخزن خالی یا مخزن فعلی extract کن.
-2. سند `reference/PRODUCT_REFERENCE_v1.2.md` و `AGENTS.md` را به Agent بده.
-3. از `docs/WORKFLOW_FA.md`، «Prompt صفر» را اجرا کن تا Agent فقط مخزن را ممیزی کند.
-4. پس از تأیید گزارش ممیزی، اجرای `SET-001` و سپس تسک‌های آماده را شروع کن.
-5. Agent را در پایان هر فاز متوقف و Gate انسانی همان فاز را تأیید کن.
+[مکمل ۱.۱](docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.1.md) برای تاریخچه نگهداری می‌شود. فایل [V6](reference/homepage-v6-visual-reference.html) مرجع بصری است.
 
-## مهم
-- این بسته کد محصول را تولید نمی‌کند؛ برنامه و قواعد اجرای کنترل‌شده آن را فراهم می‌کند.
-- همه تسک‌ها ابتدا `Backlog` هستند. وضعیت واقعی را فقط پس از اجرای تست‌ها تغییر دهید.
-- موارد مالی، دسترسی پزشکی، ارسال واقعی پیامک، پرداخت واقعی و Production بدون تأیید صریح انسانی انجام نشوند.
+## شروع با Codex
 
-
-## اجرای اختصاصی با Codex
-1. این پوشه را در ریشه Git repository پروژه قرار بده.
-2. `.codex/config.toml` و `AGENTS.md` را بررسی کن.
-3. Repository را در Codex باز و فقط در صورت اطمینان Trust کن.
-4. ابتدا `prompts/codex/00-repository-audit.md` را اجرا کن؛ ممیزی باید read-only باشد.
-5. پس از بررسی گزارش، فاز را با `prompts/codex/01-phase-start.md` برنامه‌ریزی کن.
-6. پس از تأیید، `prompts/codex/02-phase-execute.md` را اجرا کن.
-7. در پایان فاز، Reviewer و گزارش Gate را اجرا کن. فاز بعد فقط با تأیید صریح مالک آغاز می‌شود.
-
-راهنمای کامل: `docs/CODEX_WORKFLOW_FA.md`
+1. در ریشه همین مخزن، [تنظیم پروژه](.codex/config.toml)، AGENTS و کنترل‌های مؤثر نشست را بررسی کنید.
+2. [Prompt 00](prompts/codex/00-repository-audit.md) را برای ممیزی خواندنی اجرا کنید. نتیجه آن ورودی SET-001 است.
+3. مالک، شروع فاز اجرایی ۰ را جداگانه تأیید کند. [Prompt 01](prompts/codex/01-phase-start.md) برای Preflight و [Prompt 02](prompts/codex/02-phase-execute.md) پس از اجازه اجرا استفاده می‌شوند. Backlog → Ready در Preflight ثبت‌شدنی است. وضعیت جاری در Roadmap است و WEB-003 خارج از دامنه است.
+4. برای Codex هر فاز یک شاخه و هر تسک یک commit محلی دارد. شاخه bootstrap محل آماده‌سازی است. بعد از گزارش و تأیید [Phase Gate](harness/phase-gates/README.md)، شروع فاز بعد مجوز جداگانه می‌خواهد.
+5. ترتیب انتشار Staging → QA و Restore → UAT → اجازه صریح مالک → Production است.

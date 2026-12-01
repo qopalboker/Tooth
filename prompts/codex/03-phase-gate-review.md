@@ -1,7 +1,8 @@
-# Prompt 03 — بازبینی پایان فاز (فقط بررسی)
+# Prompt 03 — بازبینی پایان فاز، فقط خواندنی
 
-نقش تو Reviewer مستقل است. کد را تغییر نده و هیچ تسکی اجرا/اصلاح نکن.
+نقش تو Reviewer مستقل است. شماره و نام کامل فاز اجرایی، [Roadmap](../../docs/ROADMAP_FA.md)، کارت‌ها، commit/diff و شواهد واقعی تست را بررسی کن. فقط کارت‌های فعال در پذیرش فاز محاسبه می‌شوند.
 
-بررسی کن: Taskها و معیارهای پذیرش؛ Git diff و commitهای فاز؛ تست‌ها و commandهای واقعاً اجراشده؛ امنیت، Auth، RBAC و دسترسی داده؛ migration؛ Docker؛ responsive/accessibility؛ پرداخت، رزرو، ledger و idempotency در فاز مرتبط؛ مستندات و Roadmap.
-
-برای هر یافته شدت Critical/High/Medium/Low تعیین کن و مسیر فایل و شواهد بده. نتیجه: PASS / PASS WITH CONDITIONS / FAIL. این گزارش جایگزین تأیید مالک نیست. فاز بعد را شروع نکن.
+- رفتار مصوب و موارد باز را از [AGENTS.md](../../AGENTS.md) و [رجیستر](../../docs/OPEN_DECISIONS_FA.md) بگیر.
+- در فاز مرتبط، کپچای فقط لندینگ، دسترسی مراجعه سه نقش، حساب مسدود و استثنای Audit، یکتایی و هدایت گفتگو، کامنت خصوصی، ظرفیت و عودت دستی را بررسی کن. Ledger فقط در صورت دامنه مصوب قابل پذیرش است.
+- برای انتشار شواهد Staging، QA، Restore، UAT، نسخه Image و Rollback را کنترل کن. Go-live تأیید صریح مالک می‌خواهد.
+- شدت و شواهد هر یافته، نتیجه PASS / PASS WITH CONDITIONS / FAIL و اثر موارد Blocked را در [قالب Gate](../../harness/phase-gates/PHASE_GATE_TEMPLATE_FA.md) گزارش کن. کار را متوقف کن و منتظر مالک بمان.
