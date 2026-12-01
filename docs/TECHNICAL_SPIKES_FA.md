@@ -1,8 +1,8 @@
 # SET-005 — نتایج نمونه‌های فنی
 
-نمونه‌ها فقط در `harness/spikes/` قرار دارند و هیچ مسیر runtime محصول ندارند. همه داده‌ها ساختگی، فایل‌ها و SQLite در دایرکتوری موقت و ارتباط transport روی یک جفت سوکت بدون نام هستند. اتصال provider، سرور خارجی، پورت listening یا کلید عملیاتی در نمونه وجود ندارد.
+نمونه‌ها در `harness/spikes/` قرار دارند و صرفاً برای فاز صفر هستند. در اجرای اولیه فایل‌ها و SQLite در دایرکتوری موقت و ارتباط transport روی یک جفت‌سوکت بدون نام بودند. بخش پیگیری، شواهد سرویس‌های موقت loopback را ثبت می‌کند. همه داده‌ها ساختگی‌اند.
 
-## شواهد اجرا
+## شواهد اجرای اولیه
 
 | دستور | نتیجه | حدود |
 |---|---|---|
@@ -28,8 +28,54 @@
 | Worker | Asynq نامزد صف Redis و backoff؛ outbox PostgreSQL و handler idempotent الزامات طراحی‌اند. [مخزن Asynq](https://github.com/hibiken/asynq) | آزمون lease/رقابت worker، retry واقعی Redis و shutdown بعد از INF-004. |
 | Migration | goose با SQL نسخه‌دار و Job یک‌باره؛ pgx به‌عنوان نامزد دسترسی PostgreSQL. [مخزن goose](https://github.com/pressly/goose) | PostgreSQL server و ابزار Go؛ اجرای up/retry/rollback و locking روی DB ساختگی در INF-005. SQLite فقط fixture طراحی است. |
 
-## حدود تکمیل
+## محدودیت‌های اجرای اولیه
 
 - Go، Docker، MinIO، Redis server و PostgreSQL server/ابزار migration در محیط پیدا نشدند. `psql 16.15` صرفاً کلاینت بود. نسخه‌ها و صحت کتابخانه‌های Go، رفتار DB و صف واقعی در این نشست سنجیده نشدند.
 - Sandbox بیرونی زیبال و Verify واقعی Sandbox، ویجت ArCaptcha و Kavenegar بیرونی اجرا نشدند. برای تست تابع سرویس بیرونی باید محیط کنترل‌شده و اجازه لازم فراهم شوند. هیچ پیامک، پرداخت یا انتقال عودت واقعی انجام نشد.
 - پذیرش آزمون‌های یکپارچه Go، S3-compatible، Redis/PostgreSQL و Verify Sandbox باز است. کارت در `Blocked` می‌ماند. اثر مستقیم روی INF-002، INF-004، CHAT-003 و PAY-001 طبق وابستگی YAML است؛ INF-005 از مسیر INF-004 نیز وابسته است.
+
+## پیگیری رفع مانع در همان فاز
+
+**نتیجه ۱ دسامبر ۲۰۲۶** یکپارچگی محلی پاس شد. تنها مانع باقیمانده برای تکمیل SET-005، اجرای Verify واقعی Sandbox زیبال با داده ساختگی و مجوز صریح جداگانه مالک است.
+
+### برنامه و اجرا
+
+1. بررسی موجودی و آماده‌سازی runtime در مسیر موقت. Go 1.26.8، PostgreSQL سرور 16.15 و Redis 7.0.15 از بسته‌های Ubuntu استخراج شدند. هش بسته‌ها با metadata مخزن APT تطبیق داده شد. MinIO از تگ رسمی `RELEASE.2025-09-07T16-13-09Z` با `go build -trimpath` ساخته شد. هش SHA-256 آرشیو دریافت‌شده `c9598dcce3440977e79f787f2ba0e7e4d92c8d556bd51e7cef3785bafd6635f3` بود. executable ساخت محلی شناسه `DEVELOPMENT.GOGET` دارد. دانلود مستقیم و رجیستری به‌دلیل timeout و HTTP 401/403 عملی نشدند. دریافت بعضی وابستگی‌ها از mirror با verification ماژول تکمیل شد. [تگ رسمی MinIO](https://github.com/minio/minio/releases/tag/RELEASE.2025-09-07T16-13-09Z)، [آرشیو بسته‌های Ubuntu](https://archive.ubuntu.com/ubuntu/).
+2. ایجاد Linux network namespace بدون مسیر خروجی و با فقط loopback. PostgreSQL، Redis و MinIO به‌صورت process با کاربر عادی، آدرس 127.0.0.1، تنظیمات نمونه و مسیرهای موقت اجرا شدند. runner از یک محیط تازه و endpointهای ثابت loopback استفاده کرد. بعد از هر اجرا processها متوقف و داده‌های سرورها پاک شدند. هیچ سرویس سیستمی نصب یا تغییر داده نشد.
+3. اجرای چهار آزمون با [ماژول Go ایزوله](../harness/spikes/integration/integration_test.go) و [اجرابند محلی](../harness/spikes/run_integration.py). بررسی اولیه TCP آمادگی PostgreSQL را دقیق تشخیص نمی‌داد؛ runner با `pg_isready` اصلاح شد و اجرای مجدد پاس شد.
+
+### شواهد جدید
+
+| آزمون یا فرمان | نتیجه |
+|---|---|
+| `go mod tidy`، `go mod verify`، `gofmt -l integration_test.go`، `go vet -mod=readonly ./...` و `go test -mod=readonly -c` | موفق. فرمت بدون اختلاف و executable ساخته شد. |
+| `TestPostgresGooseApplyRetryAndRollback` | موفق. goose روی PostgreSQL واقعی اعمال نسخه، اجرای مجدد، rollback تراکنش ناموفق و برگشت migration روی schema ساختگی را سنجید. |
+| `TestGoWebSocketReconnectAndPostgresReplay` | موفق. Upgrade با Go و coder/websocket، رد اتصال بدون مجوز یا Origin دیگر، بازیابی cursor بعد از reconnect و حذف رویداد خارج از scope. |
+| `TestRedisAsynqRetryAndPostgresIdempotency` | موفق. Asynq روی Redis واقعی، retry پس از خطای ساختگی و ورود تکراری job را اجرا کرد. اثر Mock Kavenegar برای هر intent فقط یک بار در PostgreSQL ثبت شد. CAPTCHA نامعتبر و timeout به صف نرسیدند. ورود عادی بدون CAPTCHA انجام شد. |
+| `TestGoHTTPUploadPrivateMinIOAndLimit` | موفق. SDK Go روی bucket خصوصی MinIO، ۵۰٬۰۰۰٬۰۰۰ بایت را از مسیر HTTP ثبت کرد. ۵۰٬۰۰۰٬۰۰۱ بایت هنگام stream با ۴۱۳ رد شد. نوع نامعتبر و actor نامجاز رد شدند. دریافت ناشناس ۴۰۳ بود و دریافت امضاشده ۳۰ثانیه‌ای داده نمونه را برگرداند. |
+| `run_integration.py` با `--minio` | ۴ تست پاس؛ processهای محلی متوقف شدند و مسیر داده موقت پاک شد. |
+
+این اجرا انتخاب‌های نمونه ADR-16 را برای Go 1.26.8، pgx 5.13.0، goose 3.30.2، coder/websocket 1.8.15، Asynq 0.26.0 و AWS S3 Go SDK 1.117.1 اعتبارسنجی کرد. پین‌های هر کتابخانه فقط برای ماژول spike هستند. تست یک نمونه است و پوشش Nginx، چند replica، سیاست نگهداری و اسکن رسانه را به کارت وابسته واگذار می‌کند. آزمون‌های ارائه‌دهنده از mock موجود استفاده کردند. اتصال به Production، Zibal Sandbox، ArCaptcha بیرونی و Kavenegar بیرونی در اجرا وجود نداشت.
+
+### تکرار آزمون محلی
+
+از ریشه مخزن، مسیر ابزارهای محلی و `BITA_TEST_BIN` را تعیین کنید. `pg_isready` باید در `/usr/bin` در دسترس باشد. برای هر اجرا یک network namespace تازه و کاربر غیر root استفاده کنید. در صورت استفاده از بسته‌های استخراج‌شده، مسیر کتابخانه‌های آن‌ها را در `BITA_FIXTURE_LIBS` بدهید.
+
+```bash
+(cd harness/spikes/integration && go test -mod=readonly -c -o "$BITA_TEST_BIN")
+sudo unshare --net -- sh -c '
+  ip link set lo up
+  user=$1
+  shift
+  exec runuser -u "$user" -- "$@"
+' sh "$(id -un)" env "LD_LIBRARY_PATH=${BITA_FIXTURE_LIBS:-}" \
+  python3 -B "$PWD/harness/spikes/run_integration.py" \
+  --postgres-bin "$BITA_PG_BIN" --postgres-share "$BITA_PG_SHARE" \
+  --redis "$BITA_REDIS" --minio "$BITA_MINIO" --test-binary "$BITA_TEST_BIN"
+```
+
+برای اجرای کامل، مسیر MinIO لازم است. اگر `--minio` حذف شود، runner به‌صراحت فقط سه آزمون PostgreSQL/Redis را اجرا می‌کند.
+
+### وابستگی باقی‌مانده
+
+برای اجرای Verify Sandbox، مالک باید جداگانه با تماس آزمایشی به محیط مجاز زیبال با Merchant `zibal`، داده ساختگی، بدون مبلغ یا تسویه واقعی و ثبت نتیجه آن موافقت کند. پس از مجوز، صحت Request/Verify و واحد مبلغ در همان Sandbox ثبت می‌شود. تا آن زمان وضعیت کارت **Blocked** است و وضعیت کارت‌های وابسته طبق Roadmap و Gate بررسی می‌شود.
