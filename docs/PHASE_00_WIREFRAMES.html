@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BITA Endodontics · Phase 0 wireframes</title>
+  <style>
+:root {
+  color-scheme: light;
+  --surface: #f6f3ed;
+  --paper: #fffefa;
+  --text: #23312e;
+  --primary: #24352f;
+  --muted: #52665b;
+  --sage-soft: #e7ebe5;
+  --accent: #b8955f;
+  --gold-light: #f0e6d3;
+  --border: #708378;
+  --focus: #4b6038;
+  --error: #842c31;
+  --success: #285943;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--surface); color: var(--text); font: 1rem/1.65 system-ui, sans-serif; }
+[lang="fa"] { font-family: Vazirmatn, Tahoma, system-ui, sans-serif; }
+main { max-inline-size: 1160px; margin-inline: auto; padding: 12px; }
+.locale, .pane { display: grid; gap: 16px; min-inline-size: 0; }
+.locale { margin-block: 20px 48px; }
+.frame, .card, .hero { border: 1px solid var(--border); padding: 12px; background: var(--paper); border-radius: 14px; min-inline-size: 0; }
+.frame > :not(:first-child) { margin-block-start: 12px; }
+h1, h2, h3, h4 { line-height: 1.45; margin-block: 0 8px; }
+p { margin-block: 8px; }
+a { color: var(--primary); }
+button, .primary, .tabs a, summary { min-block-size: 44px; }
+button, .primary, .tabs a {
+  display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; max-inline-size: 100%; padding: 6px 12px; border: 1px solid var(--border);
+  border-radius: 10px; text-align: center; transition: background-color 140ms;
+}
+button, .tabs a { color: var(--text); background: var(--sage-soft); }
+button:disabled { color: var(--muted); background: var(--paper); }
+button:not(:disabled):hover, .tabs a:hover { background: var(--gold-light); }
+.primary { background: var(--primary); color: white; text-decoration: none; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.row > * { min-inline-size: 0; }
+.compact { gap: 8px; }
+.hero { background: var(--sage-soft); border-block-start: 4px solid var(--accent); }
+.media { display: grid; place-items: center; min-block-size: 120px; color: var(--muted); border: 1px dashed var(--border); border-radius: 14px; text-align: center; }
+label { display: grid; gap: 4px; min-inline-size: 0; margin-block: 4px; }
+.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+input, textarea, select {
+  font: inherit; color: var(--text); background: var(--paper); min-inline-size: 0; inline-size: 100%;
+  min-block-size: 44px; padding: 6px; border-radius: 8px; border: 1px solid var(--border);
+}
+input[type="checkbox"] { inline-size: 1.1em; min-block-size: 1.1em; }
+fieldset { min-inline-size: 0; border: 1px solid var(--border); border-radius: 8px; }
+summary { display: list-item; padding-block: 10px; }
+details { margin-block-start: 8px; }
+.grid, .cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.panel { display: flex; flex-direction: column; gap: 12px; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; order: 2; padding-block-end: env(safe-area-inset-bottom, 0px); }
+.tabs a { padding-inline: 3px; font-size: .82rem; text-decoration: none; overflow-wrap: anywhere; }
+.status, .notice { padding: 8px; border-inline-start: 3px solid var(--border); background: var(--sage-soft); }
+.notice { background: var(--gold-light); }
+.error { color: var(--error); border-color: var(--error); background: var(--paper); }
+.success { color: var(--success); border-color: var(--success); }
+.clock { white-space: normal; }
+.compose { padding-block-end: env(safe-area-inset-bottom, 0px); }
+@media (min-width: 640px) {
+  main { padding: 16px; }
+  .grid, .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs { order: 0; }
+}
+@media (min-width: 1024px) {
+  .panel { display: grid; grid-template-columns: minmax(144px, 1fr) minmax(0, 5fr); }
+  .tabs { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .hero { padding: 32px; }
+  .frame { padding: 20px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+  </style>
+</head>
+<body>
+<main>
+<nav class="row" aria-label="زبان سند">
+  <a href="#fa" hreflang="fa">فارسی</a>
+  <a href="#en" lang="en" hreflang="en">English</a>
+</nav>
+<article class="locale" id="fa" lang="fa" dir="rtl">
+  <h1>وایرفریم‌های فاز صفر</h1>
+
+<section id="fa-public" class="frame" aria-label="سایت عمومی">
+  <header class="row"><strong>بیتا اندودنتیکس</strong><nav class="row compact" aria-label="سایت عمومی"><a class="" href="#fa-public">خانه</a><a class="" href="#fa-services">خدمات</a><a class="" href="#fa-doctor">معرفی پزشک</a><a class="" href="#fa-consult">مشاوره آنلاین</a><a class="" href="#fa-experiences">تجربه بیماران</a></nav><a class="" href="#fa-login">ورود عادی بیمار</a></header>
+  <div class="hero grid"><div><h2>مشاوره تخصصی اندودنتیکس</h2><a class="primary" href="#fa-consult">شروع مشاوره اولیه رایگان</a></div><div class="media">جایگاه تصویر تأییدشده</div></div>
+  <div class="cards"><section class="card" id="fa-services"><h3>معرفی خدمات</h3></section><section class="card" id="fa-doctor"><h3>معرفی پزشک</h3></section><section class="card" id="fa-experiences"><h3>تجربه بیماران</h3></section></div>
+  <section id="fa-consult" class="card">
+    <h3>درخواست مشاوره اولیه</h3>
+    <p>۱. فرم و تأیید → ۲. کپچا → ۳. کد ورود → ۴. گفت‌وگو</p>
+    <div class="grid">
+      <label>نام<input autocomplete="given-name"></label><label>نام خانوادگی<input autocomplete="family-name"></label>
+      <label>موبایل<input type="tel" dir="ltr" inputmode="tel" autocomplete="tel"></label>
+      <fieldset><legend>دندان‌های موردنظر</legend><label class="inline"><input type="checkbox" value="11">11</label><label class="inline"><input type="checkbox" value="21">21</label></fieldset>
+      <label>نوع مشکل<select><option>درد دندان</option></select></label>
+      <label>توضیح مشکل<textarea rows="2"></textarea></label>
+      <label>تصویر اختیاری<input type="file" accept="image/*"></label>
+      <label class="inline"><input type="checkbox">رضایت برای مشاوره اولیه</label>
+    </div>
+    <button type="button" >بازبینی و تأیید فرم</button>
+    <details class="card"><summary>مرحله کپچا</summary><p id="fa-captcha-help">چالش باید با صفحه‌کلید قابل دسترسی باشد. در صورت مشکل، از پشتیبانی کمک بگیرید.</p><button type="button" aria-describedby="fa-captcha-help">جایگاه کنترل ArCaptcha</button><p class="status error" role="alert">اعتبار چالش تأیید نشد. دوباره تلاش کنید.</p><p>پس از تأیید کپچا، کد ارسال می‌شود.</p><label>کد یک‌بارمصرف<input dir="ltr" inputmode="numeric" autocomplete="one-time-code" disabled></label></details>
+  </section>
+  <section id="fa-login" class="card"><h3>ورود عادی بیمار</h3><p>شماره موبایل ← کد ورود ← تکمیل نام فقط برای حساب تازه</p><div class="grid"><label>موبایل<input type="tel" dir="ltr" inputmode="tel"></label><label>کد یک‌بارمصرف<input dir="ltr" inputmode="numeric" autocomplete="one-time-code"></label></div></section>
+  <footer class="row"><a class="primary" href="#fa-consult">شروع مشاوره اولیه رایگان</a><span>حریم خصوصی و تماس</span></footer>
+</section>
+
+<section id="fa-patient" class="frame" aria-label="پنل بیمار">
+  <header><h2>پنل بیمار</h2></header>
+  <div class="panel"><nav class="tabs" aria-label="پنل بیمار"><a class="" href="#fa-patient-dash">داشبورد</a><a class="" href="#fa-patient-chat">چت</a><a class="" href="#fa-patient-requests">درخواست‌ها</a><a class="" href="#fa-patient-settings">تنظیمات</a></nav><div class="pane">
+    <section class="card" id="fa-patient-dash"><h3>داشبورد</h3><p class="status " role="status">نیاز به مراجعه حضوری</p><a class="primary" href="#fa-patient-review">انتخاب زمان پس از نیاز به مراجعه</a></section>
+
+<section class="card" id="fa-patient-chat">
+  <h3>چت</h3>
+  <div class="grid">
+    <aside><h4>گفت‌وگوها</h4><a class="" href="#fa-patient-thread">گفت‌وگو درباره درد دندان</a></aside>
+    <div class="card" id="fa-patient-thread"><h4>گفت‌وگو درباره درد دندان</h4><p class="status " role="status">در حال اتصال مجدد و بازیابی پیام‌ها</p>
+      <div class="compose"><label>پیام<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >پیوست</button><button type="button" >ویس</button><button type="button" >ارسال</button></div></div>
+    </div>
+  </div>
+</section>
+    <section class="card" id="fa-patient-requests">
+      <h3>رزرو، تغییر و لغو</h3>
+      <div class="cards"><div><p class="status " role="status">در انتظار بررسی</p><p class="status " role="status">منقضی‌شده - بدون پیگیری</p><p class="status " role="status">زمان تازه محفوظ و زمان قبلی آزاد شد.</p></div><div><p class="status error" role="status">نوبت به دلیل مسدودی حساب لغو شد.</p><p class="status " role="status">عودت بیعانه در انتظار بررسی</p><p class="status success" role="status">عودت وجه انجام شد</p></div></div>
+      <div class="grid" id="fa-patient-review">
+        <section class="card"><h4>خلاصه زمان و دفترچه</h4><label>زمان مراجعه (تهران)<input type="date" dir="ltr" value="2026-12-01"></label><label><select aria-label="Tehran time / ساعت تهران" dir="ltr"><option>21:30</option><option>22:30</option></select></label><label class="inline"><input type="checkbox">دفترچه بیمه دارم</label><p class="notice">دفترچه‌دار · همراه داشتن دفترچه الزامی است. بدون دفترچه، هزینه آزاد محاسبه می‌شود.</p><p>آزاد · پرداخت ۲۰۰٬۰۰۰ تومان بیعانه پس از نهایی‌سازی</p><button type="button" >نهایی‌سازی درخواست</button></section>
+        <section class="card"><p class="status error" role="status">حساب مسدود است. سوابق، علت لغو و نتیجه عودت قابل مشاهده‌اند.</p><button type="button" disabled>شروع مشاوره اولیه رایگان</button><button type="button" disabled>ارسال</button><button type="button" disabled>نهایی‌سازی درخواست</button></section>
+      </div>
+    </section>
+    <section class="card" id="fa-patient-settings"><h3>زبان و خروج از حساب</h3><a class="" href="#en">English</a></section>
+  </div></div>
+</section>
+
+<section id="fa-staff" class="frame" aria-label="پنل کارکنان">
+  <header class="row"><h2>پنل کارکنان</h2><a class="clock" href="#fa-staff-calendar">۱۰ آذر ۱۴۰۵ · ۲۱:۳۰ تهران</a></header>
+  <div class="grid card"><h3>ورود کارکنان</h3><div class="grid"><label>نام کاربری<input autocomplete="username"></label><label>رمز عبور<input type="password" autocomplete="current-password"></label></div></div>
+  <div class="panel"><nav class="tabs" aria-label="پنل کارکنان"><a class="" href="#fa-staff-dash">داشبورد</a><a class="" href="#fa-staff-chat">چت</a><a class="" href="#fa-staff-requests">درخواست‌ها</a><a class="" href="#fa-staff-settings">تنظیمات</a></nav><div class="pane">
+    <section class="card" id="fa-staff-dash">
+      <h3>داشبورد</h3><h4>اعلان‌ها</h4>
+      <div class="row"><a class="" href="#fa-staff-thread">گفت‌وگوی بازشده</a><a class="" href="#fa-staff-request-detail">درخواست رزرو جدید</a></div>
+      <section id="fa-staff-calendar"><h4>تقویم مطب</h4><div class="cards"><div class="card"><time datetime="2026-12-01T21:30:00+03:30" dir="ltr">21:30</time> · در انتظار بررسی</div><div class="card"><time datetime="2026-12-01T22:30:00+03:30" dir="ltr">22:30</time> · نوبت قطعی</div></div></section>
+    </section>
+
+<section class="card" id="fa-staff-chat">
+  <h3>چت</h3>
+  <div class="grid">
+    <aside><h4>گفت‌وگوها</h4><a class="" href="#fa-staff-thread">گفت‌وگو درباره درد دندان</a><p>۲ گفت‌وگوی خوانده‌نشده</p></aside>
+    <div class="card" id="fa-staff-thread"><h4>گفت‌وگو درباره درد دندان</h4><p class="status " role="status">در حال اتصال مجدد و بازیابی پیام‌ها</p>
+      <div class="compose"><label>پیام<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >پیوست</button><button type="button" >ویس</button><button type="button" >ارسال</button></div></div>
+    </div>
+  </div>
+</section>
+    <section class="card" id="fa-staff-requests"><h3>رزرو، تغییر و لغو</h3>
+      <div class="grid" id="fa-staff-request-detail">
+        <section class="card"><h4>رد یا تعیین تکلیف نوبت</h4><ul><li>تایم پر است؛ انتخاب جایگزین</li><li>لغو به درخواست بیمار</li><li>لغو به درخواست پزشک</li></ul><a class="" href="#fa-staff-calendar">تقویم مطب</a></section>
+        <section class="card"><h4>ثبت عودت دستی</h4><label>تاریخ و ساعت قابل ویرایش تهران<input type="datetime-local" dir="ltr" value="2026-12-01T21:30"></label><label>کامنت اختیاری<input ></label><p>مبلغ ثابت: ۲۰۰٬۰۰۰ تومان</p><ul><li>بیمار حضور پیدا می‌کند</li><li>لغو دیرتر از مهلت مجاز</li></ul><p class="status success" role="status">عودت وجه انجام شد</p></section>
+      </div>
+    </section>
+    <section class="card" id="fa-staff-record"><h3>پرونده بیمار</h3><div class="grid"><section><h4>کامنت داخلی</h4><label>کامنت داخلی<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >ثبت کامنت</button><button type="button" >ویرایش / حذف · سوپرادمین</button></div></section><section><h4>سابقه عملیاتی</h4><p>در انتظار بررسی → نوبت قطعی</p></section></div></section>
+    <section class="card" id="fa-staff-settings"><h3>زبان و خروج از حساب</h3><a class="" href="#en">English</a></section>
+  </div></div>
+</section>
+  <section class="card" aria-label="گفت‌وگوها">
+    <p class="status " role="status">در حال بارگذاری</p>
+    <p class="status " role="status">گفت‌وگویی برای نمایش وجود ندارد.</p>
+    <p class="status " role="status">آفلاین · تغییرات تازه پس از اتصال قابل ثبت است.</p>
+    <p class="status " role="status">در حال اتصال مجدد و بازیابی پیام‌ها</p>
+    <p class="status " role="status">پیام ارسال شد.</p>
+  </section>
+</article>
+<article class="locale" id="en" lang="en" dir="ltr">
+  <h1>Phase 0 wireframes</h1>
+
+<section id="en-public" class="frame" aria-label="Public site">
+  <header class="row"><strong>BITA Endodontics</strong><nav class="row compact" aria-label="Public site"><a class="" href="#en-public">Home</a><a class="" href="#en-services">Services</a><a class="" href="#en-doctor">Meet the doctor</a><a class="" href="#en-consult">Online consultation</a><a class="" href="#en-experiences">Patient experiences</a></nav><a class="" href="#en-login">Patient sign-in</a></header>
+  <div class="hero grid"><div><h2>Endodontic consultation</h2><a class="primary" href="#en-consult">Start a free consultation</a></div><div class="media">Approved image placement</div></div>
+  <div class="cards"><section class="card" id="en-services"><h3>Services</h3></section><section class="card" id="en-doctor"><h3>Meet the doctor</h3></section><section class="card" id="en-experiences"><h3>Patient experiences</h3></section></div>
+  <section id="en-consult" class="card">
+    <h3>Initial consultation</h3>
+    <p>1. Review the form → 2. CAPTCHA → 3. One-time code → 4. Conversation</p>
+    <div class="grid">
+      <label>First name<input autocomplete="given-name"></label><label>Last name<input autocomplete="family-name"></label>
+      <label>Mobile number<input type="tel" dir="ltr" inputmode="tel" autocomplete="tel"></label>
+      <fieldset><legend>Affected teeth</legend><label class="inline"><input type="checkbox" value="11">11</label><label class="inline"><input type="checkbox" value="21">21</label></fieldset>
+      <label>Issue type<select><option>Tooth pain</option></select></label>
+      <label>Describe the issue<textarea rows="2"></textarea></label>
+      <label>Optional image<input type="file" accept="image/*"></label>
+      <label class="inline"><input type="checkbox">Consent for an initial consultation</label>
+    </div>
+    <button type="button" >Review and confirm</button>
+    <details class="card"><summary>CAPTCHA step</summary><p id="en-captcha-help">The challenge must support keyboard access. Contact support if you need help.</p><button type="button" aria-describedby="en-captcha-help">ArCaptcha control placement</button><p class="status error" role="alert">The challenge could not be verified. Try again.</p><p>The code is sent after the challenge is verified.</p><label>One-time code<input dir="ltr" inputmode="numeric" autocomplete="one-time-code" disabled></label></details>
+  </section>
+  <section id="en-login" class="card"><h3>Patient sign-in</h3><p>Mobile number → one-time code → name for a new account</p><div class="grid"><label>Mobile number<input type="tel" dir="ltr" inputmode="tel"></label><label>One-time code<input dir="ltr" inputmode="numeric" autocomplete="one-time-code"></label></div></section>
+  <footer class="row"><a class="primary" href="#en-consult">Start a free consultation</a><span>Privacy and contact</span></footer>
+</section>
+
+<section id="en-patient" class="frame" aria-label="Patient portal">
+  <header><h2>Patient portal</h2></header>
+  <div class="panel"><nav class="tabs" aria-label="Patient portal"><a class="" href="#en-patient-dash">Dashboard</a><a class="" href="#en-patient-chat">Chat</a><a class="" href="#en-patient-requests">Requests</a><a class="" href="#en-patient-settings">Settings</a></nav><div class="pane">
+    <section class="card" id="en-patient-dash"><h3>Dashboard</h3><p class="status " role="status">In-person visit required</p><a class="primary" href="#en-patient-review">Choose a time after a visit is required</a></section>
+
+<section class="card" id="en-patient-chat">
+  <h3>Chat</h3>
+  <div class="grid">
+    <aside><h4>Conversations</h4><a class="" href="#en-patient-thread">Tooth pain conversation</a></aside>
+    <div class="card" id="en-patient-thread"><h4>Tooth pain conversation</h4><p class="status " role="status">Reconnecting and getting missed messages</p>
+      <div class="compose"><label>Message<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >Attach</button><button type="button" >Voice note</button><button type="button" >Send</button></div></div>
+    </div>
+  </div>
+</section>
+    <section class="card" id="en-patient-requests">
+      <h3>Book, reschedule, or cancel</h3>
+      <div class="cards"><div><p class="status " role="status">Awaiting review</p><p class="status " role="status">Expired without review</p><p class="status " role="status">The new time is held and the previous time is available.</p></div><div><p class="status error" role="status">Appointment canceled because the account is blocked.</p><p class="status " role="status">Deposit refund awaiting review</p><p class="status success" role="status">Refund recorded as completed</p></div></div>
+      <div class="grid" id="en-patient-review">
+        <section class="card"><h4>Review time and booklet status</h4><label>Visit time (Tehran)<input type="date" dir="ltr" value="2026-12-01"></label><label><select aria-label="Tehran time / ساعت تهران" dir="ltr"><option>21:30</option><option>22:30</option></select></label><label class="inline"><input type="checkbox">I have an insurance booklet</label><p class="notice">Bring the booklet to the visit. The self-pay rate applies without it.</p><p>Self-pay. A 200,000 toman deposit is due after finalizing.</p><button type="button" >Finalize request</button></section>
+        <section class="card"><p class="status error" role="status">Account blocked. You can view your history, cancellation reasons, and refund status.</p><button type="button" disabled>Start a free consultation</button><button type="button" disabled>Send</button><button type="button" disabled>Finalize request</button></section>
+      </div>
+    </section>
+    <section class="card" id="en-patient-settings"><h3>Language and sign-out</h3><a class="" href="#fa">فارسی</a></section>
+  </div></div>
+</section>
+
+<section id="en-staff" class="frame" aria-label="Staff panel">
+  <header class="row"><h2>Staff panel</h2><a class="clock" href="#en-staff-calendar">10 Azar 1405 · 21:30 Tehran</a></header>
+  <div class="grid card"><h3>Staff sign-in</h3><div class="grid"><label>Username<input autocomplete="username"></label><label>Password<input type="password" autocomplete="current-password"></label></div></div>
+  <div class="panel"><nav class="tabs" aria-label="Staff panel"><a class="" href="#en-staff-dash">Dashboard</a><a class="" href="#en-staff-chat">Chat</a><a class="" href="#en-staff-requests">Requests</a><a class="" href="#en-staff-settings">Settings</a></nav><div class="pane">
+    <section class="card" id="en-staff-dash">
+      <h3>Dashboard</h3><h4>Notifications</h4>
+      <div class="row"><a class="" href="#en-staff-thread">Reopened conversation</a><a class="" href="#en-staff-request-detail">New booking request</a></div>
+      <section id="en-staff-calendar"><h4>Clinic calendar</h4><div class="cards"><div class="card"><time datetime="2026-12-01T21:30:00+03:30" dir="ltr">21:30</time> · Awaiting review</div><div class="card"><time datetime="2026-12-01T22:30:00+03:30" dir="ltr">22:30</time> · Confirmed appointment</div></div></section>
+    </section>
+
+<section class="card" id="en-staff-chat">
+  <h3>Chat</h3>
+  <div class="grid">
+    <aside><h4>Conversations</h4><a class="" href="#en-staff-thread">Tooth pain conversation</a><p>2 unread conversations</p></aside>
+    <div class="card" id="en-staff-thread"><h4>Tooth pain conversation</h4><p class="status " role="status">Reconnecting and getting missed messages</p>
+      <div class="compose"><label>Message<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >Attach</button><button type="button" >Voice note</button><button type="button" >Send</button></div></div>
+    </div>
+  </div>
+</section>
+    <section class="card" id="en-staff-requests"><h3>Book, reschedule, or cancel</h3>
+      <div class="grid" id="en-staff-request-detail">
+        <section class="card"><h4>Decline or update appointment</h4><ul><li>Time unavailable. Select another.</li><li>Cancel at the patient's request</li><li>Cancel at the doctor's request</li></ul><a class="" href="#en-staff-calendar">Clinic calendar</a></section>
+        <section class="card"><h4>Record a manual refund</h4><label>Editable Tehran date and time<input type="datetime-local" dir="ltr" value="2026-12-01T21:30"></label><label>Optional comment<input ></label><p>Fixed deposit amount: 200,000 toman</p><ul><li>The patient will attend</li><li>The cancellation was late</li></ul><p class="status success" role="status">Refund recorded as completed</p></section>
+      </div>
+    </section>
+    <section class="card" id="en-staff-record"><h3>Patient record</h3><div class="grid"><section><h4>Internal comment</h4><label>Internal comment<textarea rows="2"></textarea></label><div class="row compact"><button type="button" >Add comment</button><button type="button" >Edit or delete · Superadmin</button></div></section><section><h4>Activity history</h4><p>Awaiting review → Confirmed appointment</p></section></div></section>
+    <section class="card" id="en-staff-settings"><h3>Language and sign-out</h3><a class="" href="#fa">فارسی</a></section>
+  </div></div>
+</section>
+  <section class="card" aria-label="Conversations">
+    <p class="status " role="status">Loading</p>
+    <p class="status " role="status">There are no conversations to display.</p>
+    <p class="status " role="status">Offline. Reconnect before making changes.</p>
+    <p class="status " role="status">Reconnecting and getting missed messages</p>
+    <p class="status " role="status">Message sent.</p>
+  </section>
+</article>
+</main>
+</body>
+</html>
