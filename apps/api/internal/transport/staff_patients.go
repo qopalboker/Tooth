@@ -35,3 +35,43 @@ func (h identityHTTP) staffPatientRecord(w http.ResponseWriter, r *http.Request)
 	}
 	respondIdentity(w, http.StatusOK, item)
 }
+
+func (h identityHTTP) staffPatientAccountState(w http.ResponseWriter, r *http.Request) {
+	state, err := h.service.PatientAccountState(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, state)
+}
+
+func (h identityHTTP) staffPatientBlock(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	if !identity.ValidToken(session) {
+		identityError(w, identity.ErrUnauthenticated)
+		return
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) {
+		return
+	}
+	key := identityKey(w, r)
+	var input identity.BlockUpdate
+	if key == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	state, err := h.service.UpdatePatientBlock(r.Context(), session, chi.URLParam(r, "id"), key, input)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, state)
+}
+
+func (h identityHTTP) staffPatientTimeline(w http.ResponseWriter, r *http.Request) {
+	items, err := h.service.PatientTimeline(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, map[string]any{"items": items})
+}

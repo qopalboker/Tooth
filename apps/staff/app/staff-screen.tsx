@@ -3,16 +3,22 @@ import type { ReactNode } from "react";
 import type { StaffAccount } from "./staff-session";
 import { TehranClock } from "./tehran-clock";
 
+export type StaffRole = StaffAccount["role"];
+
 const roles = {
   fa: { doctor: "پزشک", assistant: "دستیار", secretary: "منشی", superadmin: "سوپرادمین" },
   en: { doctor: "Doctor", assistant: "Assistant", secretary: "Secretary", superadmin: "Superadmin" },
 };
 
+export function staffRoleName(locale: Locale, role: StaffRole) {
+  return roles[locale][role];
+}
+
 export function StaffScreen({ locale, tab, account, children }: {
   locale: Locale; tab: Tab; account: StaffAccount; children?: ReactNode;
 }) {
   const toolbar = <>
-    <span className="font-medium">{roles[locale][account.role]}</span>
+    <span className="font-medium">{staffRoleName(locale,account.role)}</span>
     {account.role !== "superadmin" && <TehranClock locale={locale} initial={new Date().toISOString()} />}
   </>;
 

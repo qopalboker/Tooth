@@ -85,17 +85,31 @@ func (s *Service) directoryAfter(actor, search, cursor string) (string, error) {
 }
 
 func (s *Service) PatientDirectoryRecord(ctx context.Context, session, id string) (PatientDirectoryItem, error) {
-	if _, err := s.AuthorizeStaff(ctx, session, PatientReadBase); err != nil {
-		return PatientDirectoryItem{}, err
-	}
 	if !ValidID(id) {
 		return PatientDirectoryItem{}, ErrNotFound
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return PatientDirectoryItem{}, err
+	}
+	defer tx.Rollback()
+	actor, err := s.lockStaffSession(ctx, tx, session, PatientReadBase)
+	if err != nil {
+		return PatientDirectoryItem{}, err
+	}
+
 	var item PatientDirectoryItem
-	err := s.db.QueryRowContext(ctx, `SELECT id,first_name,last_name,mobile,blocked FROM patients WHERE id=$1`, id).
+	err = tx.QueryRowContext(ctx, `SELECT id,first_name,last_name,mobile,blocked FROM patients WHERE id=$1`, id).
 		Scan(&item.ID, &item.FirstName, &item.LastName, &item.Mobile, &item.Blocked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PatientDirectoryItem{}, ErrNotFound
 	}
-	return item, err
+	if err != nil {
+		return PatientDirectoryItem{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO patient_staff_activity(patient_id,actor_id,actor_role,section,action)
+		VALUES($1,$2,$3,'patient','record_viewed')`, id, actor.ID, actor.Role); err != nil {
+		return PatientDirectoryItem{}, err
+	}
+	return item, tx.Commit()
 }
