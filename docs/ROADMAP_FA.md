@@ -52,7 +52,7 @@
 | SET-001 | ۰ — تحلیل و آماده‌سازی | [ممیزی مخزن و استخراج الزامات](tasks/SET-001.md) | بدون پیش‌نیاز | Done |
 | SET-002 | ۰ — تحلیل و آماده‌سازی | [ثبت تصمیم‌های معماری و تصمیم‌های باز (ADR)](tasks/SET-002.md) | SET-001 | Done |
 | SET-003 | ۰ — تحلیل و آماده‌سازی | [ERD، State Machines و ماتریس مجوزها](tasks/SET-003.md) | SET-002 | Done |
-| SET-004 | ۰ — تحلیل و آماده‌سازی | [قراردادهای REST و WebSocket](tasks/SET-004.md) | SET-003 | Backlog |
+| SET-004 | ۰ — تحلیل و آماده‌سازی | [قراردادهای REST و WebSocket](tasks/SET-004.md) | SET-003 | Done |
 | SET-005 | ۰ — تحلیل و آماده‌سازی | [نمونه فنی پرریسک (Technical Spikes)](tasks/SET-005.md) | SET-004 | Backlog |
 | SET-006 | ۰ — تحلیل و آماده‌سازی | [Design System و وایرفریم Responsive](tasks/SET-006.md) | SET-001 | Backlog |
 | INF-001 | ۱ — زیرساخت و اسکلت | [ساخت Monorepo و قرارداد Workspace](tasks/INF-001.md) | SET-002, SET-006 | Backlog |

@@ -1,0 +1,125 @@
+# SET-004 — قرارداد طراحی REST و WebSocket
+
+مبنای دسترسی [ماتریس SET-003](DOMAIN_MODEL_FA.md) و مبنای رفتار [ADRها](ADR_PHASE_00_FA.md) است. [schemaهای JSON](API_V1_SCHEMAS.json) انواع مشترک و payloadهای پرریسک را مشخص می‌کنند. نام مسیرها، فیلدها و رویدادها پیشنهاد جمع‌بندی‌شده برای پیاده‌سازی بعد از Gate هستند.
+
+## قواعد مشترک
+
+- مسیر REST با `/api/v1` آغاز می‌شود. JSON با UTF-8 و فیلدهای `snake_case`. شناسه داخلی opaque، تاریخ RFC 3339، زمان absolute و نمایش `Asia/Tehran`. مبالغ integer و به تومان. صفحه‌بندی با `limit` و cursor نامفهوم برای کلاینت که به actor، scope و فیلتر وابسته است. خروجی لیست `{items,next_cursor}` است. فیلد نامعتبر یا خارج از schema رد می‌شود.
+- realmهای `patient` و `staff` با Cookie امن host-only و نشست‌های مجزا؛ هیچ نشست کارکنان در realm بیمار یا بالعکس معتبر نیست. OD-01 تعیین host پنل بیمار را باز می‌گذارد. JSON mutation مبتنی بر Cookie با Origin allowlist و CSRF معتبر. WebSocket با Auth/Origin و مجوز جاری. خطاهای عمومی شناسه request تصادفی دارند؛ پاسخ/هدرهای حساس `Cache-Control: no-store` دارند.
+- `P` نشست بیمار؛ `P+` بیمار فعال؛ همیشه مالکیت مستقیم یا از رابطه معتبر. `S` نشست فعال کارمند و capability/دامنه مشخص. دسترسی با عنوان نقش استنتاج نمی‌شود. `C` مجوز موقت draft/challenge، کوتاه‌عمر و مقید به مرحله و مبدأ؛ `A` عمومی با نرخ‌دهی؛ `I` callback ورودی که هیچ مجوز کاربری یا اثر مالی مستقیم ندارد.
+- پاسخ خواندن `200`، ثبت resource تازه `201` یا پذیرش ناهم‌زمان `202`، عملیات موفق بدون body `204`. `K` یعنی `Idempotency-Key` لازم است؛ سرور actor/realm یا draft، شناسه عملیات canonical و hash payload را ذخیره می‌کند. همان کلید و payload نتیجه اولیه را می‌دهد، تغییر payload `409 idempotency_conflict` است. قبل از بازگرداندن replay مجوز و scope فعلی دوباره سنجیده می‌شوند. `V` یعنی نسخه منبع باید match شود. Retry از timeout با همان کلید است. قید دامنه حتی بعد از انقضای کلید اثر مالی/پیام تکراری را منع می‌کند.
+- خطاها با `{error:{code,request_id,field_errors?}}`. `400 invalid_request` برای parse/schema، `401 unauthenticated`، `403 forbidden | account_blocked | visit_required | csrf_failed`، `404 not_found` برای منبع غایب یا بیرون scope، `409 stale_version | slot_unavailable | invalid_transition | idempotency_conflict`، `410 challenge_expired | cursor_expired`، `413 file_too_large`، `415 unsupported_media`، `422 invalid_input | captcha_required | captcha_failed | otp_invalid | attachment_not_ready`، `429 rate_limited` با Retry-After و `503 upstream_unavailable`. شاخه OD-03 رد عودت در مسدودی با `409 policy_pending`. کد، بدون اطلاعات هویتی برای ترجمه UI کافی است.
+- GET بدون اثر جانبی، PUT idempotent بر اساس مقدار و نسخه، DELETE تکرارپذیر با مجوز و key در ردیف مربوط. قرارداد event ستون «اثر» در رویداد ماندگار فقط پس از commit است. خطاهای عمومی بالا در همه ردیف‌ها برقرارند و جدول شرط‌های اختصاصی را ذکر می‌کند. فهرست‌ها projection مجاز می‌دهند و محتوا/اسناد خصوصی در پاسخ یا event غیرمجاز نمی‌آیند.
+
+## REST — هویت و لندینگ
+
+| روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
+|---|---|---|
+| POST /public/consultation-drafts | A؛ موبایل، داده فرم/رضایت، tooth_ids، issue_type، attachments اختیاری → draft_id، draft credential محدود، expires_at | K؛ اعتبارسنجی اولیه. این مرحله OTP نمی‌فرستد. فهرست نهایی فیلدها و رضایت OD-18 و نگهداری OD-19. |
+| POST /public/consultation-drafts/{id}/captcha | C؛ نسخه/تأیید فرم و captcha_token → verification_expires_at | K؛ Backend اعتبارسنجی provider با timeout؛ نتیجه موفق فقط به همین draft/موبایل و نسخه آن مقید است. خطا یا انقضا چیزی ارسال نمی‌کند. |
+| POST /public/consultation-drafts/{id}/otp | C؛ درخواست/ارسال مجدد طبق محدودیت → challenge_id، expires_at | K؛ مجوز کپچای معتبر لازم است. مصرف اثبات و ایجاد challenge/dispatch اتمیک؛ retry بازپخش همان dispatch. resend یک intent با مجوز کپچای معتبر و نرخ‌دهی است. |
+| POST /public/consultation-drafts/{id}/complete | C؛ challenge_id و otp → نشست بیمار و `ConsultationOutcome` | K؛ OTP به draft/purpose و موبایل مقید. پس از تأیید، حساب بازیابی/ایجاد، فعلی بودن وضعیت حساب بررسی و فقط Conversation ایجاد/ارجاع می‌شود. نام حساب موجود حفظ می‌شود. |
+| POST /public/login/otp | A؛ mobile → challenge_id، expires_at | K؛ نرخ‌دهی بر اساس موبایل/IP؛ بدون کپچا و بدون افشای وجود حساب. |
+| POST /public/login/verify | C؛ challenge_id و otp → نشست بیمار یا proof یک‌بارمصرف تکمیل پروفایل | K؛ چالش ورود عادی قابل مصرف در لندینگ نیست. proof فقط بعد از OTP معتبر و فقط برای نام حساب تازه. |
+| POST /public/login/profile | C؛ proof و first_name/last_name → نشست بیمار | K؛ در رقابت روی موبایل یکتا، نام حساب موجود بازنویسی نمی‌شود. |
+| POST /staff/session | S realm anonymous؛ username/password از panel → Cookie و نمای حساب | نرخ‌دهی، پاسخ خطای یکنواخت و Audit امنیتی با داده حداقلی. retry تابع اعتبارسنجی و محدودیت است. |
+| DELETE /{realm}/session | P یا S همان realm → 204 | idempotent؛ نشست جاری باطل می‌شود. |
+| GET /{realm}/me | P یا S → نمای حساب، وضعیت و capabilityهای مجاز UI | account_blocked برای دسترسی خواندنی خود خطا نیست. |
+| PATCH /patient/me | P+؛ first_name/last_name، has_booklet یا locale از فیلدهای مجاز → پروفایل | K,V؛ تغییر locale برای حساب مسدود در ترجیح محلی مستقل از تغییر پروفایل قابل ارائه است. محدوده ویرایش پروفایل در مسدودی تابع گردش مصوب. |
+| PATCH /staff/me/preferences | S؛ locale یا تنظیم اعلان مجاز → تنظیم جاری | K,V؛ ترجیح کاربر ذخیره می‌شود. |
+| GET /staff/patients | S؛ فیلتر و cursor → projection داده پایه مجاز | OD-06/07 در فیلدها/دامنه دستیار و منشی. |
+| GET /staff/patients/{id} | S؛ بیمار → projection مستقل هر بخش پرونده | داده چت/رسانه بدون capability مربوط حذف می‌شود. |
+| PUT /staff/patients/{id}/block-state | هر چهار نقش؛ blocked boolean → وضعیت فعلی | K,V؛ لغو و عودت در تراکنش، خروجی برای کارمند بدون داده نامجاز. تغییر خود وضعیت حساب وارد Audit و تاریخچه نمی‌شود. رخدادهای نوبت/گفتگو داده حداقلی دارند. |
+
+## REST — گفتگو، پیوست، پرونده
+
+| روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
+|---|---|---|
+| POST /patient/consultations | P+؛ tooth_ids، issue_type، شرح/رضایت مصوب، attachment_ids اختیاری → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. |
+| GET /{realm}/conversations و GET /{realm}/conversations/{id} | P مالک حتی مسدود یا S با scope → لیست/نمای Conversation | فیلتر status، cursor؛ عنوان و آخرین زمان فقط در scope. |
+| GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه بر اساس seq/cursor | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
+| POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | K معادل client_message_id؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
+| PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
+| POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
+| PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
+| POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ filename/byte_size/mime_hint → upload_id، مقصد و زمان انقضا | K؛ scope قفل، سقف فایل، private quarantine، authorization تک‌مصرف. |
+| POST /public/consultation-drafts/{id}/uploads | C در scope draft؛ متادیتا → مجوز آپلود موقت | K؛ تصویر اختیاری، bind/cleanup فنی تابع OD-18/19. مجوز موقت پیش از OTP امکان دانلود عمومی نمی‌دهد. |
+| PUT /{realm}/uploads/{id}/content یا PUT /public/consultation-drafts/{id}/uploads/{upload_id}/content | actor و مجوز موقت bind شده؛ stream → 202 اعتبارسنجی | محدودیت بایت قبل از پذیرش، MIME واقعی و quarantine. طراحی proxy bounded تا تأیید hard limit در مسیر مستقیم S3. |
+| GET /{realm}/uploads/{id} | مالک درخواست یا S دارای scope → جزئیات وضعیت آپلود | ready/rejected؛ lease منقضی یا scope دیگر رد می‌شود. |
+| GET /{realm}/attachments/{id}/content | P مالک یا S با attachment.read و رابطه → stream خصوصی | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
+| GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با text → Note | K برای POST؛ بدون اتصال به Conversation، Appointment یا event بیمار. |
+| PATCH، DELETE /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ PATCH با text و نسخه → Note/204 | K,V؛ Audit بدون متن قبل/بعد. فیلد دقیق تاریخچه OD-21. |
+| GET /staff/patients/{id}/timeline | S با مجوز هر بخش → داده Audit پالایش‌شده | block/unblock در سابقه نیست. متن کامنت در تاریخچه نیست. |
+
+`{realm}` فقط `patient` یا `staff` با policy مستقل همان ردیف است. فایل‌ها هرکدام حداکثر ۵۰ مگابایت و هر پیام حداکثر ۱۰ فایل دارند. واحد دقیق بایت در schema نمونه ۵۰٬۰۰۰٬۰۰۰ باشد و در طراحی CHAT-004 ثبت شود. سقف کلی فایل اضافه نمی‌شود. برای upload مستقیم، بدون اثبات hard limit در reverse proxy/object storage استفاده از آن به‌عنوان مسیر enforce شده مجاز نیست.
+
+## REST — تقویم، نوبت و پرداخت
+
+| روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
+|---|---|---|
+| GET /patient/visit-eligibilities/{id}/slots | P+ مالک eligibility؛ from/to → زمان‌های آزاد | قبل از نیازسنجی سمت سرور رد می‌شود. زمان دستگاه تصمیم‌گیر نیست. |
+| GET /staff/calendar | S با scope؛ from/to و day/week/month/list → درخواست/نوبت بر اساس زمان مراجعه | مشاوره در تقویم نمی‌آید. ردیف داده هر نقش جدا مجازسنجی می‌شود. |
+| GET، PUT /staff/calendar/schedule | فقط سوپرادمین طبق ماتریس؛ rules، exceptions، default_duration_minutes → تنظیم | K,V در PUT؛ فاصله شروع/ظرفیت/افق OD-05 و دامنه شمسی گزارش OD-11. |
+| GET، POST /staff/settings/banks و PATCH، DELETE /staff/settings/banks/{id} | فقط سوپرادمین؛ نام در فهرست مستقل مدیریت | K در mutation و V در PATCH/DELETE. بیمار مسیر خواندن یا اتصال بانک ندارد. |
+| POST /patient/booking-attempts | P+ مالک eligibility؛ eligibility_id، slot_id، has_booklet → attempt_id، snapshot خلاصه و هشدار مناسب | K؛ محاسبه سمت سرور. خلاصه جایگزین کنترل ظرفیت هنگام نهایی‌سازی نیست. |
+| POST /patient/booking-attempts/{id}/finalize | P+ مالک و همچنان eligible؛ snapshot_version → `BookingOutcome` | K,V؛ دفترچه‌دار claim فوری و request.pending_review؛ آزاد Hold + Payment و redirect مجاز درگاه. پرداخت فقط مبلغ ثابت سرور. |
+| GET /patient/booking-attempts/{id} | P مالک؛ وضعیت Attempt/Payment و request_id پس از ایجاد → نمای مجاز | داده حساس provider و وضعیت داخلی تطبیق به کاربر دیگر داده نمی‌شود. |
+| POST /integrations/zibal/callback | I؛ trackId/پارامترهای بازگشت → 202 یا هدایت محدود به status view | dedup trackId و reconciliation؛ callback status و مبلغ از کلاینت پذیرفته نمی‌شود. Verify داخلی با provider؛ بررسی amount، order و mode. |
+| GET /{realm}/appointment-requests و GET /{realm}/appointment-requests/{id} | P مالک یا S با درخواست.read → نوع booking/reschedule/cancel، وضعیت/نسخه و projection | بیمار مسدود سوابق را می‌بیند. تاریخچه داخلی و فیلد نامجاز پالایش می‌شوند. |
+| GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S با scope → نوبت و زمان/وضعیت | پاسخ کارکنان وابسته به scope و بیمار محدود به خود. |
+| POST /patient/appointments/{id}/reschedule-requests | P+ مالک در گردش مجاز؛ slot_id، نسخه نوبت → درخواست جدید و زمان جاری | K,V؛ قفل زمان جدید و آزادسازی فوری قبلی اتمیک. appointment/appointment_request changed. |
+| POST /patient/appointments/{id}/cancellation-requests | P مالک در گردش مجاز؛ نسخه و دلیل در صورت نیاز → درخواست | K,V؛ لغو قطعی تابع تصمیم. در مسدودی، نوبت‌های مرتبط لغو شده‌اند و حالت ناسازگار `invalid_transition`. |
+| POST /staff/appointment-requests/{id}/decisions | پزشک یا S دارای مدیریت درخواست؛ `AppointmentDecision` → درخواست/نوبت جدید | K,V و CAS. برای رد رزرو سه شاخه مصوب، جایگزین برای time_full. دو تصمیم رقابتی فقط یک اثر دارند. |
+| POST /staff/appointments/{id}/actions | S دارای مجوز، `AppointmentAction` → نوبت و وضعیت | K,V؛ سه علت مصوب، ثبت actor/role/reason/time/قبل‌بعد، ظرفیت و عودت اتمیک. |
+| POST /staff/appointments | S دارای رزرو دستی؛ patient_id، slot_id، source → appointment | K؛ همان capacity claim و ثبت actor. حدود مجوزهای اضافی تابع ماتریس. |
+| GET /{realm}/refund-requests و GET /{realm}/refund-requests/{id} | P فقط خود یا S دارای مشاهده و تغییر درخواست → مبلغ snapshot، وضعیت، دلیل مجاز | کامنت اختیاری عملیاتی فیلد پاسخ عمومی نیست. |
+| POST /staff/refund-requests/{id}/decisions | S با مجوز عودت؛ `RefundDecision` → وضعیت یا خطای ظرفیت | K,V؛ approve فرم ثبت را باز می‌کند. قصد حضور با slot پر خطا و جست‌وجوی مجاز جایگزین دارد. حساب مسدود OD-03. |
+| POST /staff/refund-requests/{id}/manual-completion | S با مجوز عودت؛ `ManualRefund` → completed | K,V؛ یک ثبت ماندگار، بدون ورودی مبلغ و بدون صدا زدن API انتقال وجه. |
+| POST /{realm}/appointment-replacements/{id}/selection | P+ مالک مسیر یا S دارای اقدام؛ slot_id، نسخه مورد → نتیجه | K,V؛ کارمند نهایی می‌کند. بیمار درخواست بررسی تازه با زمان محفوظ می‌سازد. |
+
+## REST — اعلان و تحلیل
+
+| روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
+|---|---|---|
+| GET /{realm}/notifications | actor مورد اعلان → لیست و مقصد نسبی مجاز | پس از تغییر مجوز، مقصد در پاسخ و هنگام بازکردن مجدداً مجازسنجی می‌شود. اعلان مرورگر متن حساس ندارد. |
+| PUT /{realm}/notifications/{id}/read | actor گیرنده → read_at | idempotent؛ فقط اعلان، cursor چت مستقل. |
+| POST /public/acquisition/touches | A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
+| GET /staff/analytics/acquisition | S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
+
+جزئیات پروفایل نخستین، هدف/نامه رضایت، منابع اعلان بیمار، بررسی دفترچه، media allowlist و expiry retention در [رجیستر](OPEN_DECISIONS_FA.md) باز هستند. قرارداد از وضعیت حل‌نشده برای افزودن فیلد اجباری یا اختیار استفاده نمی‌کند.
+
+## WebSocket و بازیابی
+
+`GET /api/v1/{realm}/ws` فقط پس از احراز نشست/Origin، انتقال امن و rate limit. client `subscribe` با نوع topic allowlist و resource شناسه معتبر می‌دهد. سرور membership و مجوز scope را برای هر subscribe، command و قبل از تحویل مجدد کنترل می‌کند. انقضای نشست موجب قطع اتصال می‌شود؛ سابقه خواندنی مالک مسدود در scope خودش باقی می‌ماند. ping/pong در سطح transport و reconnect با backoff/jitter. cursor پایدار در realm/actor، منابع و مجوز فعلی محدود است.
+
+فرمان `message.send` همان MessageInput و idempotency REST را دارد و ack با MessageOutcome می‌دهد. `conversation.read` همان `through_seq` معتبر REST و ack مقدار نهایی دارد. ack دارای command_id است؛ افت ack با همان client_message_id قابل retry است. `typing` و `presence` کوتاه‌عمر، محدود و بدون replay هستند. تاریخچه پایدار از GET پیام‌ها و `GET /api/v1/{realm}/sync?cursor=...` بازیابی می‌شود. هنگام subscribe سرور watermark و cursor می‌دهد؛ client ابتدا رویدادهای زنده را buffer و بازه تا watermark را تکمیل می‌کند، با event id/seq ادغام می‌کند، سپس buffer را مصرف می‌کند. cursor منقضی (410) به reload نمای REST مجاز و subscribe دوباره می‌انجامد. Redis سرعت انتشار را بالا می‌برد؛ replay از داده پایدار مجاز است. تغییر مجوز در فاصله reconnect کنترل مجدد می‌شود.
+
+| رویداد | داده محدود | مخاطب و اثر |
+|---|---|---|
+| conversation.created | conversation_id، version | بیمار مالک و Sهای واجد دسترسی به موضوع؛ تحویل اعلان برای پزشک/دستیار/منشی طبق تصمیم مالک. |
+| conversation.reopened | conversation_id، version | همان گفتگوی قدیمی و یک اعلان در بازگشایی واقعی. redirect فقط جواب فرمان است. |
+| conversation.changed | conversation_id، version | اعضای مجاز، برای رندر تازه status و eligibility؛ محتوای فایل در event نیست. |
+| message.created | conversation_id، message_id، seq | اعضای مجاز؛ محتوای کامل از REST. اعلان Browser جداگانه برای هر پیام عادی ساخته نمی‌شود. |
+| conversation.read.changed | conversation_id، through_seq، unread_conversations | فقط actor خواننده. به‌روزرسانی شمارنده سایر کارکنان به خواندن او وابسته نیست. |
+| appointment_request.changed | request_id، version، status | بیمار مالک و کارکنان مجاز. نوع جدید درخواست یک اعلان برای پزشک و مدیران مجاز دارد، وضعیت نهایی به همه پنل‌های مجاز همگام می‌شود. |
+| appointment.changed | appointment_id، version، status | بیمار مالک و Sهای مجاز تقویم/درخواست. |
+| refund_request.changed | refund_request_id، version، status | فقط بیمار مالک و کارکنان مجاز؛ دلیل مجاز از REST، کامنت خصوصی در event نیست. |
+| notification.created | notification_id | فقط گیرنده؛ مقصد از نمای مجاز. Browser به اجازه کارمند وابسته و اعلان داخل پنل مستقل است. |
+
+envelope نوع‌وابسته `{event_id,type,occurred_at,cursor,data}` است. WS کلید Merchant، OTP، متن پیام/کامنت، Mobile، metadata پزشکی و لینک امضاشده را broadcast نمی‌کند. Browser Notification محتوا را عمومی نگه می‌دارد و پیوند به مقصد هنگام بازشدن دوباره reauthorize می‌شود. گیرنده تعریف‌شده اعلان چت به‌تنهایی مجوز مشاهده محتوای پزشکی کسب نمی‌کند. `GET /{realm}/sync` فقط eventهایی را می‌دهد که actor در زمان تحویل بتواند resource را ببیند.
+
+## سناریوهای بازبینی منفی و retry
+
+| سناریو | انتظار قرارداد |
+|---|---|
+| OTP لندینگ بدون کپچا، توکن نامعتبر و challenge عادی به‌جای لندینگ | رد سمت Backend؛ OTP قبلی یا مسیر عادی مجوز draft محسوب نمی‌شود. |
+| حساب موجود با نام دیگر از لندینگ، retry نهایی | نام موجود حفظ و نتیجه created/redirected پایدار؛ بدون درخواست نوبت. |
+| دندان هم‌کلید، ایجاد هم‌زمان یا ارسال به بسته پس از رفع | created/reopened/redirected قابل تفکیک و قدیمی فقط در بازگشایی واقعی فعال می‌شود. |
+| دو کارمند، ack از دست رفته، cursor stale یا reconnect | اثر پیام/تصمیم تکرار نمی‌شود؛ خواندن فقط actor را تغییر می‌دهد؛ reload REST در 410. |
+| نشست کارکنان برای API بیمار، شناسه بیمار دیگر، اتصال باز با حساب مسدود | realm غلط 401، scope نامجاز 404 و mutation ممنوع 403؛ سوابق مجاز خواندنی. |
+| کارمند بدون capability، URL فایل شخص دیگر و کامنت از endpoint بیمار | پاسخ فاقد داده حساس. پیوست قبل از ready قابل انتشار نیست. |
+| فایل بیش از سقف یا ۱۱ فایل | upload 413 و پیام نامعتبر رد می‌شود. MIME غیرمجاز 415. |
+| Slot بدون eligibility، رقابت ظرفیت و stale decision | 403/409 از Backend؛ شرط UI به‌تنهایی کافی نیست. |
+| Callback تکراری، مبلغ نابرابر، timeout و Verify بعد از آزادسازی | اثر مالی و ساخت Request وابسته به Verify و تراکنش است؛ pending و تطبیق حفظ می‌شوند. |
+| رد عودت و Slot پر یا حساب مسدود؛ دوبار ثبت نتیجه | 409 در شاخه وابسته؛ مبلغ از سفارش و ثبت دوباره بدون اثر. |
+| payload تحلیل یا event شامل PII یا متن | validator و projection باید رد کنند و در لاگ عمومی ذخیره نکنند. |
