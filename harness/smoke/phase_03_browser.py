@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Verify the Phase 3 public preview from the standalone Site build."""
+import argparse
+from contextlib import ExitStack
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from foundation_browser import launch
+
+
+COPY = {
+    "fa": ("rtl", "بیتا اندودنتیکس", "شروع مشاوره اولیه رایگان", "مشاوره اولیه رایگان",
+           "فرم مشاوره هنوز در دسترس نیست.", "پنل بیمار"),
+    "en": ("ltr", "BITA Endodontics", "Start a free initial consultation", "Free initial consultation",
+           "The consultation form is not available yet.", "Patient portal"),
+}
+
+
+def exercise(context, origin, locale, width):
+    direction, brand, call_to_action, title, status, portal = COPY[locale]
+    page = context.new_page()
+    errors = []
+    outside = []
+    api_calls = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def handle_request(route):
+        url = route.request.url
+        if not url.startswith(f"{origin}/"):
+            outside.append(url)
+            route.abort()
+        else:
+            if url.startswith(f"{origin}/api/"):
+                api_calls.append(url)
+            route.continue_()
+
+    page.route("**/*", handle_request)
+    home = page.goto(f"{origin}/{locale}")
+    assert home and home.ok
+    expect(page.locator("html")).to_have_attribute("lang", locale)
+    expect(page.locator("html")).to_have_css("direction", direction)
+    expect(page.get_by_role("heading", level=1)).to_have_text(brand)
+    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+    expect(page.get_by_role("link", name=portal)).to_have_attribute("href", f"/{locale}/portal")
+    expect(page.locator("#services")).to_be_visible()
+    expect(page.locator("#doctor")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == width
+    assert page.get_by_text("رزرو نوبت", exact=False).count() == 0
+    assert page.get_by_text("Book appointment", exact=False).count() == 0
+    assert page.locator("form, #booking, [data-demo-form]").count() == 0
+    assert page.locator('a[href*="booking"], a[href*="staff"], a[href*="panel."]').count() == 0
+
+    calls = page.get_by_role("link", name=call_to_action, exact=True)
+    expect(calls).to_have_count(2)
+    for call in calls.all():
+        expect(call).to_have_attribute("href", f"/{locale}/consultation")
+    calls.first.focus()
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(f"{origin}/{locale}/consultation")
+    expect(page.get_by_role("heading", level=1)).to_have_text(title)
+    expect(page.get_by_text(status)).to_be_visible()
+    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+    assert page.locator("form, input, textarea, select").count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth") == width
+
+    other, label = ("en", "English") if locale == "fa" else ("fa", "فارسی")
+    page.get_by_role("link", name=label).click()
+    expect(page).to_have_url(f"{origin}/{other}/consultation")
+    page.goto(origin)
+    expect(page).to_have_url(f"{origin}/{other}")
+    assert not errors, errors
+    assert not outside, outside
+    assert not api_calls, api_calls
+    page.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chromium", type=Path, required=True)
+    parser.add_argument("--node", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=3303)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[2]
+    with ExitStack() as cleanup:
+        origin = launch(root, "site", "127.0.0.1", args.port, args.node, cleanup)
+        playwright = cleanup.enter_context(sync_playwright())
+        browser = playwright.chromium.launch(executable_path=args.chromium)
+        cleanup.callback(browser.close)
+        for width, height in ((320, 900), (768, 1024), (1440, 1000)):
+            for locale in COPY:
+                with browser.new_context(viewport={"width": width, "height": height},
+                                         reduced_motion="reduce") as context:
+                    exercise(context, origin, locale, width)
+                print(f"PASS {locale} {width}x{height}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

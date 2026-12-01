@@ -1,8 +1,88 @@
-import { isLocale, PublicShell } from "@bita/ui";
+import { isLocale, LanguagePicker } from "@bita/ui";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
+
+const copy = {
+  fa: {
+    brand: "بیتا اندودنتیکس",
+    navigation: "ناوبری سایت",
+    serviceName: "مشاوره تخصصی اندودنتیکس",
+    consultation: "شروع مشاوره اولیه رایگان",
+    portal: "پنل بیمار",
+    services: "خدمات",
+    servicesDescription: "مشاوره اولیه درباره مشکلات دندان و درمان ریشه",
+    doctor: "معرفی پزشک",
+    doctorName: "دکتر بیتا میرسلطانی",
+    specialty: "متخصص اندودنتیکس",
+  },
+  en: {
+    brand: "BITA Endodontics",
+    navigation: "Site navigation",
+    serviceName: "Specialist endodontic consultation",
+    consultation: "Start a free initial consultation",
+    portal: "Patient portal",
+    services: "Services",
+    servicesDescription: "Initial consultation about tooth and root canal concerns",
+    doctor: "About the doctor",
+    doctorName: "Dr. Bita Mirsoltani",
+    specialty: "Endodontist",
+  },
+};
 
 export default async function Site({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <PublicShell locale={locale} />;
+  const text = copy[locale];
+  const home = `/${locale}`;
+  const consultation = `${home}/consultation`;
+
+  return (
+    <>
+      <header className="public-header">
+        <div className="public-width public-nav">
+          <a className="focus-ring public-brand" href={home} aria-current="page">{text.brand}</a>
+          <nav className="public-section-links" aria-label={text.navigation}>
+            <a className="focus-ring" href="#services">{text.services}</a>
+            <a className="focus-ring" href="#doctor">{text.doctor}</a>
+          </nav>
+          <div className="public-account">
+            <a className="focus-ring control" href={`${home}/portal`}>{text.portal}</a>
+            <LanguagePicker locale={locale} path="" />
+          </div>
+        </div>
+      </header>
+      <main>
+        <section className="public-hero" aria-labelledby="public-title">
+          <div className="public-width public-hero-content">
+            <h1 id="public-title">{text.brand}</h1>
+            <p>{text.serviceName}</p>
+            <div className="public-hero-actions">
+              <a className="public-cta" href={consultation}>{text.consultation}</a>
+              <a className="public-secondary" href="#services">{text.services}</a>
+            </div>
+          </div>
+        </section>
+        <div className="public-width public-overview">
+          <section id="services" aria-labelledby="public-services">
+            <h2 id="public-services">{text.services}</h2>
+            <p>{text.servicesDescription}</p>
+          </section>
+          <section id="doctor" aria-labelledby="public-doctor">
+            <h2 id="public-doctor">{text.doctor}</h2>
+            <p>{text.doctorName}</p>
+            <p>{text.specialty}</p>
+          </section>
+        </div>
+      </main>
+      <footer className="public-footer">
+        <div className="public-width">
+          <a className="public-cta" href={consultation}>{text.consultation}</a>
+        </div>
+      </footer>
+    </>
+  );
 }
