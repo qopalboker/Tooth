@@ -43,8 +43,9 @@ func (h identityHTTP) staffMe(w http.ResponseWriter, r *http.Request) {
 	}
 	respondIdentity(w, http.StatusOK, struct {
 		identity.Staff
-		CSRF string `json:"csrf_token"`
-	}{account, h.service.CSRF("staff", session)})
+		CSRF         string                `json:"csrf_token"`
+		Capabilities []identity.Capability `json:"capabilities"`
+	}{account, h.service.CSRF("staff", session), account.Capabilities()})
 }
 
 func (h identityHTTP) staffLogout(w http.ResponseWriter, r *http.Request) {
@@ -65,13 +66,8 @@ func (h identityHTTP) staffLogout(w http.ResponseWriter, r *http.Request) {
 
 func (h identityHTTP) staffAdminRequest(w http.ResponseWriter, r *http.Request) string {
 	session := identityCookie(r, staffCookie)
-	account, err := h.service.StaffSession(r.Context(), session)
-	if err != nil {
+	if _, err := h.service.AuthorizeStaff(r.Context(), session, identity.StaffManage); err != nil {
 		identityError(w, err)
-		return ""
-	}
-	if account.Role != identity.Superadmin {
-		identityError(w, identity.ErrForbidden)
 		return ""
 	}
 	if !h.authorizeCSRF(w, r, "staff", session) {

@@ -9,6 +9,7 @@ export type StaffAccount = {
   role: "doctor" | "assistant" | "secretary" | "superadmin";
   enabled: boolean;
   csrf_token: string;
+  capabilities: string[];
 };
 
 export async function requireStaff(locale: Locale): Promise<StaffAccount> {

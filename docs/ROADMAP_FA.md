@@ -65,7 +65,7 @@
 | INF-006 | ۱ — زیرساخت و اسکلت | [اسکلت Next.js و Design Tokens](tasks/INF-006.md) | INF-001, SET-006 | Done |
 | AUTH-001 | ۲ — هویت و پنل‌ها | [ورود بیمار با OTP کاوه‌نگار](tasks/AUTH-001.md) | INF-004, INF-005 | Done |
 | AUTH-002 | ۲ — هویت و پنل‌ها | [ورود کارکنان و نشست مستقل](tasks/AUTH-002.md) | INF-004, INF-005 | Done |
-| AUTH-003 | ۲ — هویت و پنل‌ها | [RBAC و Permission Enforcement](tasks/AUTH-003.md) | AUTH-002, SET-003 | Backlog |
+| AUTH-003 | ۲ — هویت و پنل‌ها | [RBAC و Permission Enforcement](tasks/AUTH-003.md) | AUTH-002, SET-003 | Done |
 | AUTH-004 | ۲ — هویت و پنل‌ها | [پروفایل بیمار و پنل چهار تب](tasks/AUTH-004.md) | AUTH-001, INF-006 | Backlog |
 | AUTH-005 | ۲ — هویت و پنل‌ها | [پنل کارکنان و جست‌وجوی کاربران](tasks/AUTH-005.md) | AUTH-002, AUTH-003, INF-006 | Backlog |
 | AUTH-006 | ۲ — هویت و پنل‌ها | [پرونده پایه بیمار، وضعیت حساب و سابقه اقدامات](tasks/AUTH-006.md) | AUTH-003, AUTH-005 | Backlog |

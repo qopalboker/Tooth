@@ -134,7 +134,7 @@ func identityError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusGone, err.Error())
 	case errors.Is(err, identity.ErrUnauthenticated):
 		respondProblem(w, http.StatusUnauthorized, err.Error())
-	case errors.Is(err, identity.ErrForbidden):
+	case errors.Is(err, identity.ErrForbidden), errors.Is(err, identity.ErrAccountBlocked):
 		respondProblem(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, identity.ErrNotFound):
 		respondProblem(w, http.StatusNotFound, err.Error())
@@ -223,8 +223,9 @@ func (h identityHTTP) patientMe(w http.ResponseWriter, r *http.Request) {
 	}
 	respondIdentity(w, http.StatusOK, struct {
 		identity.Patient
-		CSRF string `json:"csrf_token"`
-	}{patient, h.service.CSRF("patient", session)})
+		CSRF         string                `json:"csrf_token"`
+		Capabilities []identity.Capability `json:"capabilities"`
+	}{patient, h.service.CSRF("patient", session), patient.Capabilities()})
 }
 
 func (h identityHTTP) patientLogout(w http.ResponseWriter, r *http.Request) {
