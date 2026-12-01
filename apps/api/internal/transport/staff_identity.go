@@ -20,6 +20,10 @@ func (h identityHTTP) staffRoutes(r chi.Router) {
 	r.Get("/patients/{id}/account-state", h.staffPatientAccountState)
 	r.Put("/patients/{id}/block-state", h.staffPatientBlock)
 	r.Get("/patients/{id}/timeline", h.staffPatientTimeline)
+	r.Get("/patients/{id}/notes", h.staffPatientNotes)
+	r.Post("/patients/{id}/notes", h.staffPatientNoteCreate)
+	r.Patch("/patients/{id}/notes/{noteID}", h.staffPatientNoteManagementPending)
+	r.Delete("/patients/{id}/notes/{noteID}", h.staffPatientNoteManagementPending)
 }
 
 func (h identityHTTP) staffLogin(w http.ResponseWriter, r *http.Request) {

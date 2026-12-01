@@ -139,7 +139,7 @@ func identityError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, identity.ErrNotFound):
 		respondProblem(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, identity.ErrConflict), errors.Is(err, identity.ErrStaffConflict), errors.Is(err, identity.ErrStaleVersion):
+	case errors.Is(err, identity.ErrConflict), errors.Is(err, identity.ErrStaffConflict), errors.Is(err, identity.ErrStaleVersion), errors.Is(err, identity.ErrPolicyPending):
 		respondProblem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, identity.ErrRate), errors.Is(err, identity.ErrRetry):
 		w.Header().Set("Retry-After", "30")

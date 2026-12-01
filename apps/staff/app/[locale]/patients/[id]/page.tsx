@@ -1,6 +1,7 @@
 import { isLocale } from "@bita/ui";
 import { notFound } from "next/navigation";
 import { PatientAccountState, type AccountState } from "../../../patient-account-state";
+import { PatientNotes, type PatientNotePage } from "../../../patient-notes";
 import { PatientTimeline, type PatientTimelineData } from "../../../patient-timeline";
 import { StaffScreen } from "../../../staff-screen";
 import { readStaffAPI, requireStaff, type StaffPatient } from "../../../staff-session";
@@ -16,6 +17,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
   const readBase = account.capabilities.includes("patient.read.base");
   const patient = readBase ? await readStaffAPI<StaffPatient>(locale, root) : null;
   const timeline = readBase ? await readStaffAPI<PatientTimelineData>(locale, `${root}/timeline`) : null;
+  const notes = account.capabilities.includes("note.read")
+    ? await readStaffAPI<PatientNotePage>(locale, `${root}/notes`) : null;
   const fa = locale === "fa";
 
   return <StaffScreen locale={locale} account={account} tab="dashboard">
@@ -25,6 +28,9 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     </section>}
     {patient && !patient.data && <p role="alert">{fa ? "اطلاعات پایه در دسترس نیست." : "Patient details are unavailable."}</p>}
     {account.capabilities.includes("patient.block") && <PatientAccountState locale={locale} initial={state.data} csrf={account.csrf_token} />}
+    {notes?.data && <PatientNotes locale={locale} id={id} csrf={account.csrf_token} initial={notes.data}
+      canCreate={account.capabilities.includes("note.create")} />}
+    {notes && !notes.data && <p role="alert">{fa ? "کامنت‌ها در دسترس نیستند." : "Internal notes are unavailable."}</p>}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}
   </StaffScreen>;
