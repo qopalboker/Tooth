@@ -1,3 +1,4 @@
+import { requireStaff } from "../../staff-session";
 import { isLocale, PanelShell, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
 
@@ -14,5 +15,6 @@ export function generateStaticParams() {
 export default async function PanelPage({ params }: { params: Promise<{ locale: string; tab: string }> }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
+  await requireStaff(locale);
   return <PanelShell locale={locale} realm="staff" active={tab} />;
 }

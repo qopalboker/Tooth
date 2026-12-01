@@ -1,0 +1,109 @@
+package transport
+
+import (
+	"net/http"
+
+	"bita.invalid/clinic/api/internal/identity"
+	"github.com/go-chi/chi/v5"
+)
+
+const staffCookie = "bita_staff_session"
+
+func (h identityHTTP) staffRoutes(r chi.Router) {
+	r.Post("/session", h.staffLogin)
+	r.Delete("/session", h.staffLogout)
+	r.Get("/me", h.staffMe)
+	r.Post("/accounts", h.createStaff)
+	r.Patch("/accounts/{id}", h.updateStaff)
+}
+
+func (h identityHTTP) staffLogin(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !readIdentityJSON(w, r, &input) {
+		return
+	}
+	account, session, err := h.service.StaffLogin(r.Context(), input.Username, input.Password, identityCookie(r, staffCookie), h.ip(r))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	setIdentityCookie(w, staffCookie, session, int(identity.StaffSessionTTL.Seconds()))
+	respondIdentity(w, http.StatusOK, account)
+}
+
+func (h identityHTTP) staffMe(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	account, err := h.service.StaffSession(r.Context(), session)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, struct {
+		identity.Staff
+		CSRF string `json:"csrf_token"`
+	}{account, h.service.CSRF("staff", session)})
+}
+
+func (h identityHTTP) staffLogout(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	if identity.ValidToken(session) {
+		if !h.authorizeCSRF(w, r, "staff", session) {
+			return
+		}
+		if err := h.service.StaffLogout(r.Context(), session); err != nil {
+			identityError(w, err)
+			return
+		}
+	}
+	setIdentityCookie(w, staffCookie, "", -1)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h identityHTTP) staffAdminRequest(w http.ResponseWriter, r *http.Request) string {
+	session := identityCookie(r, staffCookie)
+	account, err := h.service.StaffSession(r.Context(), session)
+	if err != nil {
+		identityError(w, err)
+		return ""
+	}
+	if account.Role != identity.Superadmin {
+		identityError(w, identity.ErrForbidden)
+		return ""
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) {
+		return ""
+	}
+	return session
+}
+
+func (h identityHTTP) createStaff(w http.ResponseWriter, r *http.Request) {
+	session := h.staffAdminRequest(w, r)
+	var input identity.StaffAccountInput
+	if session == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	account, err := h.service.CreateStaff(r.Context(), session, input)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusCreated, account)
+}
+
+func (h identityHTTP) updateStaff(w http.ResponseWriter, r *http.Request) {
+	session := h.staffAdminRequest(w, r)
+	var input identity.StaffAccountUpdate
+	if session == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	account, err := h.service.UpdateStaff(r.Context(), session, chi.URLParam(r, "id"), input)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, account)
+}

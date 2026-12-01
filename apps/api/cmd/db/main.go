@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bita.invalid/clinic/api/internal/database"
+	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/platform"
 )
 
@@ -19,13 +20,13 @@ func main() {
 
 func run(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: bita-db {up|status|seed|prepare}")
+		return fmt.Errorf("usage: bita-db {up|status|seed|prepare|staff-bootstrap}")
 	}
 	command := args[0]
 	switch command {
-	case "up", "status", "seed", "prepare":
+	case "up", "status", "seed", "prepare", "staff-bootstrap":
 	default:
-		return fmt.Errorf("usage: bita-db {up|status|seed|prepare}")
+		return fmt.Errorf("usage: bita-db {up|status|seed|prepare|staff-bootstrap}")
 	}
 	environment := os.Getenv("BITA_ENV")
 	if (command == "seed" || command == "prepare") && environment != "development" {
@@ -62,6 +63,16 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
+	if command == "staff-bootstrap" {
+		if environment != "development" && environment != "test" {
+			return fmt.Errorf("staff bootstrap in this release requires a synthetic development or test environment")
+		}
+		if err := identity.BootstrapStaff(ctx, db, os.Getenv("BITA_BOOTSTRAP_STAFF_USERNAME"), os.Getenv("BITA_BOOTSTRAP_STAFF_PASSWORD")); err != nil {
+			return fmt.Errorf("initialize first staff account: %w", err)
+		}
+		fmt.Println("initial staff account created")
+		return nil
+	}
 	migrator, err := database.Migrator(db)
 	if err != nil {
 		return fmt.Errorf("initialize migration provider")

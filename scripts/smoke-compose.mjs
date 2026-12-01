@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { get } from "node:http";
 import { parseArgs } from "node:util";
 
@@ -41,13 +42,13 @@ async function probeWebSocket() {
   }
 }
 
-function fetchHost(host) {
+function fetchHost(host, path = "/en") {
   return new Promise((resolve, reject) => {
-    const request = get(`${origin}/en`, { headers: { Host: host }, timeout: 10_000 }, (response) => {
+    const request = get(`${origin}${path}`, { headers: { Host: host }, timeout: 10_000 }, (response) => {
       response.setEncoding("utf8");
       let text = "";
       response.on("data", (chunk) => { text += chunk; });
-      response.on("end", () => resolve({ status: response.statusCode, text }));
+      response.on("end", () => resolve({ status: response.statusCode, location: response.headers.location, text }));
       response.on("error", reject);
     });
     request.on("timeout", () => request.destroy(new Error(`HTTP timeout for ${host}`)));
@@ -60,8 +61,11 @@ async function verifyGateway() {
   assert.equal(site.status, 200);
   assert(site.text.includes(">BITA Endodontics</h1>"), "Public host served the wrong shell");
   const staff = await fetchHost("panel.bita.localhost");
-  assert.equal(staff.status, 200);
-  assert(staff.text.includes(">Dashboard</h1>"), "Staff host served the wrong shell");
+  assert.equal(staff.status, 307);
+  assert.equal(staff.location, "/en/login");
+  const staffLogin = await fetchHost("panel.bita.localhost", "/en/login");
+  assert.equal(staffLogin.status, 200);
+  assert(staffLogin.text.includes(">Staff sign in</h1>"), "Staff host served the wrong login");
   assert.deepEqual(await (await api("")).json(), { status: "ok" });
   await probeWebSocket();
 }
@@ -101,7 +105,9 @@ function verifyContainers() {
 }
 
 function verifySchema() {
-  assert.equal(inService("api", "/app/bita-db", "status"), "schema version: 1");
+  const migrations = readdirSync(new URL("../apps/api/internal/database/migrations/", import.meta.url));
+  const version = Math.max(...migrations.filter((file) => file.endsWith(".sql")).map((file) => Number(file.split("_")[0])));
+  assert.equal(inService("api", "/app/bita-db", "status"), `schema version: ${version}`);
   const count = inService("postgres", "psql", "-XAt", "-U", "bita_dev", "-d", "bita_dev", "-c",
     "SELECT count(*) FROM outbox_events WHERE dedupe_key='foundation-fixture-v1' AND payload->>'synthetic'='true'");
   assert.equal(count, "1");

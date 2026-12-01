@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/platform"
@@ -23,7 +24,16 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	if err := validateOrigin(origin, environment); err != nil {
 		return fmt.Errorf("invalid BITA_PATIENT_ORIGIN")
 	}
-	options := transport.IdentityOptions{PatientOrigin: origin, TrustProxy: os.Getenv("BITA_IDENTITY_TRUST_PROXY") == "true"}
+	staffOrigin := os.Getenv("BITA_STAFF_ORIGIN")
+	if err := validateOrigin(staffOrigin, environment); err != nil {
+		return fmt.Errorf("invalid BITA_STAFF_ORIGIN")
+	}
+	patientURL, _ := url.Parse(origin)
+	staffURL, _ := url.Parse(staffOrigin)
+	if strings.EqualFold(patientURL.Hostname(), staffURL.Hostname()) {
+		return fmt.Errorf("patient and staff require separate hosts")
+	}
+	options := transport.IdentityOptions{PatientOrigin: origin, StaffOrigin: staffOrigin, TrustProxy: os.Getenv("BITA_IDENTITY_TRUST_PROXY") == "true"}
 	var service *identity.Service
 	if code := os.Getenv("BITA_TEST_OTP"); code != "" {
 		captcha := os.Getenv("BITA_TEST_CAPTCHA")

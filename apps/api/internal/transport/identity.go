@@ -22,6 +22,7 @@ const patientCookie = "bita_patient_session"
 
 type IdentityOptions struct {
 	PatientOrigin string
+	StaffOrigin   string
 	TrustProxy    bool
 }
 
@@ -47,6 +48,10 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		r.Use(patientHost)
 		r.Get("/me", h.patientMe)
 		r.Delete("/session", h.patientLogout)
+	})
+	router.Route("/api/v1/staff", func(r chi.Router) {
+		r.Use(realmOrigin(options.StaffOrigin))
+		h.staffRoutes(r)
 	})
 }
 
@@ -129,7 +134,11 @@ func identityError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusGone, err.Error())
 	case errors.Is(err, identity.ErrUnauthenticated):
 		respondProblem(w, http.StatusUnauthorized, err.Error())
-	case errors.Is(err, identity.ErrConflict):
+	case errors.Is(err, identity.ErrForbidden):
+		respondProblem(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, identity.ErrNotFound):
+		respondProblem(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, identity.ErrConflict), errors.Is(err, identity.ErrStaffConflict):
 		respondProblem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, identity.ErrRate), errors.Is(err, identity.ErrRetry):
 		w.Header().Set("Retry-After", "30")
