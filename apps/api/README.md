@@ -1,3 +1,7 @@
 # Backend workspace
 
 Go API و Worker در این ماژول قرار می‌گیرند. هر process در `cmd/` نقطه ورود مستقل دارد. transport و زیرساخت در `internal/` قرار می‌گیرند و ماژول‌های دامنه قراردادهای خود را نگه می‌دارند. نمونه‌های Phase 0 ماژول مستقل `harness/spikes/integration` هستند.
+
+`go run ./cmd/api` و `go run ./cmd/worker` دو process را مستقل اجرا می‌کنند. API روی 127.0.0.1:8080 و Worker روی 127.0.0.1:8081 bind می‌شوند. هرکدام /livez و /readyz دارند و مسیر /api/v1 فقط در API ارائه می‌شود. `BITA_API_ADDR`، `BITA_WORKER_ADDR` و `BITA_SHUTDOWN_TIMEOUT` از محیط خوانده می‌شوند.
+
+منطق دامنه هنگام تحویل هر دامنه در package مستقل زیر internal تعریف می‌شود. transport به قرارداد دامنه وابسته است و runtime ترکیب transport و زیرساخت را انجام می‌دهد.
