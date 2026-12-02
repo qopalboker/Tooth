@@ -43,7 +43,8 @@ func readAccountState(ctx context.Context, db querier, id string, lock bool) (Ac
 	return state, err
 }
 
-func (s *Service) lockStaffSession(ctx context.Context, tx *sql.Tx, session string, capability Capability) (Staff, error) {
+// LockStaffSession rechecks the staff session and capability in a write transaction.
+func (s *Service) LockStaffSession(ctx context.Context, tx *sql.Tx, session string, capability Capability) (Staff, error) {
 	if !ValidToken(session) {
 		return Staff{}, ErrUnauthenticated
 	}
@@ -63,7 +64,10 @@ func (s *Service) lockStaffSession(ctx context.Context, tx *sql.Tx, session stri
 	return account, nil
 }
 
-func (s *Service) UpdatePatientBlock(ctx context.Context, session, id, key string, input BlockUpdate) (AccountState, error) {
+// PatientBlockEffect runs under the patient lock in the account state transaction.
+type PatientBlockEffect func(context.Context, *sql.Tx, string) error
+
+func (s *Service) UpdatePatientBlock(ctx context.Context, session, id, key string, input BlockUpdate, effect PatientBlockEffect) (AccountState, error) {
 	if !ValidID(id) {
 		return AccountState{}, ErrNotFound
 	}
@@ -75,7 +79,7 @@ func (s *Service) UpdatePatientBlock(ctx context.Context, session, id, key strin
 		return AccountState{}, err
 	}
 	defer tx.Rollback()
-	actor, err := s.lockStaffSession(ctx, tx, session, PatientBlock)
+	actor, err := s.LockStaffSession(ctx, tx, session, PatientBlock)
 	if err != nil {
 		return AccountState{}, err
 	}
@@ -113,8 +117,11 @@ func (s *Service) UpdatePatientBlock(ctx context.Context, session, id, key strin
 		if err != nil {
 			return AccountState{}, err
 		}
-		// Conversation, appointment and refund modules will join this
-		// transaction under the same patient lock when they are delivered.
+		if blocked && effect != nil {
+			if err := effect(ctx, tx, id); err != nil {
+				return AccountState{}, err
+			}
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO patient_state_edits(patient_id,key_digest,payload_digest,resulting_version,expires_at)
 		VALUES($1,$2,$3,$4,now()+interval '24 hours')`, id, keyDigest, payload, state.Version); err != nil {
@@ -133,7 +140,8 @@ type ActivityItem struct {
 }
 
 func (s *Service) PatientTimeline(ctx context.Context, session, id string) ([]ActivityItem, error) {
-	if _, err := s.AuthorizeStaff(ctx, session, PatientReadBase); err != nil {
+	actor, err := s.AuthorizeStaff(ctx, session, PatientReadBase)
+	if err != nil {
 		return nil, err
 	}
 	if !ValidID(id) {
@@ -142,11 +150,10 @@ func (s *Service) PatientTimeline(ctx context.Context, session, id string) ([]Ac
 	if _, err := readAccountState(ctx, s.db, id, false); err != nil {
 		return nil, err
 	}
-	// The other sections require authorization from their corresponding
-	// domain modules. Only the base record is available in this phase.
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id,e.actor_id,a.username,e.actor_role,e.action,e.occurred_at
 		FROM patient_staff_activity e JOIN staff_accounts a ON a.id=e.actor_id
-		WHERE e.patient_id=$1 AND e.section='patient' ORDER BY e.occurred_at DESC,e.id DESC LIMIT 50`, id)
+		WHERE e.patient_id=$1 AND (e.section='patient' OR ($2 AND e.section='conversation'))
+		ORDER BY e.occurred_at DESC,e.id DESC LIMIT 50`, id, actor.Allows(ConversationRead))
 	if err != nil {
 		return nil, err
 	}

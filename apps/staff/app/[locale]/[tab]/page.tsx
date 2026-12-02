@@ -1,5 +1,6 @@
 import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
 import { StaffLogout } from "../../staff-logout";
 import { StaffScreen } from "../../staff-screen";
 import { requireStaff } from "../../staff-session";
@@ -21,7 +22,9 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
   const fa = locale === "fa";
 
   return <StaffScreen locale={locale} account={account} tab={tab}>
-    {tab === "chat" && <p>{fa ? "گفت‌وگویی برای نمایش وجود ندارد." : "There are no conversations to display."}</p>}
+    {tab === "chat" && (account.capabilities.includes("conversation.read")
+      ? <StaffChat locale={locale} csrf={account.csrf_token} canClose={account.capabilities.includes("conversation.close")} />
+      : <StaffChatUnavailable locale={locale} />)}
     {tab === "requests" && <p>{fa ? "درخواستی برای نمایش وجود ندارد." : "There are no requests to display."}</p>}
     {tab === "settings" && <StaffLogout locale={locale} csrf={account.csrf_token} />}
   </StaffScreen>;

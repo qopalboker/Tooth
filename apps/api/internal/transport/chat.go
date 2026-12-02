@@ -52,3 +52,92 @@ func (h identityHTTP) patientConversation(w http.ResponseWriter, r *http.Request
 	}
 	respondIdentity(w, http.StatusOK, result)
 }
+
+func (h identityHTTP) staffChatRoutes(r chi.Router) {
+	r.Get("/conversations", h.staffConversations)
+	r.Get("/conversations/unread-count", h.staffUnreadConversations)
+	r.Get("/conversations/{id}", h.staffConversation)
+	r.Put("/conversations/{id}/read", h.readForStaff)
+	r.Post("/conversations/{id}/close", h.closeConversation("staff"))
+}
+
+func (h identityHTTP) staffConversations(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	result, err := h.chat.StaffConversations(r.Context(), identityCookie(r, staffCookie), chat.StaffInboxFilter{
+		Status: query.Get("status"), Cursor: query.Get("cursor"), PatientID: query.Get("patient_id"),
+		Query: query.Get("q"), Unread: query.Get("unread") == "true",
+	})
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, result)
+}
+
+func (h identityHTTP) staffUnreadConversations(w http.ResponseWriter, r *http.Request) {
+	count, err := h.chat.StaffUnread(r.Context(), identityCookie(r, staffCookie))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, map[string]int{"unread_conversations": count})
+}
+
+func (h identityHTTP) staffConversation(w http.ResponseWriter, r *http.Request) {
+	result, err := h.chat.StaffConversation(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, result)
+}
+
+func (h identityHTTP) readForStaff(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	if !identity.ValidToken(session) {
+		identityError(w, identity.ErrUnauthenticated)
+		return
+	}
+	var input struct {
+		ThroughSeq int64 `json:"through_seq"`
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	result, err := h.chat.ReadForStaff(r.Context(), session, chi.URLParam(r, "id"), input.ThroughSeq)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, result)
+}
+
+func (h identityHTTP) closeConversation(realm string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie := patientCookie
+		if realm == "staff" {
+			cookie = staffCookie
+		}
+		session := identityCookie(r, cookie)
+		if !identity.ValidToken(session) {
+			identityError(w, identity.ErrUnauthenticated)
+			return
+		}
+		if !h.authorizeCSRF(w, r, realm, session) {
+			return
+		}
+		key := identityKey(w, r)
+		var input struct {
+			Version int64 `json:"version"`
+		}
+		if key == "" || !readIdentityJSON(w, r, &input) {
+			return
+		}
+		result, err := h.chat.Close(r.Context(), session, realm, chi.URLParam(r, "id"), key, input.Version)
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, result)
+	}
+}

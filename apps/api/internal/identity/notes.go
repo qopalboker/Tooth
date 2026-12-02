@@ -103,7 +103,7 @@ func (s *Service) CreatePatientNote(ctx context.Context, session, id, key, text 
 		return Note{}, err
 	}
 	defer tx.Rollback()
-	actor, err := s.lockStaffSession(ctx, tx, session, NoteCreate)
+	actor, err := s.LockStaffSession(ctx, tx, session, NoteCreate)
 	if err != nil {
 		return Note{}, err
 	}
@@ -168,7 +168,7 @@ func (s *Service) changePatientNote(ctx context.Context, session, patientID, not
 		return Note{}, err
 	}
 	defer tx.Rollback()
-	actor, err := s.lockStaffSession(ctx, tx, session, NoteManage)
+	actor, err := s.LockStaffSession(ctx, tx, session, NoteManage)
 	if err != nil {
 		return Note{}, err
 	}

@@ -93,7 +93,7 @@ func (s *Service) PatientDirectoryRecord(ctx context.Context, session, id string
 		return PatientDirectoryItem{}, err
 	}
 	defer tx.Rollback()
-	actor, err := s.lockStaffSession(ctx, tx, session, PatientReadBase)
+	actor, err := s.LockStaffSession(ctx, tx, session, PatientReadBase)
 	if err != nil {
 		return PatientDirectoryItem{}, err
 	}

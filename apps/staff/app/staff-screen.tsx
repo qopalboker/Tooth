@@ -1,6 +1,7 @@
 import { PanelShell, type Locale, type Tab } from "@bita/ui";
 import type { ReactNode } from "react";
 import type { StaffAccount } from "./staff-session";
+import { StaffChatBadge } from "./staff-chat";
 import { TehranClock } from "./tehran-clock";
 
 export type StaffRole = StaffAccount["role"];
@@ -22,7 +23,8 @@ export function StaffScreen({ locale, tab, account, children }: {
     {account.role !== "superadmin" && <TehranClock locale={locale} initial={new Date().toISOString()} />}
   </>;
 
-  return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar}>
+  return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar}
+    chatBadge={account.capabilities.includes("conversation.read") && <StaffChatBadge locale={locale} />}>
     {children}
   </PanelShell>;
 }

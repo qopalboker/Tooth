@@ -15,6 +15,9 @@ const (
 	MessageSend        Capability = "message.send"
 	BookingCreate      Capability = "booking.create"
 
+	ConversationRead  Capability = "conversation.read"
+	ConversationClose Capability = "conversation.close"
+
 	PatientReadBase Capability = "patient.read.base"
 	PatientBlock    Capability = "patient.block"
 	VisitMark       Capability = "visit.mark"
@@ -30,7 +33,7 @@ const (
 var ErrAccountBlocked = errors.New("account_blocked")
 
 var staffPolicy = map[Role][]Capability{
-	Doctor:     {PatientReadBase, PatientBlock, VisitMark, NoteRead, NoteCreate, RequestManage},
+	Doctor:     {ConversationRead, ConversationClose, PatientReadBase, PatientBlock, VisitMark, NoteRead, NoteCreate, RequestManage},
 	Assistant:  {PatientBlock, VisitMark, NoteRead, NoteCreate},
 	Secretary:  {PatientBlock, VisitMark, NoteRead, NoteCreate},
 	Superadmin: {PatientReadBase, PatientBlock, NoteRead, NoteCreate, NoteManage, StaffManage, CalendarManage, BankManage},

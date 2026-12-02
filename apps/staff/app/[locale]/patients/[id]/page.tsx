@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PatientAccountState, type AccountState } from "../../../patient-account-state";
 import { PatientNotes, type PatientNotePage } from "../../../patient-notes";
 import { PatientTimeline, type PatientTimelineData } from "../../../patient-timeline";
+import { StaffChat } from "../../../staff-chat";
 import { StaffScreen } from "../../../staff-screen";
 import { readStaffAPI, requireStaff, type StaffPatient } from "../../../staff-session";
 
@@ -31,6 +32,10 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     {notes?.data && <PatientNotes locale={locale} id={id} csrf={account.csrf_token} initial={notes.data}
       canCreate={account.capabilities.includes("note.create")} canManage={account.capabilities.includes("note.manage")} />}
     {notes && !notes.data && <p role="alert">{fa ? "کامنت‌ها در دسترس نیستند." : "Internal notes are unavailable."}</p>}
+    {account.capabilities.includes("conversation.read") && <section className="grid gap-2">
+      <h2 className="font-semibold">{fa ? "گفتگوهای بیمار" : "Patient conversations"}</h2>
+      <StaffChat locale={locale} csrf={account.csrf_token} canClose={false} patientID={id} />
+    </section>}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}
   </StaffScreen>;

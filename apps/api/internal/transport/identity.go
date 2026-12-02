@@ -59,11 +59,15 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 			r.Post("/consultations", h.createConsultation)
 			r.Get("/conversations", h.patientConversations)
 			r.Get("/conversations/{id}", h.patientConversation)
+			r.Post("/conversations/{id}/close", h.closeConversation("patient"))
 		}
 	})
 	router.Route("/api/v1/staff", func(r chi.Router) {
 		r.Use(realmOrigin(options.StaffOrigin))
 		h.staffRoutes(r)
+		if h.chat != nil {
+			h.staffChatRoutes(r)
+		}
 	})
 }
 

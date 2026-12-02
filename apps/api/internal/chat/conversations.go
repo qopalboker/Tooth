@@ -11,6 +11,9 @@ import (
 )
 
 type Conversation struct {
+	PatientID      string    `json:"patient_id,omitempty"`
+	LastPatientSeq int64     `json:"last_patient_seq,omitempty"`
+	Unread         bool      `json:"unread,omitempty"`
 	ID             string    `json:"id"`
 	IssueType      string    `json:"issue_type"`
 	Title          string    `json:"title"`

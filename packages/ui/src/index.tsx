@@ -3,6 +3,7 @@ import { LanguagePicker } from "./language-picker";
 import type { Locale } from "./locale";
 
 export { LanguagePicker };
+export { ConversationClose } from "./conversation-close";
 
 export { isLocale, localeRedirect, localeCookie, locales, type Locale } from "./locale";
 
@@ -42,12 +43,13 @@ export function PublicShell({ locale }: { locale: Locale }) {
   );
 }
 
-export function PanelShell({ locale, realm, active, children, headerExtras }: {
+export function PanelShell({ locale, realm, active, children, headerExtras, chatBadge }: {
   locale: Locale;
   realm: "patient" | "staff";
   active: Tab;
   children?: ReactNode;
   headerExtras?: ReactNode;
+  chatBadge?: ReactNode;
 }) {
   const text = copy[locale];
   const base = realm === "patient" ? "/portal" : "";
@@ -69,7 +71,7 @@ export function PanelShell({ locale, realm, active, children, headerExtras }: {
           {tabs.map((tab) => (
             <a className="focus-ring tab" key={tab} aria-current={tab === active ? "page" : undefined}
               href={`/${locale}${base}${tab === "dashboard" ? "" : `/${tab}`}`}>
-              {text[tab]}
+              {text[tab]}{tab === "chat" && chatBadge}
             </a>
           ))}
         </nav>
