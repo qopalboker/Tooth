@@ -87,7 +87,7 @@
 |---|---|---|
 | GET /patient/visit-eligibilities/{id}/slots | P+ مالک eligibility؛ from/to → زمان‌های آزاد | قبل از نیازسنجی سمت سرور رد می‌شود. زمان دستگاه تصمیم‌گیر نیست. |
 | GET /staff/calendar | S با scope؛ from/to و day/week/month/list → درخواست/نوبت بر اساس زمان مراجعه | مشاوره در تقویم نمی‌آید. ردیف داده هر نقش جدا مجازسنجی می‌شود. |
-| GET، PUT /staff/calendar/schedule | فقط سوپرادمین طبق ماتریس؛ rules، exceptions، default_duration_minutes → تنظیم | K,V در PUT؛ فاصله شروع/ظرفیت/افق OD-05 و دامنه شمسی گزارش OD-11. |
+| GET، PUT /staff/calendar/schedule | نشست کارمند با `calendar.manage` (سوپرادمین)؛ rules، exceptions، default_duration_minutes → تنظیم | K,V و CSRF در PUT. فاصله شروع/ظرفیت/افق در OD-05 باز است. |
 | GET، POST /staff/settings/banks و PATCH، DELETE /staff/settings/banks/{id} | فقط سوپرادمین؛ نام در فهرست مستقل مدیریت | K در mutation و V در PATCH/DELETE. بیمار مسیر خواندن یا اتصال بانک ندارد. |
 | POST /patient/booking-attempts | P+ مالک eligibility؛ eligibility_id، slot_id، has_booklet → attempt_id، snapshot خلاصه و هشدار مناسب | K؛ محاسبه سمت سرور. خلاصه جایگزین کنترل ظرفیت هنگام نهایی‌سازی نیست. |
 | POST /patient/booking-attempts/{id}/finalize | P+ مالک و همچنان eligible؛ snapshot_version → `BookingOutcome` | K,V؛ دفترچه‌دار claim فوری و request.pending_review؛ آزاد Hold + Payment و redirect مجاز درگاه. پرداخت فقط مبلغ ثابت سرور. |
@@ -104,6 +104,12 @@
 | POST /staff/refund-requests/{id}/decisions | S با مجوز عودت؛ `RefundDecision` → وضعیت یا خطای ظرفیت | K,V؛ approve فرم ثبت را باز می‌کند. قصد حضور با slot پر خطا و جست‌وجوی مجاز جایگزین دارد. حساب مسدود OD-03. |
 | POST /staff/refund-requests/{id}/manual-completion | S با مجوز عودت؛ `ManualRefund` → completed | K,V؛ یک ثبت ماندگار، بدون ورودی مبلغ و بدون صدا زدن API انتقال وجه. |
 | POST /{realm}/appointment-replacements/{id}/selection | P+ مالک مسیر یا S دارای اقدام؛ slot_id، نسخه مورد → نتیجه | K,V؛ کارمند نهایی می‌کند. بیمار درخواست بررسی تازه با زمان محفوظ می‌سازد. |
+
+### تنظیم برنامه کاری در APT-001
+
+در PUT، بدنه شامل `version` فعلی، `default_duration_minutes` (پیش‌فرض ۶۰، عدد صحیح ۱ تا ۱۴۴۰)، `rules` و `exceptions` است. هر قاعده هفتگی `weekday` (۰ یکشنبه تا ۶ شنبه) و آرایه غیرخالی `windows` دارد. روز بدون قاعده تعطیل است. هر استثنا `date` میلادی در قالب `YYYY-MM-DD` و `windows` دارد. استثنا ساعات هفتگی همان روز تهران را جایگزین می‌کند و آرایه خالی روز را می‌بندد.
+
+هر بازه با `start` و `end` در قالب `HH:MM` به وقت تهران تعریف می‌شود. `24:00` برای انتهای روز پذیرفته می‌شود. بازه‌ها نیمه‌باز و بدون هم‌پوشانی هستند. فاصله میان آن‌ها زمان استراحت است. پاسخ GET و PUT این فیلدها را همراه `time_zone: "Asia/Tehran"` و در صورت ثبت تغییر `updated_at` برمی‌گرداند. PUT موفق یک نسخه قابل ممیزی با شناسه و نقش کارمند و زمان در PostgreSQL ثبت می‌کند. replay معتبر همان نسخه ثبت‌شده را برمی‌گرداند، حتی اگر برنامه بعداً تغییر کند. دو تغییر با نسخه یکسان فقط یک ثبت جدید خواهند داشت.
 
 ## REST — اعلان و تحلیل
 

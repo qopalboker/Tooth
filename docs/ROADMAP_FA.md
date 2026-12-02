@@ -87,7 +87,7 @@
 | CHAT-003 | ۴ — چت و رسانه | [WebSocket، پیام زنده و بازیابی](tasks/CHAT-003.md) | CHAT-001, CHAT-002, SET-005 | Done |
 | CHAT-004 | ۴ — چت و رسانه | [آپلود خصوصی و پیوست‌ها](tasks/CHAT-004.md) | INF-005, AUTH-003, CHAT-001 | Done |
 | CHAT-005 | ۴ — چت و رسانه | [ارسال تصویر، ویدئو و ویس در چت](tasks/CHAT-005.md) | CHAT-003, CHAT-004 | Blocked |
-| APT-001 | ۵ — تقویم و پرداخت | [تنظیم ساعات کاری و استثناها](tasks/APT-001.md) | AUTH-003, SET-003 | Backlog |
+| APT-001 | ۵ — تقویم و پرداخت | [تنظیم ساعات کاری و استثناها](tasks/APT-001.md) | AUTH-003, SET-003 | Blocked |
 | APT-002 | ۵ — تقویم و پرداخت | [تولید Slot و قفل هم‌زمانی](tasks/APT-002.md) | APT-001, INF-005 | Backlog |
 | APT-003 | ۵ — تقویم و پرداخت | [مجوز مراجعه، انتخاب زمان و دفترچه](tasks/APT-003.md) | CHAT-002, APT-002, SET-002 | Backlog |
 | PAY-001 | ۵ — تقویم و پرداخت | [Zibal Adapter و پرداخت امن](tasks/PAY-001.md) | SET-005, APT-002 | Backlog |

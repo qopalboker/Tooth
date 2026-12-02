@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/media"
@@ -56,6 +57,11 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	}
 	options.Chat = chat.New(services.DB, service)
 	options.Media = media.New(services.DB, service, services.S3, services.Bucket())
+	schedule, err := calendar.New(services.DB, service)
+	if err != nil {
+		return fmt.Errorf("initialize clinic schedule: %w", err)
+	}
+	options.Calendar = schedule
 	transport.RegisterIdentity(router, service, options)
 	return nil
 }

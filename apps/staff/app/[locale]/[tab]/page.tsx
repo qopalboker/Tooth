@@ -1,10 +1,11 @@
 import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { ClinicScheduleForm, type ClinicSchedule } from "../../clinic-schedule";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
 import { StaffLogout } from "../../staff-logout";
 import { StaffScreen } from "../../staff-screen";
-import { requireStaff } from "../../staff-session";
+import { readStaffAPI, requireStaff } from "../../staff-session";
 
 const subpages = tabs.filter((tab) => tab !== "dashboard");
 function isSubpage(value: string): value is Tab {
@@ -21,6 +22,8 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
   const account = await requireStaff(locale);
   const fa = locale === "fa";
+  const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
+  const schedule = canEditSchedule ? await readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null;
 
   return <StaffScreen locale={locale} account={account} tab={tab}>
     {tab === "chat" && (account.capabilities.includes("conversation.read")
@@ -30,6 +33,11 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
         {account.capabilities.includes("conversation.assign") && <ConversationAssignment locale={locale} csrf={account.csrf_token} />}
       </div>)}
     {tab === "requests" && <p>{fa ? "درخواستی برای نمایش وجود ندارد." : "There are no requests to display."}</p>}
-    {tab === "settings" && <StaffLogout locale={locale} csrf={account.csrf_token} />}
+    {tab === "settings" && <div className="grid gap-6">
+      {canEditSchedule && (schedule?.data
+        ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />
+        : <p role="alert">{fa ? "بارگیری برنامه کاری ممکن نشد." : "The clinic schedule could not be loaded."}</p>)}
+      <StaffLogout locale={locale} csrf={account.csrf_token} />
+    </div>}
   </StaffScreen>;
 }
