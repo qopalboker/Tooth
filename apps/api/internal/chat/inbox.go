@@ -83,13 +83,14 @@ func (s *Service) StaffConversation(ctx context.Context, session, id string) (Co
 	var teeth []byte
 	err = s.db.QueryRowContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at,c.tooth_selection,
 			array_to_json(c.tooth_ids),c.description,c.patient_id,c.last_patient_seq,c.last_patient_seq > COALESCE(r.through_seq,0),
-			COALESCE(a.id::text,''), COALESCE(a.username,'')
+			COALESCE(a.id::text,''), COALESCE(a.username,''), c.status='active' AND NOT p.blocked
 		FROM conversations c LEFT JOIN staff_conversation_reads r ON r.conversation_id=c.id AND r.staff_id=$2
 		LEFT JOIN staff_accounts a ON a.id=c.assignee_id
+		JOIN patients p ON p.id=c.patient_id
 		WHERE c.id=$1`, id, actor.ID).
 		Scan(&result.ID, &result.IssueType, &result.Title, &result.Status, &result.Version,
 			&result.UpdatedAt, &result.ToothSelection, &teeth, &result.Description, &result.PatientID,
-			&result.LastPatientSeq, &result.Unread, &result.AssigneeID, &result.AssigneeName)
+			&result.LastPatientSeq, &result.Unread, &result.AssigneeID, &result.AssigneeName, &result.CanSend)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, identity.ErrNotFound
 	}

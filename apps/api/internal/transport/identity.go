@@ -63,6 +63,7 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 			r.Get("/conversations", h.patientConversations)
 			r.Get("/conversations/{id}", h.patientConversation)
 			r.Post("/conversations/{id}/close", h.closeConversation("patient"))
+			h.liveChatRoutes(r, "patient")
 		}
 		if h.media != nil {
 			h.mediaRoutes(r, "patient")
@@ -73,6 +74,7 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		h.staffRoutes(r)
 		if h.chat != nil {
 			h.staffChatRoutes(r)
+			h.liveChatRoutes(r, "staff")
 		}
 		if h.media != nil {
 			h.mediaRoutes(r, "staff")
@@ -155,7 +157,7 @@ func identityError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identity.ErrInvalid), errors.Is(err, identity.ErrOTP),
 		errors.Is(err, identity.ErrCaptchaRequired), errors.Is(err, identity.ErrCaptcha):
 		respondProblem(w, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, identity.ErrExpired):
+	case errors.Is(err, identity.ErrExpired), errors.Is(err, chat.ErrCursorExpired):
 		respondProblem(w, http.StatusGone, err.Error())
 	case errors.Is(err, identity.ErrUnauthenticated):
 		respondProblem(w, http.StatusUnauthorized, err.Error())
@@ -163,7 +165,8 @@ func identityError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, identity.ErrNotFound):
 		respondProblem(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, identity.ErrConflict), errors.Is(err, identity.ErrStaffConflict), errors.Is(err, identity.ErrStaleVersion):
+	case errors.Is(err, identity.ErrConflict), errors.Is(err, identity.ErrStaffConflict), errors.Is(err, identity.ErrStaleVersion),
+		errors.Is(err, chat.ErrConversationClosed):
 		respondProblem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, identity.ErrRate), errors.Is(err, identity.ErrRetry):
 		w.Header().Set("Retry-After", "30")

@@ -39,8 +39,8 @@
 | GET /{realm}/conversations و GET /{realm}/conversations/{id} | P مالک حتی مسدود یا S با scope → لیست/نمای Conversation | فیلتر status، cursor؛ عنوان و آخرین زمان فقط در scope. |
 | GET /staff/conversations/assignees | S با `conversation.assign`؛ حساب‌های فعال پزشک، دستیار و منشی | فقط شناسه، نام کاربری و نقش گزینه‌ها. |
 | PUT /staff/conversations/{id}/assignee | S با `conversation.assign`؛ `assignee_id` → `204` | K در scope کارمند و گفتگو. تغییر واقعی سابقه و `conversation.assignment.changed` ایجاد می‌کند. خروجی بدون اطلاعات گفتگو است. |
-| GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه بر اساس seq/cursor | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
-| POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | K معادل client_message_id؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
+| GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه حداکثر ۴۰ پیام با `before_seq` یا `after_seq` | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
+| POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | `Idempotency-Key` برابر `client_message_id` از نوع UUID؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
 | PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
 | POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
 | PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
@@ -116,7 +116,11 @@
 
 `GET /api/v1/{realm}/ws` فقط پس از احراز نشست/Origin، انتقال امن و rate limit. client `subscribe` با نوع topic allowlist و resource شناسه معتبر می‌دهد. سرور membership و مجوز scope را برای هر subscribe، command و قبل از تحویل مجدد کنترل می‌کند. انقضای نشست موجب قطع اتصال می‌شود؛ سابقه خواندنی مالک مسدود در scope خودش باقی می‌ماند. ping/pong در سطح transport و reconnect با backoff/jitter. cursor پایدار در realm/actor، منابع و مجوز فعلی محدود است.
 
-فرمان `message.send` همان MessageInput و idempotency REST را دارد و ack با MessageOutcome می‌دهد. `conversation.read` همان `through_seq` معتبر REST و ack مقدار نهایی دارد. ack دارای command_id است؛ افت ack با همان client_message_id قابل retry است. `typing` و `presence` کوتاه‌عمر، محدود و بدون replay هستند. تاریخچه پایدار از GET پیام‌ها و `GET /api/v1/{realm}/sync?cursor=...` بازیابی می‌شود. هنگام subscribe سرور watermark و cursor می‌دهد؛ client ابتدا رویدادهای زنده را buffer و بازه تا watermark را تکمیل می‌کند، با event id/seq ادغام می‌کند، سپس buffer را مصرف می‌کند. cursor منقضی (410) به reload نمای REST مجاز و subscribe دوباره می‌انجامد. Redis سرعت انتشار را بالا می‌برد؛ replay از داده پایدار مجاز است. تغییر مجوز در فاصله reconnect کنترل مجدد می‌شود.
+فرمان `message.send` همان MessageInput و idempotency REST را دارد و ack با MessageOutcome می‌دهد. `conversation.read` همان `through_seq` معتبر REST و ack مقدار نهایی دارد. ack دارای `command_id` است و خطا کد عمومی دارد. افت ack با همان `client_message_id` قابل retry است. سقف متن ۳۰۰۰ نویسه است. گزارش فهرست صعودی با `after_seq` و گزارش صفحه‌های قدیمی‌تر با `before_seq` بازیابی می‌شود. توضیحات اولیه مشاوره در نمای گفتگو و cursor شماره ۱ باقی می‌ماند.
+
+موضوع‌های فعال `conversation` با شناسه گفتگو، `inbox` و `requests` هستند. subscribe اولیه، watermark و cursor مقید به نقش دسترسی، حساب و موضوع می‌دهد. کلاینت بعد از ack نمای REST را می‌خواند. در اتصال مجدد همان cursor را به subscribe می‌دهد و سرور رویدادهای باقی‌مانده را مرتب از PostgreSQL ارسال می‌کند. مسیر `GET /api/v1/{realm}/sync?topic=...&resource_id=...&cursor=...` نیز برای همین replay مجاز در دسترس است. cursor متعلق به حساب یا موضوع دیگر رد می‌شود. cursor جلوتر از watermark با `410 cursor_expired` باعث خواندن نمای REST و subscribe تازه می‌شود. رویدادها پس از Commit از PostgreSQL به همه نمونه‌های API می‌رسند. پیاده‌سازی فعلی برای دریافت رویداد PostgreSQL را دوره‌ای بررسی می‌کند. Redis برای محدودیت بازکردن اتصال استفاده می‌شود.
+
+جریان `requests` تغییر وضعیت `appointment_request.changed` را می‌پذیرد. تولیدکننده رویداد باید `patient_id` را برای اعمال مالکیت همراه `request_id`، `version` و `status` ذخیره کند. فقط سه فیلد آخر به بیمار مالک یا کارمند دارای مجوز مدیریت درخواست تحویل داده می‌شود. تولید واقعی رویداد و صفحه عملیاتی درخواست‌ها در دامنه فاز ۵ است. موضوع اعلان‌ها در NOTIF-001 تکمیل می‌شود.
 
 | رویداد | داده محدود | مخاطب و اثر |
 |---|---|---|
@@ -124,6 +128,7 @@
 | conversation.reopened | conversation_id، version | همان گفتگوی قدیمی و یک اعلان در بازگشایی واقعی. redirect فقط جواب فرمان است. |
 | conversation.changed | conversation_id، version | اعضای مجاز، برای رندر تازه status و eligibility؛ محتوای فایل در event نیست. |
 | message.created | conversation_id، message_id، seq | اعضای مجاز؛ محتوای کامل از REST. اعلان Browser جداگانه برای هر پیام عادی ساخته نمی‌شود. |
+| conversation.assignment.changed | conversation_id | فقط کارکنان دارای مجوز خواندن چت؛ تازه‌سازی مسئول در نمای REST. |
 | conversation.read.changed | conversation_id، through_seq، unread_conversations | فقط actor خواننده. به‌روزرسانی شمارنده سایر کارکنان به خواندن او وابسته نیست. |
 | appointment_request.changed | request_id، version، status | بیمار مالک و کارکنان مجاز. نوع جدید درخواست یک اعلان برای پزشک و مدیران مجاز دارد، وضعیت نهایی به همه پنل‌های مجاز همگام می‌شود. |
 | appointment.changed | appointment_id، version، status | بیمار مالک و Sهای مجاز تقویم/درخواست. |

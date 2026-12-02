@@ -123,7 +123,8 @@
           "$ref": "#/$defs/Id"
         },
         "body": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 3000
         },
         "attachment_ids": {
           "type": "array",
@@ -524,12 +525,17 @@
             "topic": {
               "enum": [
                 "conversation",
+                "inbox",
                 "requests",
                 "notifications"
               ]
             },
             "resource_id": {
               "$ref": "#/$defs/Id"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
@@ -1124,6 +1130,46 @@
               },
               "required": [
                 "notification_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.assignment.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": [
+                "conversation_id"
               ],
               "additionalProperties": false
             }

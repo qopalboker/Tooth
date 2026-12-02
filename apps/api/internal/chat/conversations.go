@@ -25,6 +25,9 @@ type Conversation struct {
 	Description    string    `json:"description,omitempty"`
 	AssigneeID     string    `json:"assignee_id,omitempty"`
 	AssigneeName   string    `json:"assignee_name,omitempty"`
+	CanSend        bool      `json:"can_send,omitempty"`
+	LastStaffSeq   int64     `json:"last_staff_seq,omitempty"`
+	PatientReadSeq int64     `json:"patient_read_seq,omitempty"`
 }
 
 type Conversations struct {
@@ -77,10 +80,13 @@ func (s *Service) PatientConversation(ctx context.Context, session, id string) (
 	var result Conversation
 	// Read-only projection excludes consent evidence and all internal records.
 	var teeth []byte
-	err = s.db.QueryRowContext(ctx, `SELECT id,issue_type,title,status,version,updated_at,tooth_selection,array_to_json(tooth_ids),description
-		FROM conversations WHERE patient_id=$1 AND id=$2`, patient.ID, id).
+	err = s.db.QueryRowContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at,c.tooth_selection,
+		array_to_json(c.tooth_ids),c.description,last_staff_seq,patient_read_seq,
+		NOT p.blocked AND (c.status='active' OR c.reopen_on_patient_message)
+		FROM conversations c JOIN patients p ON p.id=c.patient_id WHERE c.patient_id=$1 AND c.id=$2`, patient.ID, id).
 		Scan(&result.ID, &result.IssueType, &result.Title, &result.Status, &result.Version,
-			&result.UpdatedAt, &result.ToothSelection, &teeth, &result.Description)
+			&result.UpdatedAt, &result.ToothSelection, &teeth, &result.Description, &result.LastStaffSeq,
+			&result.PatientReadSeq, &result.CanSend)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, identity.ErrNotFound
 	}

@@ -1,7 +1,8 @@
 "use client";
 
-import { ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
+import { ChatThread, ConversationClose, PrivateAttachments, useChatLive, type Locale } from "@bita/ui";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConsultationForm, consultationIssues } from "../consultation/consultation-form";
 import type { PatientAccount } from "../../patient-session";
@@ -15,6 +16,9 @@ type Conversation = {
   description?: string;
   tooth_selection?: "unknown" | "selected";
   tooth_ids?: number[];
+  can_send?: boolean;
+  last_staff_seq?: number;
+  patient_read_seq?: number;
 };
 
 type Inbox = { items: Conversation[]; next_cursor?: string };
@@ -24,11 +28,13 @@ const copy = {
     list: "گفتگوها", start: "شروع مشاوره رایگان", empty: "گفت‌وگویی برای نمایش وجود ندارد.",
     loading: "در حال دریافت گفتگو…", failed: "دریافت گفتگو ناموفق بود.",
     more: "گفتگوهای قبلی", active: "فعال", closed: "بسته", unknown: "دندان نامشخص",
+    markRead: "علامت‌گذاری به‌عنوان خوانده‌شده", readFailed: "ثبت وضعیت خواندن ناموفق بود.",
   },
   en: {
     list: "Conversations", start: "Start a free consultation", empty: "There are no conversations to display.",
     loading: "Loading conversations…", failed: "Could not load the conversation.",
     more: "Older conversations", active: "Active", closed: "Closed", unknown: "Tooth unknown",
+    markRead: "Mark as read", readFailed: "Could not update read status.",
   },
 };
 
@@ -36,6 +42,7 @@ export function PatientChat({ locale, account, conversationID, start }: {
   locale: Locale; account: PatientAccount; conversationID?: string; start?: boolean;
 }) {
   const text = copy[locale];
+  const router = useRouter();
   const base = `/${locale}/portal/chat`;
   const showForm = start && account.capabilities.includes("consultation.create");
   const [items, setItems] = useState<Conversation[]>([]);
@@ -44,6 +51,22 @@ export function PatientChat({ locale, account, conversationID, start }: {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(!showForm);
   const [attempt, setAttempt] = useState(0);
+  const [marking, setMarking] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+
+  function refresh() {
+    setCursor("");
+    setAttempt((previous) => previous + 1);
+  }
+  useChatLive({ realm: "patient", topic: "inbox", enabled: !conversationID && !showForm,
+    onReady: refresh, onEvent: refresh });
+
+  useEffect(() => {
+    if (!conversationID) return;
+    function refreshDetail() { setAttempt((previous) => previous + 1); }
+    window.addEventListener("focus", refreshDetail);
+    return () => window.removeEventListener("focus", refreshDetail);
+  }, [conversationID]);
 
   useEffect(() => {
     if (showForm) return;
@@ -71,6 +94,24 @@ export function PatientChat({ locale, account, conversationID, start }: {
 
   const title = (item: Conversation) => consultationIssues[item.issue_type]?.[locale === "fa" ? 0 : 1] ?? item.title;
   const item = conversationID ? items[0] : undefined;
+
+  async function markAsRead(id: string, through: number) {
+    setMarking(true);
+    setReadFailed(false);
+    try {
+      const response = await fetch(`/api/v1/patient/conversations/${id}/read`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": account.csrf_token },
+        body: JSON.stringify({ through_seq: through }),
+      });
+      if (!response.ok) throw new Error("Read receipt failed");
+      refresh();
+    } catch {
+      setReadFailed(true);
+    } finally {
+      setMarking(false);
+    }
+  }
 
   return <section className="space-y-4">
     {showForm || conversationID
@@ -100,9 +141,15 @@ export function PatientChat({ locale, account, conversationID, start }: {
       <p>{text[item.status]} · {item.tooth_selection === "unknown" ? text.unknown : <bdi>{item.tooth_ids?.join(", ")}</bdi>}</p>
       {item.description && <p className="whitespace-pre-wrap break-words" dir="auto">{item.description}</p>}
       <PrivateAttachments locale={locale} realm="patient" scope={{ conversationID: item.id }} />
-      {!account.blocked && item.status === "active" && <ConversationClose locale={locale} realm="patient"
+      {(item.last_staff_seq ?? 0) > (item.patient_read_seq ?? 0) &&
+        <button className="control focus-ring" type="button" disabled={marking}
+          onClick={() => void markAsRead(item.id, item.last_staff_seq ?? 0)}>{text.markRead}</button>}
+      {readFailed && <p role="alert">{text.readFailed}</p>}
+      {item.can_send && item.status === "active" && <ConversationClose locale={locale} realm="patient"
         id={item.id} csrf={account.csrf_token} version={item.version}
-        onChange={(version) => setItems([{ ...item, status: "closed", version }])} />}
+        onChange={(version) => setItems([{ ...item, status: "closed", can_send: false, version }])} />}
+      <ChatThread locale={locale} realm="patient" conversation={item.id} csrf={account.csrf_token}
+        canSend={!!item.can_send} onRefresh={refresh} onNavigate={(target) => router.push(`${base}/${target}`)} />
     </article>}
   </section>;
 }

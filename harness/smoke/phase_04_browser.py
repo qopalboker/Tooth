@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise OTP, private consultation attachments, and the staff inbox on a fixture stack."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -43,7 +44,9 @@ def submit_landing(page, site, locale, mobile, code, captcha_token):
     assert consultation_calls == []
     page.get_by_role("button", name=confirm).click()
     page.get_by_label(captcha).fill(captcha_token)
-    page.get_by_role("button", name=send).click()
+    with page.expect_response(lambda response: urlsplit(response.url).path.endswith("/otp")) as otp_response:
+        page.get_by_role("button", name=send).click()
+    assert otp_response.value.ok, otp_response.value.status
     page.get_by_label(otp).fill(code)
     assert not any(path.startswith("/api/v1/patient/") for _, path in consultation_calls)
 
@@ -86,7 +89,7 @@ def submit_landing(page, site, locale, mobile, code, captcha_token):
     return conversation, path
 
 
-def exercise_doctor(page, staff_origin, conversation, expected_filename):
+def exercise_doctor(page, staff_origin, conversation, expected_filename, doctor):
     assert page.goto(f"{staff_origin}/en/chat").ok
     expect(page.get_by_role("heading", level=1)).to_have_text("Chat")
     link = page.locator(f'a[href="/en/chat/{conversation}"]')
@@ -94,6 +97,12 @@ def exercise_doctor(page, staff_origin, conversation, expected_filename):
     link.click()
     expect(page.get_by_role("heading", name="Consultation attachments")).to_be_visible()
     expect(page.get_by_role("link", name=expected_filename)).to_be_visible()
+    select = page.get_by_label("Primary assignee")
+    candidate = select.locator("option").filter(has_text=f"{doctor} · Doctor")
+    expect(candidate).to_have_count(1)
+    select.select_option(candidate.get_attribute("value"))
+    page.get_by_role("button", name="Save assignee").click()
+    expect(page.get_by_text(f"Primary assignee · {doctor}", exact=True)).to_be_visible()
     nav = page.locator("nav.panel-tabs")
     badge = nav.locator('a[href="/en/chat"] span')
     expect(badge).to_be_visible()
@@ -107,6 +116,43 @@ def exercise_doctor(page, staff_origin, conversation, expected_filename):
     page.get_by_role("link", name="Patient record").click()
     expect(page.get_by_role("heading", name="Patient files")).to_be_visible()
     expect(page.get_by_role("link", name=expected_filename)).to_be_visible()
+    expect(page.get_by_text(f"Primary assignee · {doctor}", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Open conversation", exact=True).click()
+
+
+def track_commands(page):
+    frames = []
+
+    def observe(socket):
+        if socket.url.endswith("/ws"):
+            socket.on("framesent", lambda payload: frames.append(json.loads(payload)["type"]))
+
+    page.on("websocket", observe)
+    return frames
+
+
+def exercise_live_chat(patient, doctor, patient_frames, doctor_frames, locale):
+    expect(patient.locator('[data-live-state="ready"]')).to_have_count(1)
+    expect(doctor.locator('[data-live-state="ready"]')).to_have_count(1)
+    draft, send = ("متن پیام", "ارسال پیام") if locale == "fa" else ("Message", "Send message")
+    message = "Synthetic patient message through WebSocket"
+    patient.get_by_label(draft, exact=True).fill(message)
+    patient.get_by_role("button", name=send, exact=True).click()
+    expect(doctor.get_by_text(message, exact=True)).to_be_visible()
+    assert "message.send" in patient_frames
+
+    patient.context.set_offline(True)
+    patient.evaluate("window.dispatchEvent(new Event('offline'))")
+    expect(patient.get_by_text("در حال اتصال دوباره…" if locale == "fa" else "Reconnecting…")).to_be_visible()
+    reply = "Synthetic staff reply during patient disconnect"
+    doctor.get_by_label("Message", exact=True).fill(reply)
+    doctor.get_by_role("button", name="Send message", exact=True).click()
+    expect(doctor.get_by_text(reply, exact=True)).to_be_visible()
+    assert "message.send" in doctor_frames
+    patient.context.set_offline(False)
+    patient.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(patient.get_by_text(reply, exact=True)).to_have_count(1)
+    assert patient.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
 
 def main():
@@ -136,16 +182,19 @@ def main():
         doctor, doctor_password = create_doctor(admin_page)
         admin_page.close()
         doctor_page = browser.new_page(viewport={"width": 390, "height": 900})
+        doctor_frames = track_commands(doctor_page)
         login_staff(doctor_page, staff, doctor, doctor_password)
 
         page = browser.new_page(viewport={"width": 360, "height": 900})
+        patient_frames = track_commands(page)
         conversation, path = submit_landing(page, site, args.locale, number, code, captcha)
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
         stranger = browser.new_context()
         assert stranger.request.get(site + path).status == 401
         stranger.close()
-        exercise_doctor(doctor_page, staff, conversation, f"synthetic-{args.locale}.png")
-        print(f"PASS {args.locale}: OTP, private media, owner boundary, staff inbox and record", flush=True)
+        exercise_doctor(doctor_page, staff, conversation, f"synthetic-{args.locale}.png", doctor)
+        exercise_live_chat(page, doctor_page, patient_frames, doctor_frames, args.locale)
+        print(f"PASS {args.locale}: OTP, private media, assignment, live chat, disconnect and replay", flush=True)
         browser.close()
 
 

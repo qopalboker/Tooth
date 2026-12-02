@@ -1,6 +1,6 @@
 "use client";
 
-import { ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
+import { ChatThread, ConversationClose, PrivateAttachments, useChatLive, type Locale } from "@bita/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConversationAssignment } from "./conversation-assignment";
@@ -18,6 +18,7 @@ type Conversation = {
   unread?: boolean;
   assignee_id?: string;
   assignee_name?: string;
+  can_send?: boolean;
 };
 
 const copy = {
@@ -43,10 +44,16 @@ const copy = {
 
 const endpoint = "/api/v1/staff/conversations";
 const changed = "bita:conversation-read";
+const inboxUpdated = "bita:inbox-updated";
 const emptyFilter = { status: "", q: "", unread: false };
 
 export function StaffChatBadge({ locale }: { locale: Locale }) {
   const [count, setCount] = useState(0);
+  useChatLive({
+    realm: "staff", topic: "inbox",
+    onReady: () => window.dispatchEvent(new Event(inboxUpdated)),
+    onEvent: () => window.dispatchEvent(new Event(inboxUpdated)),
+  });
   useEffect(() => {
     let request: AbortController | undefined;
     function load() {
@@ -62,10 +69,12 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
     load();
     window.addEventListener("focus", load);
     window.addEventListener(changed, load);
+    window.addEventListener(inboxUpdated, load);
     return () => {
       request?.abort();
       window.removeEventListener("focus", load);
       window.removeEventListener(changed, load);
+      window.removeEventListener(inboxUpdated, load);
     };
   }, []);
   if (!count) return null;
@@ -73,9 +82,9 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
   return <span className="ms-1 rounded-full bg-sage px-2 text-sm" aria-label={`${count} ${label}`}>{count}</span>;
 }
 
-export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, patientID, conversationID }: {
+export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, patientID, conversationID }: {
   locale: Locale; csrf: string; canClose: boolean; canAssign?: boolean; canReadRecord?: boolean;
-  patientID?: string; conversationID?: string;
+  canReply?: boolean; patientID?: string; conversationID?: string;
 }) {
   const text = copy[locale];
   const base = `/${locale}/chat`;
@@ -88,6 +97,16 @@ export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, pa
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [marking, setMarking] = useState(false);
+
+  useEffect(() => {
+    if (conversationID) return;
+    function refreshInbox() {
+      setCursor("");
+      setAttempt((previous) => previous + 1);
+    }
+    window.addEventListener(inboxUpdated, refreshInbox);
+    return () => window.removeEventListener(inboxUpdated, refreshInbox);
+  }, [conversationID]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -197,7 +216,9 @@ export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, pa
       {canClose && current.status === "active" && <ConversationClose locale={locale} realm="staff"
         id={current.id} csrf={csrf} version={current.version}
         onChange={(version) => setRows((entries) => entries.map((entry) => entry.id === current.id
-          ? { ...entry, status: "closed", version } : entry))} />}
+          ? { ...entry, status: "closed", can_send: false, version } : entry))} />}
+      <ChatThread locale={locale} realm="staff" conversation={current.id} csrf={csrf}
+        canSend={!!canReply && !!current.can_send} onRefresh={() => setAttempt((previous) => previous + 1)} />
     </article>}
   </section>;
 }

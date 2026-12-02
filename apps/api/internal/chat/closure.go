@@ -118,8 +118,17 @@ func publishChanged(ctx context.Context, tx *sql.Tx, id string, version int64) e
 }
 
 func (s *Service) CloseForBlock(ctx context.Context, tx *sql.Tx, patientID string) error {
+	// Acquire all conversation rows before the durable stream sequence lock.
+	if _, err := tx.ExecContext(ctx, `SELECT id FROM conversations WHERE patient_id=$1 FOR UPDATE`, patientID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE conversations SET reopen_on_patient_message=true
+		WHERE patient_id=$1 AND status='closed' AND NOT reopen_on_patient_message`, patientID); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `WITH closed AS (
-		UPDATE conversations SET status='closed',closed_reason='blocked',version=version+1,updated_at=clock_timestamp()
+		UPDATE conversations SET status='closed',closed_reason='blocked',version=version+1,updated_at=clock_timestamp(),
+			reopen_on_patient_message=true
 		WHERE patient_id=$1 AND status='active' RETURNING id,version
 	)
 	INSERT INTO outbox_events (dedupe_key,kind,payload)
