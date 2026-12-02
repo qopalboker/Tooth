@@ -44,9 +44,9 @@
 | PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
 | POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
 | PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
-| POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ filename/byte_size/mime_hint → upload_id، مقصد و زمان انقضا | K؛ scope قفل و مجوز کوتاه‌عمر مقید. پس از ثبت محتوا، بازنویسی ممکن نیست و retry داده یکسان نتیجه را بازمی‌گرداند. |
+| POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ `filename`، `byte_size`، `mime_hint` و `purpose` اختیاری → شناسه، مقصد خصوصی و انقضا | K؛ `purpose: "message"` برای پیام عادی و `"initial"` پیش‌فرض سازگار با فرم است. مجوز کوتاه‌عمر به همان فرستنده، گفتگو و هدف مقید است. retry با همان کلید و داده همان شناسه را می‌دهد. |
 | PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 آماده پس از اعتبارسنجی | محدودیت بایت، تشخیص MIME از محتوا و staging خصوصی. برای پیوست لندینگ احراز OTP و scope بیمار و گفتگو پیش‌شرط هر آپلود است. |
-| GET /{realm}/uploads/{id} | فقط همان بارگذار و scope فعال → وضعیت آپلود | pending/ready؛ مهلت منقضی یا بارگذار دیگر رد می‌شود. |
+| GET /{realm}/uploads/{id} | فقط همان بارگذار و scope مجاز ارسال → وضعیت آپلود | pending/ready؛ مهلت منقضی یا بارگذار دیگر رد می‌شود. پس از رفع مسدودی، بارگذاری `message` در گفتگوی واجد بازگشایی ممکن است. |
 | POST /patient/conversations/{id}/initial-attachments | P+ مالک؛ `attachment_ids` مرتب، ۱ تا ۱۰ شناسه یکتای آماده همان گفتگو → فهرست پیوست‌ها | K برابر کلید ثبت موفق با outcome=created. اتصال دسته اتمیک است. هدایت به گفتگوی موجود مجوز اتصال پیوست اولیه نمی‌دهد. |
 | GET /{realm}/conversations/{id}/attachments | مالک بیمار یا کارکنان با `conversation.read` → پیوست‌های اولیه متصل | فایل آماده و متصل‌نشده در فهرست یا دانلود قابل مشاهده نیست. |
 | GET /staff/patients/{id}/attachments | S با `attachment.read` و scope → فهرست صفحه‌بندی فایل‌های متصل پرونده | Cursor به بیمار محدود است. |
@@ -59,6 +59,8 @@
 برای PATCH و DELETE کامنت، Origin و CSRF معتبر لازم‌اند. عدم تطابق نسخه جاری با نسخه درخواست تازه `409 stale_version` است. تغییر موفق و ممیزی همان تراکنش را دارند. رکورد OD-21 دقیقاً `operation` (`Edit` یا `Delete`)، `actor_id` و `occurred_at` دارد. متن کامنت در ممیزی یا رویداد دامنه ذخیره نمی‌شود.
 
 `{realm}` فقط `patient` یا `staff` با policy مستقل همان ردیف است. فایل‌ها هرکدام حداکثر ۵۰ مگابایت و هر پیام حداکثر ۱۰ فایل دارند. واحد دقیق بایت در schema نمونه ۵۰٬۰۰۰٬۰۰۰ باشد و در طراحی CHAT-004 ثبت شود. سقف کلی فایل اضافه نمی‌شود. برای upload مستقیم، بدون اثبات hard limit در reverse proxy/object storage استفاده از آن به‌عنوان مسیر enforce شده مجاز نیست.
+
+تا ۱۰ شناسه یکتای آپلود آماده با `purpose: "message"` در `attachment_ids` پیام پذیرفته می‌شوند. متن برای پیام دارای پیوست اختیاری است. شناسه‌ها باید به همان فرستنده و گفتگو تعلق داشته باشند و پیش‌تر مصرف نشده باشند. پیام، پیوست‌ها و رویداد در یک تراکنش ثبت می‌شوند. فایل آماده تا زمان اتصال قابل دانلود نیست. فهرست پیام فایل‌های متصل هر پیام را می‌دهد. فهرست فایل پرونده پیوست‌های اولیه و پیوست پیام‌ها را گردآوری می‌کند. در هدایت به گفتگوی فعال، پیش‌نویس فایل در حافظه کلاینت به مقصد منتقل می‌شود و آنجا دوباره مجوز آپلود می‌گیرد.
 
 ### ورودی ثبت مشاوره
 

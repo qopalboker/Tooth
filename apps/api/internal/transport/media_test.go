@@ -21,7 +21,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-func TestPrivateAttachments(t *testing.T) {
+func mediaTestStorage(t *testing.T) (*s3.Client, string) {
+	t.Helper()
 	endpoint := os.Getenv("BITA_TEST_MEDIA_S3_ENDPOINT")
 	if endpoint == "" {
 		t.Skip("set BITA_TEST_MEDIA_S3_ENDPOINT for disposable loopback MinIO")
@@ -30,7 +31,6 @@ func TestPrivateAttachments(t *testing.T) {
 	if err != nil || parsed.Scheme != "http" || parsed.Hostname() != "127.0.0.1" || parsed.User != nil {
 		t.Fatal("media tests require loopback MinIO")
 	}
-	db, redis := identityTestStores(t)
 	ctx := context.Background()
 	storage := s3.New(s3.Options{
 		Region: "us-east-1", BaseEndpoint: aws.String(endpoint), UsePathStyle: true,
@@ -41,6 +41,13 @@ func TestPrivateAttachments(t *testing.T) {
 	if _, err := storage.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: &bucket}); err != nil {
 		t.Fatal(err)
 	}
+	return storage, bucket
+}
+
+func TestPrivateAttachments(t *testing.T) {
+	storage, bucket := mediaTestStorage(t)
+	db, redis := identityTestStores(t)
+	ctx := context.Background()
 	service := identity.NewFixture(db, redis, t.Name()+time.Now().String(), testOTPCode, "synthetic-captcha")
 	router := API(nil)
 	RegisterIdentity(router, service, IdentityOptions{
@@ -213,7 +220,7 @@ func TestPrivateAttachments(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT storage_id FROM attachments WHERE id=$1`, initial.ID).Scan(&object); err != nil {
 		t.Fatal(err)
 	}
-	direct, err := http.Get(endpoint + "/" + bucket + "/private-chat/" + object)
+	direct, err := http.Get(aws.ToString(storage.Options().BaseEndpoint) + "/" + bucket + "/private-chat/" + object)
 	if err != nil {
 		t.Fatal(err)
 	}

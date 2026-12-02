@@ -149,7 +149,7 @@ export function PatientChat({ locale, account, conversationID, start }: {
         id={item.id} csrf={account.csrf_token} version={item.version}
         onChange={(version) => setItems([{ ...item, status: "closed", can_send: false, version }])} />}
       <ChatThread locale={locale} realm="patient" conversation={item.id} csrf={account.csrf_token}
-        canSend={!!item.can_send} onRefresh={refresh} onNavigate={(target) => router.push(`${base}/${target}`)} />
+        canSend={!!item.can_send} canUpload onRefresh={refresh} onNavigate={(target) => router.push(`${base}/${target}`)} />
     </article>}
   </section>;
 }

@@ -13,23 +13,26 @@ import (
 	"unicode/utf8"
 
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/media"
 )
 
 var ErrConversationClosed = errors.New("conversation_closed")
 
 type MessageInput struct {
-	ClientID string `json:"client_message_id"`
-	Body     string `json:"body,omitempty"`
-	ReplyTo  string `json:"reply_to,omitempty"`
+	ClientID      string   `json:"client_message_id"`
+	Body          string   `json:"body,omitempty"`
+	ReplyTo       string   `json:"reply_to,omitempty"`
+	AttachmentIDs []string `json:"attachment_ids,omitempty"`
 }
 
 type Message struct {
-	ID          string    `json:"id"`
-	Seq         int64     `json:"seq"`
-	SenderRealm string    `json:"sender_realm"`
-	Body        string    `json:"body"`
-	ReplyTo     string    `json:"reply_to,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string             `json:"id"`
+	Seq         int64              `json:"seq"`
+	SenderRealm string             `json:"sender_realm"`
+	Body        string             `json:"body"`
+	ReplyTo     string             `json:"reply_to,omitempty"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Attachments []media.Attachment `json:"attachments,omitempty"`
 }
 
 type MessageOutcome struct {
@@ -47,14 +50,14 @@ type MessagePage struct {
 
 func (input *MessageInput) normalize() error {
 	input.Body = strings.TrimSpace(input.Body)
-	if !identity.ValidID(input.ClientID) || input.Body == "" || utf8.RuneCountInString(input.Body) > 3000 ||
+	if !identity.ValidID(input.ClientID) || (input.Body == "" && len(input.AttachmentIDs) == 0) || utf8.RuneCountInString(input.Body) > 3000 ||
 		(input.ReplyTo != "" && !identity.ValidID(input.ReplyTo)) ||
 		strings.ContainsFunc(input.Body, func(r rune) bool {
 			return unicode.IsControl(r) && r != '\r' && r != '\n' && r != '\t'
 		}) {
 		return identity.ErrInvalid
 	}
-	return nil
+	return media.ValidateAttachmentIDs(input.AttachmentIDs)
 }
 
 func (s *Service) ListMessages(ctx context.Context, realm, session, id string, before, after int64) (MessagePage, error) {
@@ -81,6 +84,7 @@ func (s *Service) ListMessages(ctx context.Context, realm, session, id string, b
 	}
 	defer rows.Close()
 	result := MessagePage{Items: []Message{}}
+	var messageIDs []string
 	for rows.Next() {
 		var item Message
 		if err := rows.Scan(&item.ID, &item.Seq, &item.SenderRealm, &item.Body, &item.ReplyTo, &item.CreatedAt); err != nil {
@@ -96,8 +100,22 @@ func (s *Service) ListMessages(ctx context.Context, realm, session, id string, b
 			break
 		}
 		result.Items = append(result.Items, item)
+		messageIDs = append(messageIDs, item.ID)
 	}
-	return result, rows.Err()
+	if err := rows.Close(); err != nil {
+		return MessagePage{}, err
+	}
+	if err := rows.Err(); err != nil {
+		return MessagePage{}, err
+	}
+	files, err := media.MessageAttachments(ctx, s.db, id, messageIDs)
+	if err != nil {
+		return MessagePage{}, err
+	}
+	for i := range result.Items {
+		result.Items[i].Attachments = files[result.Items[i].ID]
+	}
+	return result, nil
 }
 
 func (s *Service) Send(ctx context.Context, realm, session, id string, input MessageInput) (MessageOutcome, error) {
@@ -118,7 +136,7 @@ func (s *Service) Send(ctx context.Context, realm, session, id string, input Mes
 	}
 	defer tx.Rollback()
 
-	actorID, patientID, err := s.lockSender(ctx, tx, realm, session, id)
+	actorID, patientID, err := s.lockSender(ctx, tx, realm, session, id, len(input.AttachmentIDs) > 0)
 	if err != nil {
 		return MessageOutcome{}, err
 	}
@@ -173,6 +191,9 @@ func (s *Service) Send(ctx context.Context, realm, session, id string, input Mes
 		if err != nil {
 			return MessageOutcome{}, err
 		}
+		if err := media.LinkMessage(ctx, tx, patientID, id, result.MessageID, realm, actorID, input.AttachmentIDs); err != nil {
+			return MessageOutcome{}, err
+		}
 	}
 	recorded, err := tx.ExecContext(ctx, `INSERT INTO chat_message_commands (sender_realm,sender_id,client_message_id,
 		source_conversation_id,conversation_id,payload_digest,outcome,message_id,seq)
@@ -194,7 +215,7 @@ func (s *Service) Send(ctx context.Context, realm, session, id string, input Mes
 	return result, tx.Commit()
 }
 
-func (s *Service) lockSender(ctx context.Context, tx *sql.Tx, realm, session, id string) (string, string, error) {
+func (s *Service) lockSender(ctx context.Context, tx *sql.Tx, realm, session, id string, attaching bool) (string, string, error) {
 	if realm == "patient" {
 		patient, err := s.identity.LockPatientSession(ctx, tx, session, identity.MessageSend)
 		return patient.ID, patient.ID, err
@@ -206,7 +227,7 @@ func (s *Service) lockSender(ctx context.Context, tx *sql.Tx, realm, session, id
 	if err != nil {
 		return "", "", err
 	}
-	if !staff.Allows(identity.ConversationRead) {
+	if !staff.Allows(identity.ConversationRead) || (attaching && !staff.Allows(identity.AttachmentUpload)) {
 		return "", "", identity.ErrForbidden
 	}
 	var patientID string

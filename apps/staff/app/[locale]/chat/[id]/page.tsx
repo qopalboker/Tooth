@@ -13,6 +13,7 @@ export default async function StaffConversationPage({ params }: { params: Promis
     <StaffChat locale={locale} csrf={account.csrf_token} conversationID={id}
       canAssign={account.capabilities.includes("conversation.assign")}
       canReply={account.capabilities.includes("message.send")}
+      canUpload={account.capabilities.includes("attachment.upload")}
       canReadRecord={account.capabilities.includes("patient.read.base")}
       canClose={account.capabilities.includes("conversation.close")} />
   </StaffScreen>;

@@ -50,6 +50,7 @@ type GrantInput struct {
 	Filename string `json:"filename"`
 	ByteSize int64  `json:"byte_size"`
 	MIMEHint string `json:"mime_hint"`
+	Purpose  string `json:"purpose,omitempty"`
 }
 
 type Upload struct {
@@ -66,6 +67,12 @@ var allowedTypes = map[string]bool{
 func (input *GrantInput) normalize() error {
 	input.Filename = strings.TrimSpace(input.Filename)
 	input.MIMEHint = strings.TrimSpace(strings.ToLower(input.MIMEHint))
+	if input.Purpose == "" {
+		input.Purpose = "initial"
+	}
+	if input.Purpose != "initial" && input.Purpose != "message" {
+		return identity.ErrInvalid
+	}
 	if input.ByteSize > MaxBytes {
 		return ErrTooLarge
 	}
@@ -81,7 +88,7 @@ func (input *GrantInput) normalize() error {
 }
 
 // writeScope shares the patient row lock with conversation closure and account blocking.
-func (s *Service) writeScope(ctx context.Context, tx *sql.Tx, actor Actor, conversationID string) (string, string, error) {
+func (s *Service) writeScope(ctx context.Context, tx *sql.Tx, actor Actor, conversationID, purpose string) (string, string, error) {
 	if !identity.ValidID(conversationID) {
 		return "", "", identity.ErrNotFound
 	}
@@ -97,6 +104,9 @@ func (s *Service) writeScope(ctx context.Context, tx *sql.Tx, actor Actor, conve
 		staff, err := s.accounts.LockStaffSession(ctx, tx, actor.Session, identity.AttachmentUpload)
 		if err != nil {
 			return "", "", err
+		}
+		if !staff.Allows(identity.ConversationRead) || !staff.Allows(identity.MessageSend) {
+			return "", "", identity.ErrForbidden
 		}
 		actorID = staff.ID
 		var blocked bool
@@ -115,15 +125,16 @@ func (s *Service) writeScope(ctx context.Context, tx *sql.Tx, actor Actor, conve
 		return "", "", identity.ErrForbidden
 	}
 	var status string
-	err := tx.QueryRowContext(ctx, `SELECT status FROM conversations WHERE id=$1 AND patient_id=$2`,
-		conversationID, patientID).Scan(&status)
+	var reopen bool
+	err := tx.QueryRowContext(ctx, `SELECT status,reopen_on_patient_message FROM conversations WHERE id=$1 AND patient_id=$2`,
+		conversationID, patientID).Scan(&status, &reopen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", identity.ErrNotFound
 	}
 	if err != nil {
 		return "", "", err
 	}
-	if status != "active" {
+	if status != "active" && !(actor.Realm == "patient" && purpose == "message" && reopen) {
 		return "", "", ErrInactive
 	}
 	return actorID, patientID, nil
@@ -138,15 +149,15 @@ func (s *Service) Grant(ctx context.Context, actor Actor, conversationID, key st
 		return Upload{}, err
 	}
 	defer tx.Rollback()
-	actorID, patientID, err := s.writeScope(ctx, tx, actor, conversationID)
+	actorID, patientID, err := s.writeScope(ctx, tx, actor, conversationID, input.Purpose)
 	if err != nil {
 		return Upload{}, err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO attachments
-		(patient_id,conversation_id,uploader_realm,uploader_id,upload_key,filename,byte_size,mime_hint,expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		(patient_id,conversation_id,uploader_realm,uploader_id,upload_key,filename,byte_size,mime_hint,upload_purpose,expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (uploader_realm,uploader_id,upload_key) DO NOTHING`,
-		patientID, conversationID, actor.Realm, actorID, key, input.Filename, input.ByteSize, input.MIMEHint,
+		patientID, conversationID, actor.Realm, actorID, key, input.Filename, input.ByteSize, input.MIMEHint, input.Purpose,
 		time.Now().Add(uploadLease))
 	if err != nil {
 		return Upload{}, err
@@ -155,10 +166,10 @@ func (s *Service) Grant(ctx context.Context, actor Actor, conversationID, key st
 	var target string
 	var request GrantInput
 	var ready bool
-	err = tx.QueryRowContext(ctx, `SELECT id,conversation_id,filename,byte_size,mime_hint,expires_at,content_type IS NOT NULL
+	err = tx.QueryRowContext(ctx, `SELECT id,conversation_id,filename,byte_size,mime_hint,upload_purpose,expires_at,content_type IS NOT NULL
 		FROM attachments WHERE uploader_realm=$1 AND uploader_id=$2 AND upload_key=$3`,
 		actor.Realm, actorID, key).
-		Scan(&result.ID, &target, &request.Filename, &request.ByteSize, &request.MIMEHint, &result.ExpiresAt, &ready)
+		Scan(&result.ID, &target, &request.Filename, &request.ByteSize, &request.MIMEHint, &request.Purpose, &result.ExpiresAt, &ready)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -200,16 +211,16 @@ func (s *Service) lockedUpload(ctx context.Context, tx *sql.Tx, actor Actor, id,
 	if !identity.ValidID(id) {
 		return uploadRow{}, identity.ErrNotFound
 	}
-	var conversationID string
-	err := tx.QueryRowContext(ctx, `SELECT conversation_id FROM attachments WHERE id=$1 AND uploader_realm=$2 AND uploader_id=$3`,
-		id, actor.Realm, uploaderID).Scan(&conversationID)
+	var conversationID, purpose string
+	err := tx.QueryRowContext(ctx, `SELECT conversation_id,upload_purpose FROM attachments WHERE id=$1 AND uploader_realm=$2 AND uploader_id=$3`,
+		id, actor.Realm, uploaderID).Scan(&conversationID, &purpose)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uploadRow{}, identity.ErrNotFound
 	}
 	if err != nil {
 		return uploadRow{}, err
 	}
-	actorID, _, err := s.writeScope(ctx, tx, actor, conversationID)
+	actorID, _, err := s.writeScope(ctx, tx, actor, conversationID, purpose)
 	if err != nil {
 		return uploadRow{}, err
 	}

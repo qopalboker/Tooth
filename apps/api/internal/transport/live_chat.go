@@ -12,6 +12,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/media"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/go-chi/chi/v5"
@@ -299,7 +300,7 @@ func socketError(err error) string {
 	case errors.Is(err, identity.ErrInvalid), errors.Is(err, identity.ErrUnauthenticated),
 		errors.Is(err, identity.ErrForbidden), errors.Is(err, identity.ErrNotFound),
 		errors.Is(err, identity.ErrAccountBlocked), errors.Is(err, identity.ErrConflict),
-		errors.Is(err, chat.ErrConversationClosed), errors.Is(err, chat.ErrCursorExpired):
+		errors.Is(err, chat.ErrConversationClosed), errors.Is(err, chat.ErrCursorExpired), errors.Is(err, media.ErrNotReady):
 		return err.Error()
 	default:
 		return "upstream_unavailable"

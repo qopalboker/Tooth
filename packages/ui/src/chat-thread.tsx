@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useChatLive, type ChatRealm } from "./chat-live";
+import { ChatAttachmentPreview, ChatMediaControl, useChatMedia, type ChatAttachment } from "./chat-media";
 import type { Locale } from "./locale";
 
 type Message = {
@@ -11,13 +12,14 @@ type Message = {
   body: string;
   reply_to?: string;
   created_at: string;
+  attachments?: ChatAttachment[];
 };
 
 type MessagePage = { items: Message[]; next_before?: number; next_after?: number };
-type SendInput = { body: string; client_message_id: string; reply_to?: string };
+type SendInput = { body: string; client_message_id: string; reply_to?: string; attachment_ids?: string[] };
 type Outcome = { outcome: "created" | "reopened" | "redirected"; conversation_id: string };
 
-let transferredDraft: { conversation: string; csrf: string; body: string; until: number } | undefined;
+let transferredDraft: { conversation: string; csrf: string; body: string; files: File[]; until: number } | undefined;
 
 const copy = {
   fa: {
@@ -53,10 +55,10 @@ async function getMessages(endpoint: string, query: string, signal?: AbortSignal
 }
 
 export function ChatThread({
-  locale, realm, conversation, csrf, canSend, onRefresh, onNavigate,
+  locale, realm, conversation, csrf, canSend, canUpload = false, onRefresh, onNavigate,
 }: {
   locale: Locale; realm: ChatRealm; conversation: string; csrf: string; canSend: boolean;
-  onRefresh: () => void; onNavigate?: (conversation: string) => void;
+  canUpload?: boolean; onRefresh: () => void; onNavigate?: (conversation: string) => void;
 }) {
   const text = copy[locale];
   const endpoint = "/api/v1/" + realm + "/conversations/" + conversation + "/messages";
@@ -69,11 +71,16 @@ export function ChatThread({
     return transferredDraft?.conversation === conversation && transferredDraft.csrf === csrf && transferredDraft.until > Date.now()
       ? transferredDraft.body : "";
   });
+  const upload = useChatMedia({
+    realm, conversation, csrf,
+    initial: () => canUpload && transferredDraft?.conversation === conversation && transferredDraft.csrf === csrf &&
+      transferredDraft.until > Date.now() ? transferredDraft.files : [],
+  });
   const [reply, setReply] = useState<Message>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<"failed" | "blocked">();
   const [redirect, setRedirect] = useState("");
-  const request = useRef<SendInput | null>(null);
+  const request = useRef<{ input: SendInput; selection: string } | null>(null);
   const newest = useRef(0);
 
   useEffect(() => {
@@ -135,20 +142,35 @@ export function ChatThread({
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft = body.trim();
-    if (!canSend || sending || !draft) return;
-    if (request.current?.body !== draft || request.current.reply_to !== reply?.id) {
-      request.current = { body: draft, client_message_id: crypto.randomUUID(), ...(reply ? { reply_to: reply.id } : {}) };
-    }
-    const input = request.current;
+    if (!canSend || sending || (!draft && !upload.files.length)) return;
     setSending(true);
     setError(undefined);
     try {
+      const selected = upload.files.map((file) => file.key).join();
+      if (request.current?.input.body !== draft || request.current.input.reply_to !== reply?.id ||
+          request.current.selection !== selected) {
+        const ids = await upload.stage();
+        if (!ids) return;
+        request.current = {
+          selection: selected,
+          input: {
+            body: draft, client_message_id: crypto.randomUUID(),
+            ...(reply ? { reply_to: reply.id } : {}),
+            ...(ids.length ? { attachment_ids: ids } : {}),
+          },
+        };
+      }
+      const { input } = request.current;
       const ack = await live.send(input);
       let result: Outcome;
       if (ack?.error === "account_blocked" || ack?.error === "conversation_closed") {
         setError("blocked");
         onRefresh();
         return;
+      }
+      if (ack?.error === "attachment_not_ready") {
+        request.current = null;
+        throw new Error("Attachments need to be prepared again");
       }
       if (ack && !ack.error) {
         result = ack.data as Outcome;
@@ -165,6 +187,7 @@ export function ChatThread({
             onRefresh();
             return;
           }
+          if (failure.error?.code === "attachment_not_ready") request.current = null;
           throw new Error("Send failed");
         }
         result = (await response.json()) as Outcome;
@@ -176,6 +199,7 @@ export function ChatThread({
       request.current = null;
       setBody("");
       setReply(undefined);
+      upload.clear();
       setRefresh((previous) => previous + 1);
       onRefresh();
     } catch {
@@ -208,8 +232,13 @@ export function ChatThread({
               hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran",
             })}</time>
           </div>
-          {quoted && <p className="truncate border-s-2 ps-2 text-sm">{text.replyTo} · <bdi>{quoted.body}</bdi></p>}
-          <p className="whitespace-pre-wrap break-words" dir="auto">{message.body}</p>
+          {quoted && <p className="truncate border-s-2 ps-2 text-sm">
+            {text.replyTo} · <bdi>{quoted.body || quoted.attachments?.[0]?.filename}</bdi>
+          </p>}
+          {message.body && <p className="whitespace-pre-wrap break-words" dir="auto">{message.body}</p>}
+          {!!message.attachments?.length && <ul className="space-y-2">{message.attachments.map((file) => <li key={file.id}>
+            <ChatAttachmentPreview realm={realm} file={file} />
+          </li>)}</ul>}
           {canSend && <button className="control focus-ring" type="button" disabled={sending || !!redirect}
             onClick={() => setReply(message)}>{text.reply}</button>}
         </li>;
@@ -219,21 +248,24 @@ export function ChatThread({
     {redirect && <div className="space-y-2" role="status">
       <p>{text.redirect}</p>
       <button className="control focus-ring" type="button" onClick={() => {
-        transferredDraft = { csrf, conversation: redirect, body, until: Date.now() + 60_000 };
+        const draft = { csrf, conversation: redirect, body, files: upload.files.map((file) => file.file), until: Date.now() + 60_000 };
+        transferredDraft = draft;
+        window.setTimeout(() => { if (transferredDraft === draft) transferredDraft = undefined; }, 60_000);
         onNavigate?.(redirect);
       }}>{text.openActive}</button>
     </div>}
     {canSend && !redirect && <form className="grid gap-2" onSubmit={(event) => void send(event)}>
       {reply && <div className="flex flex-wrap items-center gap-2">
-        <p className="max-w-60 truncate text-sm">{text.replyTo} · <bdi>{reply.body}</bdi></p>
+        <p className="max-w-60 truncate text-sm">{text.replyTo} · <bdi>{reply.body || reply.attachments?.[0]?.filename}</bdi></p>
         <button className="control focus-ring" type="button" disabled={sending} onClick={() => setReply(undefined)}>{text.clearReply}</button>
       </div>}
       <label className="grid gap-1">{text.draft}
         <textarea className="control focus-ring min-h-20 w-full" dir="auto" value={body} maxLength={3000} disabled={sending}
           onChange={(event) => { setError(undefined); setBody(event.target.value); }} />
       </label>
+      {canUpload && <ChatMediaControl locale={locale} upload={upload} busy={sending} />}
       <button className="control focus-ring justify-self-start" type="submit"
-        disabled={sending || !body.trim()}>{sending ? text.sending : text.send}</button>
+        disabled={sending || (!body.trim() && !upload.files.length)}>{sending ? text.sending : text.send}</button>
     </form>}
   </section>;
 }

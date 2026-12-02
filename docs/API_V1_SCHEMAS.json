@@ -264,6 +264,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 50000000
+        },
+        "purpose": {
+          "enum": ["initial", "message"],
+          "default": "initial"
         }
       },
       "required": [

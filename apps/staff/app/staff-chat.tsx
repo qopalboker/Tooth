@@ -82,9 +82,9 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
   return <span className="ms-1 rounded-full bg-sage px-2 text-sm" aria-label={`${count} ${label}`}>{count}</span>;
 }
 
-export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, patientID, conversationID }: {
+export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, canUpload, patientID, conversationID }: {
   locale: Locale; csrf: string; canClose: boolean; canAssign?: boolean; canReadRecord?: boolean;
-  canReply?: boolean; patientID?: string; conversationID?: string;
+  canReply?: boolean; canUpload?: boolean; patientID?: string; conversationID?: string;
 }) {
   const text = copy[locale];
   const base = `/${locale}/chat`;
@@ -218,7 +218,7 @@ export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, ca
         onChange={(version) => setRows((entries) => entries.map((entry) => entry.id === current.id
           ? { ...entry, status: "closed", can_send: false, version } : entry))} />}
       <ChatThread locale={locale} realm="staff" conversation={current.id} csrf={csrf}
-        canSend={!!canReply && !!current.can_send} onRefresh={() => setAttempt((previous) => previous + 1)} />
+        canSend={!!canReply && !!current.can_send} canUpload={canUpload} onRefresh={() => setAttempt((previous) => previous + 1)} />
     </article>}
   </section>;
 }

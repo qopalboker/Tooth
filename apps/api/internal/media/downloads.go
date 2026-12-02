@@ -34,7 +34,7 @@ func (s *Service) OpenContent(ctx context.Context, actor Actor, id, rangeHeader 
 	var result Content
 	var storageID, patientID string
 	err = s.db.QueryRowContext(ctx, `SELECT a.id,a.filename,a.content_type,a.byte_size,a.storage_id,a.patient_id
-		FROM attachments a JOIN consultation_attachments l ON l.attachment_id=a.id
+		FROM attachments a JOIN linked_chat_attachments l ON l.attachment_id=a.id
 		WHERE a.id=$1 AND ($2='' OR a.patient_id=NULLIF($2,'')::uuid)`, id, reader.patientID).
 		Scan(&result.ID, &result.Filename, &result.ContentType, &result.ByteSize, &storageID, &patientID)
 	if err != nil {

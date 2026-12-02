@@ -49,15 +49,11 @@ func (s *Service) LinkInitial(ctx context.Context, actor Actor, id, key string, 
 	if actor.Realm != "patient" {
 		return Attachments{}, identity.ErrForbidden
 	}
-	if len(attachmentIDs) == 0 || len(attachmentIDs) > maxAttachments {
+	if len(attachmentIDs) == 0 {
 		return Attachments{}, identity.ErrInvalid
 	}
-	unique := make(map[string]bool, len(attachmentIDs))
-	for _, attachmentID := range attachmentIDs {
-		if !identity.ValidID(attachmentID) || unique[attachmentID] {
-			return Attachments{}, identity.ErrInvalid
-		}
-		unique[attachmentID] = true
+	if err := ValidateAttachmentIDs(attachmentIDs); err != nil {
+		return Attachments{}, err
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -65,7 +61,7 @@ func (s *Service) LinkInitial(ctx context.Context, actor Actor, id, key string, 
 		return Attachments{}, err
 	}
 	defer tx.Rollback()
-	_, patientID, err := s.writeScope(ctx, tx, actor, id)
+	_, patientID, err := s.writeScope(ctx, tx, actor, id, "initial")
 	if err != nil {
 		return Attachments{}, err
 	}
@@ -99,7 +95,7 @@ func (s *Service) LinkInitial(ctx context.Context, actor Actor, id, key string, 
 			(patient_id,conversation_id,attachment_id,position)
 			SELECT patient_id,conversation_id,id,$4 FROM attachments
 			WHERE id=$1 AND patient_id=$2 AND conversation_id=$3 AND uploader_realm='patient'
-			AND uploader_id=$2 AND content_type IS NOT NULL AND expires_at>clock_timestamp()`,
+			AND uploader_id=$2 AND upload_purpose='initial' AND content_type IS NOT NULL AND expires_at>clock_timestamp()`,
 			attachmentID, patientID, id, index+1)
 		if err != nil {
 			return Attachments{}, err
@@ -179,7 +175,7 @@ func (s *Service) ListPatientRecord(ctx context.Context, actor Actor, patientID,
 	}
 	const pageSize = 25
 	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.conversation_id,a.filename,a.content_type,a.byte_size
-		FROM attachments a JOIN consultation_attachments l ON a.id=l.attachment_id
+		FROM attachments a JOIN linked_chat_attachments l ON a.id=l.attachment_id
 		WHERE a.patient_id=$1 AND ($2='' OR (a.created_at,a.id)<(SELECT created_at,id FROM attachments
 			WHERE patient_id=$1 AND id=NULLIF($2,'')::uuid))
 		ORDER BY a.created_at DESC,a.id DESC LIMIT $3`, patientID, cursor, pageSize+1)
