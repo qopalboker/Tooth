@@ -81,7 +81,9 @@ func (input *GrantInput) normalize() error {
 		strings.ContainsFunc(input.Filename, unicode.IsControl) {
 		return identity.ErrInvalid
 	}
-	if input.MIMEHint != "application/octet-stream" && !allowedTypes[input.MIMEHint] {
+	isVoice := input.MIMEHint == audioWebM || input.MIMEHint == audioMP4
+	if (isVoice && input.Purpose != "message") ||
+		(!isVoice && input.MIMEHint != "application/octet-stream" && !allowedTypes[input.MIMEHint]) {
 		return ErrUnsupported
 	}
 	return nil
@@ -191,6 +193,7 @@ type uploadRow struct {
 	StorageID string
 	ByteSize  int64
 	MIMEHint  string
+	Purpose   string
 	Digest    []byte
 }
 
@@ -224,7 +227,7 @@ func (s *Service) lockedUpload(ctx context.Context, tx *sql.Tx, actor Actor, id,
 	if err != nil {
 		return uploadRow{}, err
 	}
-	row := uploadRow{Upload: Upload{ID: id, State: "pending"}}
+	row := uploadRow{Upload: Upload{ID: id, State: "pending"}, Purpose: purpose}
 	err = tx.QueryRowContext(ctx, `SELECT storage_id,byte_size,mime_hint,expires_at,content_digest FROM attachments
 		WHERE id=$1 AND uploader_realm=$2 AND uploader_id=$3`, id, actor.Realm, actorID).
 		Scan(&row.StorageID, &row.ByteSize, &row.MIMEHint, &row.ExpiresAt, &row.Digest)
@@ -294,14 +297,19 @@ func (s *Service) Store(ctx context.Context, actor Actor, id string, body io.Rea
 	if size != row.ByteSize {
 		return Upload{}, identity.ErrInvalid
 	}
-	contentType, err := sniffContent(file)
-	if err != nil {
-		return Upload{}, err
-	}
-	if row.MIMEHint != "application/octet-stream" && row.MIMEHint != contentType {
-		return Upload{}, ErrUnsupported
-	}
 	payloadDigest := digest.Sum(nil)
+	var contentType string
+	var voiceDuration *int
+	if row.Digest == nil {
+		contentType, voiceDuration, err = inspectUpload(ctx, file)
+		if err != nil {
+			return Upload{}, err
+		}
+		if (voiceDuration != nil && row.Purpose != "message") ||
+			(row.MIMEHint != "application/octet-stream" && row.MIMEHint != contentType) {
+			return Upload{}, ErrUnsupported
+		}
+	}
 
 	tx, err = s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -330,8 +338,8 @@ func (s *Service) Store(ctx context.Context, actor Actor, id string, body io.Rea
 	if err != nil {
 		return Upload{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE attachments SET content_type=$2,content_digest=$3 WHERE id=$1`,
-		id, contentType, payloadDigest)
+	_, err = tx.ExecContext(ctx, `UPDATE attachments SET content_type=$2,content_digest=$3,voice_duration_ms=$4 WHERE id=$1`,
+		id, contentType, payloadDigest, voiceDuration)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -348,9 +356,13 @@ func sniffContent(file *os.File) (string, error) {
 		return "", err
 	}
 	contentType := http.DetectContentType(prefix[:n])
-	if n >= 16 && string(prefix[4:8]) == "ftyp" &&
-		(string(prefix[8:12]) == "avif" || string(prefix[8:12]) == "avis") {
-		contentType = "image/avif"
+	if n >= 16 && string(prefix[4:8]) == "ftyp" {
+		switch string(prefix[8:12]) {
+		case "avif", "avis":
+			contentType = "image/avif"
+		case "M4A ", "isom", "iso2", "iso5", "iso6":
+			contentType = "video/mp4"
+		}
 	}
 	if !allowedTypes[contentType] {
 		return "", ErrUnsupported

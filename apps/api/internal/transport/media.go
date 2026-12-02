@@ -48,6 +48,11 @@ func mediaError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusRequestEntityTooLarge, err.Error())
 	case errors.Is(err, media.ErrUnsupported):
 		respondProblem(w, http.StatusUnsupportedMediaType, err.Error())
+	case errors.Is(err, media.ErrVoiceTooLong):
+		respondProblem(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, media.ErrPlaybackPending):
+		w.Header().Set("Retry-After", "2")
+		respondProblem(w, http.StatusServiceUnavailable, err.Error())
 	case errors.Is(err, media.ErrNotReady):
 		respondProblem(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, media.ErrInactive):
@@ -157,7 +162,12 @@ func (h identityHTTP) patientRecordAttachments(w http.ResponseWriter, r *http.Re
 
 func (h identityHTTP) attachmentContent(realm string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		content, err := h.media.OpenContent(r.Context(), mediaActor(r, realm), chi.URLParam(r, "id"), r.Header.Get("Range"))
+		variant := r.URL.Query().Get("variant")
+		if variant != "" && variant != "playback" {
+			identityError(w, identity.ErrInvalid)
+			return
+		}
+		content, err := h.media.OpenContent(r.Context(), mediaActor(r, realm), chi.URLParam(r, "id"), r.Header.Get("Range"), variant == "playback")
 		if errors.Is(err, media.ErrRange) {
 			w.Header().Set("Content-Range", "bytes */"+strconv.FormatInt(content.ByteSize, 10))
 			respondProblem(w, http.StatusRequestedRangeNotSatisfiable, err.Error())

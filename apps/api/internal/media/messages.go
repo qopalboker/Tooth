@@ -51,7 +51,7 @@ func MessageAttachments(ctx context.Context, db rowQuerier, conversationID strin
 	if len(messageIDs) == 0 {
 		return result, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT l.message_id, a.id, a.filename, a.content_type, a.byte_size
+	rows, err := db.QueryContext(ctx, `SELECT l.message_id, a.id, a.filename, a.content_type, a.byte_size, COALESCE(a.voice_duration_ms,0)
 		FROM message_attachments l JOIN attachments a ON a.id=l.attachment_id
 		WHERE l.conversation_id=$1 AND l.message_id=ANY($2::uuid[]) ORDER BY l.message_id,l.position`,
 		conversationID, messageIDs)
@@ -62,7 +62,7 @@ func MessageAttachments(ctx context.Context, db rowQuerier, conversationID strin
 	for rows.Next() {
 		var messageID string
 		var file Attachment
-		if err := rows.Scan(&messageID, &file.ID, &file.Filename, &file.ContentType, &file.ByteSize); err != nil {
+		if err := rows.Scan(&messageID, &file.ID, &file.Filename, &file.ContentType, &file.ByteSize, &file.DurationMS); err != nil {
 			return nil, err
 		}
 		result[messageID] = append(result[messageID], file)

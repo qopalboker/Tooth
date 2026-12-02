@@ -15,6 +15,7 @@ type Attachment struct {
 	Filename       string `json:"filename"`
 	ContentType    string `json:"content_type"`
 	ByteSize       int64  `json:"byte_size"`
+	DurationMS     int    `json:"duration_ms,omitempty"`
 }
 
 type Attachments struct {
@@ -157,7 +158,8 @@ func (s *Service) ListPatientRecord(ctx context.Context, actor Actor, patientID,
 	if actor.Realm != "staff" {
 		return Attachments{}, identity.ErrForbidden
 	}
-	if _, err := s.reader(ctx, actor, identity.AttachmentRead); err != nil {
+	reader, err := s.reader(ctx, actor, identity.AttachmentRead)
+	if err != nil {
 		return Attachments{}, err
 	}
 	if !identity.ValidID(patientID) {
@@ -174,11 +176,12 @@ func (s *Service) ListPatientRecord(ctx context.Context, actor Actor, patientID,
 		return Attachments{}, identity.ErrNotFound
 	}
 	const pageSize = 25
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.conversation_id,a.filename,a.content_type,a.byte_size
+	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.conversation_id,a.filename,a.content_type,a.byte_size,COALESCE(a.voice_duration_ms,0)
 		FROM attachments a JOIN linked_chat_attachments l ON a.id=l.attachment_id
-		WHERE a.patient_id=$1 AND ($2='' OR (a.created_at,a.id)<(SELECT created_at,id FROM attachments
+		WHERE a.patient_id=$1 AND (a.voice_duration_ms IS NULL OR $4)
+		AND ($2='' OR (a.created_at,a.id)<(SELECT created_at,id FROM attachments
 			WHERE patient_id=$1 AND id=NULLIF($2,'')::uuid))
-		ORDER BY a.created_at DESC,a.id DESC LIMIT $3`, patientID, cursor, pageSize+1)
+		ORDER BY a.created_at DESC,a.id DESC LIMIT $3`, patientID, cursor, pageSize+1, reader.staff.Allows(identity.ConversationRead))
 	if err != nil {
 		return Attachments{}, err
 	}
@@ -186,7 +189,7 @@ func (s *Service) ListPatientRecord(ctx context.Context, actor Actor, patientID,
 	result := Attachments{Items: []Attachment{}}
 	for rows.Next() {
 		var item Attachment
-		if err := rows.Scan(&item.ID, &item.ConversationID, &item.Filename, &item.ContentType, &item.ByteSize); err != nil {
+		if err := rows.Scan(&item.ID, &item.ConversationID, &item.Filename, &item.ContentType, &item.ByteSize, &item.DurationMS); err != nil {
 			return Attachments{}, err
 		}
 		if len(result.Items) == pageSize {

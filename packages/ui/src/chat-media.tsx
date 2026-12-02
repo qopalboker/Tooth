@@ -2,34 +2,38 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChatRealm } from "./chat-live";
+import { isVoice, VoicePlayer, VoiceRecorder } from "./chat-voice";
 import type { Locale } from "./locale";
 
 const maxFiles = 10;
 const maxBytes = 50_000_000;
 const mediaTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "video/mp4", "video/webm"];
 
-export type ChatAttachment = { id: string; filename: string; content_type: string; byte_size: number };
-type Selection = { key: string; file: File; progress: number };
+export type ChatAttachment = { id: string; filename: string; content_type: string; byte_size: number; duration_ms?: number };
+export type ChatDraftFile = { file: File; durationMs?: number };
+type Selection = ChatDraftFile & { key: string; progress: number };
 type UploadGrant = { upload_id: string; state: "pending" | "ready"; content_url: string };
-type UploadError = "count" | "size" | "format" | "failed";
+type UploadError = "count" | "size" | "format" | "duration" | "failed";
 
 const copy = {
   fa: {
     select: "پیوست تصویر یا ویدئو", remove: "حذف پیوست", count: "هر پیام حداکثر ۱۰ پیوست دارد.",
     size: "حجم هر فایل باید حداکثر ۵۰ مگابایت و بیشتر از صفر باشد.",
     format: "نوع فایل پشتیبانی نمی‌شود.", failed: "آپلود کامل نشد. برای تلاش دوباره پیام را ارسال کنید.",
+    duration: "مدت هر پیام صوتی حداکثر پنج دقیقه است.",
     progress: "پیشرفت آپلود", cancel: "توقف آپلود", cancelled: "آپلود متوقف شد. می‌توانید دوباره تلاش کنید.",
   },
   en: {
     select: "Attach images or videos", remove: "Remove attachment", count: "You can attach up to 10 files per message.",
     size: "Each file must be larger than zero and at most 50 MB.",
     format: "This file format is unsupported.", failed: "Upload was interrupted. Send the message again to retry.",
+    duration: "Voice messages can be up to five minutes long.",
     progress: "Upload progress", cancel: "Stop upload", cancelled: "Upload stopped. You can try again.",
   },
 };
 
-function selection(file: File): Selection {
-  return { key: crypto.randomUUID(), file, progress: 0 };
+function selection(file: ChatDraftFile): Selection {
+  return { ...file, key: crypto.randomUUID(), progress: 0 };
 }
 
 async function requestUpload(path: string, key: string, csrf: string, file: File, signal: AbortSignal) {
@@ -42,7 +46,7 @@ async function requestUpload(path: string, key: string, csrf: string, file: File
 }
 
 function uploadBytes(url: string, csrf: string, file: File, signal: AbortSignal, progress: (value: number) => void) {
-  return new Promise<number>((resolve, reject) => {
+  return new Promise<{ status: number; code?: string }>((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason);
       return;
@@ -56,7 +60,8 @@ function uploadBytes(url: string, csrf: string, file: File, signal: AbortSignal,
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.min(99, Math.round(event.loaded / event.total * 100)));
     };
-    request.onload = () => resolve(request.status);
+    request.responseType = "json";
+    request.onload = () => resolve({ status: request.status, code: request.response?.error?.code });
     request.onerror = () => reject(new Error("Upload interrupted"));
     request.ontimeout = () => reject(new Error("Upload timed out"));
     request.onabort = () => reject(new Error("Upload stopped"));
@@ -66,14 +71,15 @@ function uploadBytes(url: string, csrf: string, file: File, signal: AbortSignal,
   });
 }
 
-function failure(status: number): UploadError {
+function failure(status: number, code?: string): UploadError {
   if (status === 413) return "size";
   if (status === 415) return "format";
+  if (code === "voice_too_long") return "duration";
   return "failed";
 }
 
 export function useChatMedia({ realm, conversation, csrf, initial }: {
-  realm: ChatRealm; conversation: string; csrf: string; initial: () => File[];
+  realm: ChatRealm; conversation: string; csrf: string; initial: () => ChatDraftFile[];
 }) {
   const [files, setFiles] = useState<Selection[]>(() => initial().map(selection));
   const [error, setError] = useState<UploadError | "cancelled">();
@@ -83,7 +89,7 @@ export function useChatMedia({ realm, conversation, csrf, initial }: {
 
   useEffect(() => () => request.current?.abort(), []);
 
-  function add(incoming: File[]) {
+  function add(incoming: File[], durationMs?: number) {
     setError(undefined);
     if (!incoming.length) return;
     if (files.length + incoming.length > maxFiles) {
@@ -94,11 +100,11 @@ export function useChatMedia({ realm, conversation, csrf, initial }: {
       setError("size");
       return;
     }
-    if (incoming.some((file) => !mediaTypes.includes(file.type))) {
+    if (incoming.some((file) => !mediaTypes.includes(file.type) && !(durationMs !== undefined && isVoice(file.type)))) {
       setError("format");
       return;
     }
-    setFiles((existing) => [...existing, ...incoming.map(selection)]);
+    setFiles((existing) => [...existing, ...incoming.map((file) => selection({ file, durationMs }))]);
   }
 
   function remove(key: string) {
@@ -142,10 +148,10 @@ export function useChatMedia({ realm, conversation, csrf, initial }: {
         }
         const grant = (await response.json()) as UploadGrant;
         if (grant.state === "pending") {
-          const status = await uploadBytes(grant.content_url, csrf, item.file, controller.signal,
+          const { status, code } = await uploadBytes(grant.content_url, csrf, item.file, controller.signal,
             (percent) => setProgress(item.key, percent));
           if (status !== 202) {
-            setError(failure(status));
+            setError(failure(status, code));
             return null;
           }
         }
@@ -175,7 +181,7 @@ function MediaPreview({ src, kind }: { src: string; kind: string }) {
   return null;
 }
 
-function LocalPreview({ file }: { file: File }) {
+function LocalPreview({ file, locale, durationMs }: ChatDraftFile & { locale: Locale }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     const url = URL.createObjectURL(file);
@@ -185,28 +191,33 @@ function LocalPreview({ file }: { file: File }) {
       URL.revokeObjectURL(url);
     };
   }, [file]);
-  return src ? <MediaPreview src={src} kind={file.type} /> : null;
+  if (!src) return null;
+  if (isVoice(file.type)) return <VoicePlayer src={src} contentType={file.type} durationMs={durationMs} locale={locale} />;
+  return <MediaPreview src={src} kind={file.type} />;
 }
 
-export function ChatMediaControl({ locale, upload, busy }: {
+export function ChatMediaControl({ locale, upload, busy, recording, setRecording }: {
   locale: Locale; upload: ReturnType<typeof useChatMedia>; busy: boolean;
+  recording: boolean; setRecording: (recording: boolean) => void;
 }) {
   const text = copy[locale];
   return <div className="space-y-2">
     <label className="grid gap-1">{text.select}
       <input type="file" className="control focus-ring min-w-0 w-full" accept={mediaTypes.join(",")} multiple
-        disabled={busy} onChange={(event) => {
+        disabled={busy || recording} onChange={(event) => {
           upload.add(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = "";
         }} />
     </label>
-    {!!upload.files.length && <ul className="grid gap-2 sm:grid-cols-2">{upload.files.map(({ file, key, progress }) => <li
+    <VoiceRecorder locale={locale} disabled={busy || upload.files.length === maxFiles} onBusyChange={setRecording}
+      onRecorded={(file, durationMs) => upload.add([file], durationMs)} />
+    {!!upload.files.length && <ul className="grid gap-2 sm:grid-cols-2">{upload.files.map(({ file, key, progress, durationMs }) => <li
       className="min-w-0 space-y-2 rounded-lg border border-border p-2" key={key}>
-      <LocalPreview file={file} />
-      <p className="break-all"><bdi>{file.name}</bdi></p>
+      <LocalPreview file={file} locale={locale} durationMs={durationMs} />
+      {!isVoice(file.type) && <p className="break-all"><bdi>{file.name}</bdi></p>}
       {(upload.uploading || progress > 0) && <progress className="block w-full" max={100} value={progress}
         aria-label={text.progress} />}
-      <button className="control focus-ring" type="button" disabled={busy}
+      <button className="control focus-ring" type="button" disabled={busy || recording}
         onClick={() => upload.remove(key)}>{text.remove}</button>
     </li>)}</ul>}
     {upload.uploading && <button className="control focus-ring" type="button" onClick={upload.stop}>{text.cancel}</button>}
@@ -214,10 +225,12 @@ export function ChatMediaControl({ locale, upload, busy }: {
   </div>;
 }
 
-export function ChatAttachmentPreview({ realm, file }: { realm: ChatRealm; file: ChatAttachment }) {
+export function ChatAttachmentPreview({ realm, file, locale }: { realm: ChatRealm; file: ChatAttachment; locale: Locale }) {
   const src = "/api/v1/" + realm + "/attachments/" + file.id + "/content";
   return <div className="space-y-1">
-    <MediaPreview src={src} kind={file.content_type} />
+    {isVoice(file.content_type)
+      ? <VoicePlayer src={src} contentType={file.content_type} durationMs={file.duration_ms} locale={locale} />
+      : <MediaPreview src={src} kind={file.content_type} />}
     <a className="focus-ring block break-all underline" href={src} download={file.filename}><bdi>{file.filename}</bdi></a>
   </div>;
 }

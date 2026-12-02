@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bita.invalid/clinic/api/internal/config"
+	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/platform"
 	"bita.invalid/clinic/api/internal/transport"
 )
@@ -73,6 +74,18 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:  60 * time.Second,
 		WriteTimeout: 30 * time.Second,
+	}
+	if component == config.Worker && services != nil {
+		workerCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			media.NewVoiceWorker(services.DB, services.S3, services.Bucket()).Run(workerCtx, logger)
+		}()
+		defer func() {
+			cancel()
+			<-done
+		}()
 	}
 	logger.Info("started", "address", listener.Addr().String(), "environment", cfg.Environment)
 	err = serve(ctx, server, listener, cfg.ShutdownTimeout)

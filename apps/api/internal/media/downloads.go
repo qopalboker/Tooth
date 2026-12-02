@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path"
 	"regexp"
+	"strings"
 	"time"
 
 	"bita.invalid/clinic/api/internal/identity"
@@ -14,6 +16,7 @@ import (
 )
 
 var ErrRange = errors.New("invalid_range")
+var ErrPlaybackPending = errors.New("voice_playback_pending")
 var singleRange = regexp.MustCompile(`^bytes=([0-9]{1,14}-[0-9]{0,14}|-[0-9]{1,14})$`)
 
 type Content struct {
@@ -23,7 +26,7 @@ type Content struct {
 	ContentRange string
 }
 
-func (s *Service) OpenContent(ctx context.Context, actor Actor, id, rangeHeader string) (Content, error) {
+func (s *Service) OpenContent(ctx context.Context, actor Actor, id, rangeHeader string, playback bool) (Content, error) {
 	reader, err := s.reader(ctx, actor, identity.ConversationRead)
 	if err != nil {
 		return Content{}, err
@@ -33,14 +36,32 @@ func (s *Service) OpenContent(ctx context.Context, actor Actor, id, rangeHeader 
 	}
 	var result Content
 	var storageID, patientID string
-	err = s.db.QueryRowContext(ctx, `SELECT a.id,a.filename,a.content_type,a.byte_size,a.storage_id,a.patient_id
+	var playbackSize int64
+	err = s.db.QueryRowContext(ctx, `SELECT a.id,a.filename,a.content_type,a.byte_size,a.storage_id,a.patient_id,COALESCE(a.voice_playback_bytes,0)
 		FROM attachments a JOIN linked_chat_attachments l ON l.attachment_id=a.id
 		WHERE a.id=$1 AND ($2='' OR a.patient_id=NULLIF($2,'')::uuid)`, id, reader.patientID).
-		Scan(&result.ID, &result.Filename, &result.ContentType, &result.ByteSize, &storageID, &patientID)
+		Scan(&result.ID, &result.Filename, &result.ContentType, &result.ByteSize, &storageID, &patientID, &playbackSize)
 	if err != nil {
 		return Content{}, notFound(err)
 	}
-	input := &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(objectKey(storageID))}
+	key := objectKey(storageID)
+	if playback {
+		result.ContentType = alternateVoiceType(result.ContentType)
+		if result.ContentType == "" {
+			return Content{}, identity.ErrNotFound
+		}
+		if playbackSize == 0 {
+			return Content{}, ErrPlaybackPending
+		}
+		extension := ".webm"
+		if result.ContentType == audioMP4 {
+			extension = ".m4a"
+		}
+		result.Filename = strings.TrimSuffix(result.Filename, path.Ext(result.Filename)) + extension
+		result.ByteSize = playbackSize
+		key = playbackKey(storageID)
+	}
+	input := &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)}
 	if rangeHeader != "" {
 		if !singleRange.MatchString(rangeHeader) {
 			return result, ErrRange

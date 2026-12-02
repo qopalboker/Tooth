@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useChatLive, type ChatRealm } from "./chat-live";
-import { ChatAttachmentPreview, ChatMediaControl, useChatMedia, type ChatAttachment } from "./chat-media";
+import { ChatAttachmentPreview, ChatMediaControl, useChatMedia, type ChatAttachment, type ChatDraftFile } from "./chat-media";
 import type { Locale } from "./locale";
 
 type Message = {
@@ -19,7 +19,7 @@ type MessagePage = { items: Message[]; next_before?: number; next_after?: number
 type SendInput = { body: string; client_message_id: string; reply_to?: string; attachment_ids?: string[] };
 type Outcome = { outcome: "created" | "reopened" | "redirected"; conversation_id: string };
 
-let transferredDraft: { conversation: string; csrf: string; body: string; files: File[]; until: number } | undefined;
+let transferredDraft: { conversation: string; csrf: string; body: string; files: ChatDraftFile[]; until: number } | undefined;
 
 const copy = {
   fa: {
@@ -78,6 +78,7 @@ export function ChatThread({
   });
   const [reply, setReply] = useState<Message>();
   const [sending, setSending] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState<"failed" | "blocked">();
   const [redirect, setRedirect] = useState("");
   const request = useRef<{ input: SendInput; selection: string } | null>(null);
@@ -142,7 +143,7 @@ export function ChatThread({
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft = body.trim();
-    if (!canSend || sending || (!draft && !upload.files.length)) return;
+    if (!canSend || sending || recording || (!draft && !upload.files.length)) return;
     setSending(true);
     setError(undefined);
     try {
@@ -237,7 +238,7 @@ export function ChatThread({
           </p>}
           {message.body && <p className="whitespace-pre-wrap break-words" dir="auto">{message.body}</p>}
           {!!message.attachments?.length && <ul className="space-y-2">{message.attachments.map((file) => <li key={file.id}>
-            <ChatAttachmentPreview realm={realm} file={file} />
+            <ChatAttachmentPreview realm={realm} file={file} locale={locale} />
           </li>)}</ul>}
           {canSend && <button className="control focus-ring" type="button" disabled={sending || !!redirect}
             onClick={() => setReply(message)}>{text.reply}</button>}
@@ -248,7 +249,8 @@ export function ChatThread({
     {redirect && <div className="space-y-2" role="status">
       <p>{text.redirect}</p>
       <button className="control focus-ring" type="button" onClick={() => {
-        const draft = { csrf, conversation: redirect, body, files: upload.files.map((file) => file.file), until: Date.now() + 60_000 };
+        const files = upload.files.map(({ file, durationMs }) => ({ file, durationMs }));
+        const draft = { csrf, conversation: redirect, body, files, until: Date.now() + 60_000 };
         transferredDraft = draft;
         window.setTimeout(() => { if (transferredDraft === draft) transferredDraft = undefined; }, 60_000);
         onNavigate?.(redirect);
@@ -263,9 +265,9 @@ export function ChatThread({
         <textarea className="control focus-ring min-h-20 w-full" dir="auto" value={body} maxLength={3000} disabled={sending}
           onChange={(event) => { setError(undefined); setBody(event.target.value); }} />
       </label>
-      {canUpload && <ChatMediaControl locale={locale} upload={upload} busy={sending} />}
+      {canUpload && <ChatMediaControl locale={locale} upload={upload} busy={sending} recording={recording} setRecording={setRecording} />}
       <button className="control focus-ring justify-self-start" type="submit"
-        disabled={sending || (!body.trim() && !upload.files.length)}>{sending ? text.sending : text.send}</button>
+        disabled={sending || recording || (!body.trim() && !upload.files.length)}>{sending ? text.sending : text.send}</button>
     </form>}
   </section>;
 }
