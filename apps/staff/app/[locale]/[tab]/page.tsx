@@ -1,5 +1,6 @@
 import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { BankDirectory, type Bank } from "../../bank-directory";
 import { ClinicScheduleForm, type ClinicSchedule } from "../../clinic-schedule";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
@@ -23,7 +24,11 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
   const account = await requireStaff(locale);
   const fa = locale === "fa";
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
-  const schedule = canEditSchedule ? await readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null;
+  const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
+  const [schedule, banks] = await Promise.all([
+    canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
+    canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
+  ]);
 
   return <StaffScreen locale={locale} account={account} tab={tab}>
     {tab === "chat" && (account.capabilities.includes("conversation.read")
@@ -37,6 +42,9 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
       {canEditSchedule && (schedule?.data
         ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />
         : <p role="alert">{fa ? "بارگیری برنامه کاری ممکن نشد." : "The clinic schedule could not be loaded."}</p>)}
+      {canEditBanks && (banks?.data
+        ? <BankDirectory locale={locale} csrf={account.csrf_token} initial={banks.data} />
+        : <p role="alert">{fa ? "بارگیری فهرست بانک‌ها ممکن نشد." : "The bank directory could not be loaded."}</p>)}
       <StaffLogout locale={locale} csrf={account.csrf_token} />
     </div>}
   </StaffScreen>;

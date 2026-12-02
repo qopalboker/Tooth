@@ -1,5 +1,6 @@
 import { PanelShell, type Locale, type Tab } from "@bita/ui";
-import { requirePatient } from "../../patient-session";
+import { readPatientAPI, requirePatient } from "../../patient-session";
+import { BookingSelection, type Eligibility } from "./booking-selection";
 import { PatientChat } from "./patient-chat";
 import { PatientSettings } from "./patient-settings";
 import { RequestHistory } from "./request-history";
@@ -10,6 +11,11 @@ export async function PortalScreen({ locale, tab, conversationID, start }: {
   const account = await requirePatient(locale);
   const fa = locale === "fa";
   const canStart = account.capabilities.includes("consultation.create");
+  const needsVisitList = account.capabilities.includes("booking.create") &&
+    (tab === "requests" || tab === "dashboard" || !!conversationID);
+  const visits = needsVisitList ? await readPatientAPI<Eligibility[]>(locale, "/patient/visit-eligibilities") : null;
+  const eligible = visits?.data?.some((visit) => !conversationID || visit.conversation_id === conversationID);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tehran" }).format(new Date());
 
   return <PanelShell locale={locale} realm="patient" active={tab}>
     {account.blocked && <p className="rounded-lg bg-sage p-3" role="status">
@@ -21,9 +27,20 @@ export async function PortalScreen({ locale, tab, conversationID, start }: {
         {fa ? "شروع مشاوره رایگان" : "Start a free consultation"}
       </a>}
     </>}
+    {eligible && tab !== "requests" && <a className="control focus-ring" href={`/${locale}/portal/requests`}>
+      {fa ? "انتخاب زمان مراجعه" : "Choose a visit time"}
+    </a>}
     {tab === "chat" && <PatientChat key={conversationID ?? (start ? "start" : "inbox")}
       locale={locale} account={account} conversationID={conversationID} start={start} />}
-    {tab === "requests" && <RequestHistory locale={locale} items={[]} />}
+    {tab === "requests" && <>
+      {visits?.data === null && <p role="alert">{fa ? "دریافت مجوز مراجعه ممکن نشد." : "Visit eligibility could not be loaded."}</p>}
+      {!!visits?.data?.length && <section className="grid gap-3">
+        <h2 className="text-xl font-semibold">{fa ? "انتخاب زمان مراجعه" : "Choose a visit time"}</h2>
+        {visits.data.map((visit) => <BookingSelection key={visit.id} locale={locale} eligibility={visit}
+          csrf={account.csrf_token} initialDay={today} />)}
+      </section>}
+      <RequestHistory locale={locale} items={[]} />
+    </>}
     {tab === "settings" && <PatientSettings locale={locale} account={account} />}
   </PanelShell>;
 }

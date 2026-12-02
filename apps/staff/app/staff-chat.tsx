@@ -4,6 +4,7 @@ import { ChatThread, ConversationClose, PrivateAttachments, useChatLive, type Lo
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConversationAssignment } from "./conversation-assignment";
+import { VisitEligibility } from "./visit-eligibility";
 
 type Conversation = {
   id: string;
@@ -82,9 +83,9 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
   return <span className="ms-1 rounded-full bg-sage px-2 text-sm" aria-label={`${count} ${label}`}>{count}</span>;
 }
 
-export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, canUpload, patientID, conversationID }: {
+export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, canUpload, patientID, conversationID, visitActorID }: {
   locale: Locale; csrf: string; canClose: boolean; canAssign?: boolean; canReadRecord?: boolean;
-  canReply?: boolean; canUpload?: boolean; patientID?: string; conversationID?: string;
+  canReply?: boolean; canUpload?: boolean; patientID?: string; conversationID?: string; visitActorID?: string;
 }) {
   const text = copy[locale];
   const base = `/${locale}/chat`;
@@ -207,6 +208,8 @@ export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, ca
       <p>{text.assignee} · <bdi>{current.assignee_name ?? text.unassigned}</bdi></p>
       {canAssign && <ConversationAssignment locale={locale} csrf={csrf} conversationID={current.id}
         assigneeID={current.assignee_id} onChange={() => setAttempt((previous) => previous + 1)} />}
+      {visitActorID && <VisitEligibility key={current.id} locale={locale} id={current.id} version={current.version}
+        actorID={visitActorID} csrf={csrf} onChange={() => setAttempt((previous) => previous + 1)} />}
       {current.description && <p className="whitespace-pre-wrap break-words" dir="auto">{current.description}</p>}
       <PrivateAttachments locale={locale} realm="staff" scope={{ conversationID: current.id }} />
       {canReadRecord && <Link className="control focus-ring" href={`/${locale}/patients/${current.patient_id}`}>{text.record}</Link>}

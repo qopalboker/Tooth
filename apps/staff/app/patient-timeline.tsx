@@ -17,6 +17,7 @@ export function PatientTimeline({ locale, data }: { locale: Locale; data: Patien
     record_viewed: fa ? "مشاهده پرونده" : "Record viewed",
     attachment_downloaded: fa ? "دریافت پیوست گفتگو" : "Conversation attachment downloaded",
     conversation_closed: fa ? "بستن گفتگو" : "Conversation closed",
+    visit_required_marked: fa ? "ثبت نیاز به مراجعه حضوری" : "In-person visit required",
   };
   const dateFormat = new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", {
     timeZone: "Asia/Tehran", dateStyle: "medium", timeStyle: "short",

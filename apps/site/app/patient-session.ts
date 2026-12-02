@@ -17,12 +17,18 @@ export type PatientAccount = {
 };
 
 export async function requirePatient(locale: Locale): Promise<PatientAccount> {
-  const session = (await cookies()).get("bita_patient_session");
-  if (!session || !/^[a-f0-9]{64}$/.test(session.value)) redirect(`/${locale}/portal/login`);
-  const result = await readPanelAPI<PatientAccount>(
-    "/patient/me", process.env.BITA_PATIENT_ORIGIN ?? "", `bita_patient_session=${session.value}`,
-  );
-  if (result.status === 401) redirect(`/${locale}/portal/login`);
+  const result = await readPatientAPI<PatientAccount>(locale, "/patient/me");
   if (!result.data) throw new Error("Patient session service unavailable");
   return result.data;
+}
+
+
+export async function readPatientAPI<T>(locale: Locale, path: string) {
+  const session = (await cookies()).get("bita_patient_session");
+  if (!session || !/^[a-f0-9]{64}$/.test(session.value)) redirect(`/${locale}/portal/login`);
+  const result = await readPanelAPI<T>(
+    path, process.env.BITA_PATIENT_ORIGIN ?? "", `bita_patient_session=${session.value}`,
+  );
+  if (result.status === 401) redirect(`/${locale}/portal/login`);
+  return result;
 }

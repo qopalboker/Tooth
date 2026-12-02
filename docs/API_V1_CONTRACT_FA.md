@@ -43,7 +43,7 @@
 | POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | `Idempotency-Key` برابر `client_message_id` از نوع UUID؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
 | PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
 | POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
-| PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
+| GET، PUT /staff/conversations/{id}/visit-eligibility | پزشک، دستیار یا منشی. GET فهرست پزشکان فعال برای انتخاب و وضعیت ثبت را می‌دهد. PUT با `doctor_id` و `version` گفتگو، `id` مجوز و `conversation_id` را می‌دهد. | K,V و CSRF در PUT. ثبت مجوز، ممیزی و `conversation.changed` در یک تراکنش. |
 | POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ `filename`، `byte_size`، `mime_hint` و `purpose` اختیاری → شناسه، مقصد خصوصی و انقضا | K؛ `purpose: "message"` برای پیام عادی و `"initial"` پیش‌فرض سازگار با فرم است. مجوز کوتاه‌عمر به همان فرستنده، گفتگو و هدف مقید است. retry با همان کلید و داده همان شناسه را می‌دهد. |
 | PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 آماده پس از اعتبارسنجی | محدودیت بایت، تشخیص MIME از محتوا و staging خصوصی. ویس فقط برای `message` و پس از سنجش مدت در سرور پذیرفته می‌شود. `422 voice_too_long` برای بیش از پنج دقیقه و `415 unsupported_media` برای فرمت یا کدک نامعتبر. |
 | GET /{realm}/uploads/{id} | فقط همان بارگذار و scope مجاز ارسال → وضعیت آپلود | pending/ready؛ مهلت منقضی یا بارگذار دیگر رد می‌شود. پس از رفع مسدودی، بارگذاری `message` در گفتگوی واجد بازگشایی ممکن است. |
@@ -85,14 +85,15 @@
 
 | روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
 |---|---|---|
+| GET /patient/visit-eligibilities | بیمار فعال → مجوزهای مراجعه خود و عنوان گفتگوی مربوط | بیمار مسدود یا حساب دیگر به امکان رزرو دسترسی ندارد. |
 | GET /patient/visit-eligibilities/{id}/slots | P+ مالک eligibility؛ from/to → زمان‌های آزاد | قبل از نیازسنجی سمت سرور رد می‌شود. زمان دستگاه تصمیم‌گیر نیست. |
 | GET /staff/calendar | پزشک، دستیار یا منشی؛ from/to → زمان و وضعیت درخواست در انتظار یا نوبت قطعی | from/to تاریخ میلادی تهران و انتها غیرشامل است. رابط نماهای روز/هفته/ماه/فهرست دارد. مشاوره و Hold پرداخت نمایش داده نمی‌شوند. |
 | GET /staff/calendar/availability | همان سه نقش؛ doctor_id و from/to → بازه‌های آزاد خدمت مراجعه حضوری | بازه‌های فعلی طبق سیاست OD-05؛ پاسخ فقط زمان شروع و پایان است و منجر به ثبت ظرفیت نمی‌شود. |
 | GET، PUT /staff/calendar/schedule | نشست کارمند با `calendar.manage` (سوپرادمین)؛ rules، exceptions، default_duration_minutes → تنظیم | K,V و CSRF در PUT. فاصله شروع، ظرفیت هر پزشک، افق و فهرست مدت‌ها مقادیر فقط‌خواندنی OD-05 هستند. |
-| GET، POST /staff/settings/banks و PATCH، DELETE /staff/settings/banks/{id} | فقط سوپرادمین؛ نام در فهرست مستقل مدیریت | K در mutation و V در PATCH/DELETE. بیمار مسیر خواندن یا اتصال بانک ندارد. |
-| POST /patient/booking-attempts | P+ مالک eligibility؛ eligibility_id، slot_id، has_booklet → attempt_id، snapshot خلاصه و هشدار مناسب | K؛ محاسبه سمت سرور. خلاصه جایگزین کنترل ظرفیت هنگام نهایی‌سازی نیست. |
-| POST /patient/booking-attempts/{id}/finalize | P+ مالک و همچنان eligible؛ snapshot_version → `BookingOutcome` | K,V؛ دفترچه‌دار claim فوری و request.pending_review؛ آزاد Hold + Payment و redirect مجاز درگاه. پرداخت فقط مبلغ ثابت سرور. |
-| GET /patient/booking-attempts/{id} | P مالک؛ وضعیت Attempt/Payment و request_id پس از ایجاد → نمای مجاز | داده حساس provider و وضعیت داخلی تطبیق به کاربر دیگر داده نمی‌شود. |
+| GET، POST /staff/settings/banks و PATCH، DELETE /staff/settings/banks/{id} | فقط سوپرادمین؛ `name` در فهرست مستقل مدیریت | K و CSRF در نوشتن. `version` در PATCH و DELETE. حذف آیتم را از فهرست فعال برمی‌دارد. نام بانک هرگز به بیمار یا درخواست وصل نمی‌شود. |
+| POST /patient/booking-attempts | بیمار فعال و مالک؛ `eligibility_id`، `slot_id` (زمان شروع RFC 3339)، `has_booklet` → `id`، `version`، زمان، وضعیت دفترچه و مبلغ خلاصه | K و CSRF. مبلغ از سرور است. خلاصه ظرفیت را اشغال نمی‌کند. |
+| POST /patient/booking-attempts/{id}/finalize | P+ مالک و همچنان eligible؛ snapshot_version → `BookingOutcome` | K,V؛ دفترچه‌دار claim فوری و request.pending_review؛ آزاد Hold + Payment و redirect مجاز درگاه. پرداخت فقط مبلغ ثابت سرور. مسیر نهایی‌سازی در APT-004 باز است. |
+| GET /patient/booking-attempts/{id} | بیمار مالک → خلاصه ثبت‌شده. وضعیت پرداخت و request_id در APT-004 اضافه می‌شوند. | مالکیت برای هر خواندن بررسی می‌شود. |
 | POST /integrations/zibal/callback | I؛ trackId/پارامترهای بازگشت → 202 یا هدایت محدود به status view | dedup trackId و reconciliation؛ callback status و مبلغ از کلاینت پذیرفته نمی‌شود. Verify داخلی با provider؛ بررسی amount، order و mode. |
 | GET /{realm}/appointment-requests و GET /{realm}/appointment-requests/{id} | P مالک یا S با درخواست.read → نوع booking/reschedule/cancel، وضعیت/نسخه و projection | بیمار مسدود سوابق را می‌بیند. تاریخچه داخلی و فیلد نامجاز پالایش می‌شوند. |
 | GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S با scope → نوبت و زمان/وضعیت | پاسخ کارکنان وابسته به scope و بیمار محدود به خود. |

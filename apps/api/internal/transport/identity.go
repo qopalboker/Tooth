@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 
+	"bita.invalid/clinic/api/internal/booking"
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
@@ -31,6 +32,7 @@ type IdentityOptions struct {
 	Chat               *chat.Service
 	Media              *media.Service
 	Calendar           *calendar.Service
+	Booking            *booking.Service
 }
 
 type identityHTTP struct {
@@ -60,6 +62,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		r.Get("/me", h.patientMe)
 		r.Patch("/me", h.patientProfile)
 		r.Delete("/session", h.patientLogout)
+		if options.Booking != nil {
+			h.patientBookingRoutes(r, options.Booking)
+		}
 		if h.chat != nil {
 			r.Post("/consultations", h.createConsultation)
 			r.Get("/conversations", h.patientConversations)
@@ -74,6 +79,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 	router.Route("/api/v1/staff", func(r chi.Router) {
 		r.Use(realmOrigin(options.StaffOrigin))
 		h.staffRoutes(r)
+		if options.Booking != nil {
+			h.staffBookingRoutes(r, options.Booking)
+		}
 		if options.Calendar != nil {
 			h.staffScheduleRoutes(r, options.Calendar)
 		}

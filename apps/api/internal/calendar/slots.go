@@ -169,3 +169,34 @@ func overlapsAny(slot Slot, busy []Slot) bool {
 	}
 	return false
 }
+
+// Preview validates an available time for a summary. Capacity is acquired only
+// by Allocate, which repeats the schedule validation under the capacity lock.
+func (s *Service) Preview(ctx context.Context, tx *sql.Tx, doctorID, serviceCode string, startsAt time.Time) (Slot, error) {
+	var now time.Time
+	err := tx.QueryRowContext(ctx, `SELECT clock_timestamp() FROM staff_accounts
+		WHERE id=$1 AND role='doctor' AND enabled FOR SHARE`, doctorID).Scan(&now)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Slot{}, identity.ErrNotFound
+	}
+	if err != nil {
+		return Slot{}, err
+	}
+	slot, err := s.checkSlot(ctx, tx, serviceCode, startsAt, now)
+	if err != nil {
+		return Slot{}, err
+	}
+	var busy bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM calendar_claims
+		WHERE doctor_id=$1 AND status IN ('payment_hold','pending_review','confirmed')
+		AND (expires_at IS NULL OR expires_at>$4)
+		AND tstzrange(starts_at,ends_at,'[)') && tstzrange($2,$3,'[)'))`,
+		doctorID, slot.StartsAt, slot.EndsAt, now).Scan(&busy)
+	if err != nil {
+		return Slot{}, err
+	}
+	if busy {
+		return Slot{}, identity.ErrConflict
+	}
+	return slot, nil
+}
