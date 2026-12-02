@@ -9,6 +9,25 @@ import (
 )
 
 func (h identityHTTP) staffScheduleRoutes(router chi.Router, schedule *calendar.Service) {
+	router.Get("/calendar", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		entries, err := schedule.StaffCalendar(r.Context(), identityCookie(r, staffCookie), query.Get("from"), query.Get("to"))
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, entries)
+	})
+	router.Get("/calendar/availability", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		slots, err := schedule.StaffAvailability(r.Context(), identityCookie(r, staffCookie),
+			query.Get("doctor_id"), query.Get("from"), query.Get("to"))
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, slots)
+	})
 	router.Get("/calendar/schedule", func(w http.ResponseWriter, r *http.Request) {
 		current, err := schedule.Get(r.Context(), identityCookie(r, staffCookie))
 		if err != nil {
