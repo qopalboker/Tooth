@@ -21,9 +21,10 @@ import (
 const patientCookie = "bita_patient_session"
 
 type IdentityOptions struct {
-	PatientOrigin string
-	StaffOrigin   string
-	TrustProxy    bool
+	PatientOrigin      string
+	StaffOrigin        string
+	TrustProxy         bool
+	ConsultationDrafts bool
 }
 
 type identityHTTP struct {
@@ -39,10 +40,12 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		r.Post("/login/otp", h.beginPatient)
 		r.Post("/login/verify", h.verifyPatient)
 		r.Post("/login/profile", h.profilePatient)
-		r.Post("/consultation-drafts", h.createDraft)
-		r.Post("/consultation-drafts/{id}/captcha", h.verifyCaptcha)
-		r.Post("/consultation-drafts/{id}/otp", h.beginDraftOTP)
-		r.Post("/consultation-drafts/{id}/complete", h.completeDraft)
+		if options.ConsultationDrafts {
+			r.Post("/consultation-drafts", h.createDraft)
+			r.Post("/consultation-drafts/{id}/captcha", h.verifyCaptcha)
+			r.Post("/consultation-drafts/{id}/otp", h.beginDraftOTP)
+			r.Post("/consultation-drafts/{id}/complete", h.completeDraft)
+		}
 	})
 	router.Route("/api/v1/patient", func(r chi.Router) {
 		r.Use(patientHost)
@@ -257,15 +260,11 @@ const draftTokenHeader = "X-Draft-Token"
 
 func (h identityHTTP) createDraft(w http.ResponseWriter, r *http.Request) {
 	key := identityKey(w, r)
-	var input struct {
-		Mobile    string
-		FirstName string `json:"first_name"`
-		LastName  string `json:"last_name"`
-	}
+	var input struct{}
 	if key == "" || !readIdentityJSON(w, r, &input) {
 		return
 	}
-	draft, err := h.service.CreateDraft(r.Context(), input.Mobile, input.FirstName, input.LastName, h.ip(r), key)
+	draft, err := h.service.CreateDraft(r.Context(), h.ip(r), key)
 	if err != nil {
 		identityError(w, err)
 		return
@@ -277,13 +276,15 @@ func (h identityHTTP) verifyCaptcha(w http.ResponseWriter, r *http.Request) {
 	key := identityKey(w, r)
 	var input struct {
 		Token     string `json:"captcha_token"`
+		Mobile    string
 		Confirmed bool
 		Version   int
 	}
 	if key == "" || !readIdentityJSON(w, r, &input) {
 		return
 	}
-	expires, err := h.service.VerifyDraftCaptcha(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader), input.Token, key, input.Confirmed, input.Version)
+	expires, err := h.service.VerifyDraftCaptcha(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader),
+		input.Token, input.Mobile, h.ip(r), key, input.Confirmed, input.Version)
 	if err != nil {
 		identityError(w, err)
 		return
@@ -293,10 +294,11 @@ func (h identityHTTP) verifyCaptcha(w http.ResponseWriter, r *http.Request) {
 
 func (h identityHTTP) beginDraftOTP(w http.ResponseWriter, r *http.Request) {
 	key := identityKey(w, r)
-	if key == "" {
+	var input struct{ Mobile string }
+	if key == "" || !readIdentityJSON(w, r, &input) {
 		return
 	}
-	challenge, err := h.service.BeginDraftOTP(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader), h.ip(r), key)
+	challenge, err := h.service.BeginDraftOTP(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader), input.Mobile, h.ip(r), key)
 	if err != nil {
 		identityError(w, err)
 		return
@@ -306,10 +308,16 @@ func (h identityHTTP) beginDraftOTP(w http.ResponseWriter, r *http.Request) {
 
 func (h identityHTTP) completeDraft(w http.ResponseWriter, r *http.Request) {
 	key := identityKey(w, r)
-	var input otpInput
+	var input struct {
+		otpInput
+		Mobile    string
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+	}
 	if key == "" || !readIdentityJSON(w, r, &input) {
 		return
 	}
-	login, err := h.service.CompleteDraft(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader), input.ID, input.Code, key)
+	login, err := h.service.CompleteDraft(r.Context(), chi.URLParam(r, "id"), r.Header.Get(draftTokenHeader),
+		input.ID, input.Code, input.Mobile, input.FirstName, input.LastName, key)
 	h.sendPatientLogin(w, login, err)
 }

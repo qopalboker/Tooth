@@ -33,7 +33,7 @@ type PatientLogin struct {
 const PatientSessionTTL = 30 * 24 * time.Hour
 
 func (s *Service) VerifyLogin(ctx context.Context, id, code, key string) (PatientLogin, error) {
-	mobile, err := s.verifyOTP(ctx, id, code, "login", key)
+	mobile, err := s.verifyOTP(ctx, id, code, "login", key, "")
 	if err != nil {
 		return PatientLogin{}, err
 	}

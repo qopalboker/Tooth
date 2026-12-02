@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Check the fixture-only form, local file previews, and request boundaries."""
+import argparse
+from base64 import b64decode
+from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+from foundation_browser import launch
+
+
+API = "/api/v1/public/consultation-drafts"
+COPY = {
+    "en": ("First name", "Last name", "Mobile number", "Concern type", "Review form",
+           "Confirm and continue to CAPTCHA", "Test CAPTCHA token", "Request test code", "Test verification code",
+           "Verify code", "Remove", "Cancel", "Start again", "Your entries and attachments were cleared"),
+    "fa": ("نام", "نام خانوادگی", "شماره موبایل", "نوع مشکل", "بازبینی فرم", "تأیید و ادامه به کپچا", "توکن آزمایشی کپچا",
+           "درخواست کد آزمایشی", "کد ورود آزمایشی", "تأیید کد", "حذف", "انصراف", "شروع دوباره", "اطلاعات و پیوست‌ها پاک شدند"),
+}
+PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQCjAFAAE/AKjVnUqoAAAAAElFTkSuQmCC")
+
+
+def exercise(context, origin, locale, folder):
+    first, last, mobile, issue, review, confirm, captcha, send, otp, verify, remove, cancel, restart, cleared = COPY[locale]
+    page = context.new_page()
+    calls = []
+    external = []
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def intercept(route):
+        url = route.request.url
+        if not url.startswith(origin + "/"):
+            external.append(url)
+            route.abort()
+        elif url.startswith(origin + API):
+            action = url.removeprefix(origin + API)
+            body = route.request.post_data_json
+            headers = route.request.headers
+            calls.append((action, body))
+            assert headers["content-type"] == "application/json" and headers["idempotency-key"]
+            if action:
+                assert headers["x-draft-token"] == "fixture-credential"
+            if action == "":
+                assert body == {}
+                route.fulfill(status=201, json={"draft_id": "fixture", "draft_credential": "fixture-credential", "version": 1})
+            elif action == "/fixture/captcha":
+                assert body == {"confirmed": True, "version": 1, "mobile": "09000000016", "captcha_token": "fixture"}
+                route.fulfill(json={})
+            elif action == "/fixture/otp":
+                assert body == {"mobile": "09000000016"}
+                expires = datetime.now(timezone.utc) + timedelta(minutes=2)
+                route.fulfill(status=202, json={"challenge_id": "fixture-code", "expires_at": expires.isoformat()})
+            elif action == "/fixture/complete":
+                assert body == {"challenge_id": "fixture-code", "otp": "428031", "mobile": "09000000016",
+                                "first_name": "Fixture", "last_name": "Patient"}
+                route.fulfill(json={"patient": {}})
+            else:
+                raise AssertionError(action)
+        else:
+            assert route.request.method == "GET"
+            route.continue_()
+
+    page.route("**/*", intercept)
+    page.clock.install()
+    assert page.goto(f"{origin}/{locale}/consultation").ok
+    page.evaluate("""() => {
+      const revoke = URL.revokeObjectURL.bind(URL);
+      window.releasedPreviews = [];
+      URL.revokeObjectURL = (url) => { window.releasedPreviews.push(url); revoke(url); };
+    }""")
+    image = {"name": "fixture.png", "mimeType": "image/png", "buffer": PNG}
+    files = page.locator('input[type="file"]')
+    files.set_input_files(image)
+    preview = page.locator('img[src^="blob:"]')
+    expect(preview).to_have_count(1)
+    page.wait_for_function('document.querySelector("img[src^=blob]").naturalWidth === 1')
+    page.get_by_role("button", name=remove, exact=True).click()
+    expect(preview).to_have_count(0)
+    assert page.evaluate("window.releasedPreviews.length") == 1
+    files.set_input_files({**image, "name": "replacement.png"})
+    expect(page.get_by_text("replacement.png")).to_be_visible()
+    alert = page.locator('form [role="alert"]')
+    files.set_input_files([{"name": f"part-{i}.png", "mimeType": "image/png", "buffer": PNG} for i in range(10)])
+    expect(alert).to_be_visible()
+    expect(preview).to_have_count(1)
+    limit_file = folder / "max-size.bin"
+    with limit_file.open("wb") as handle:
+        handle.truncate(50_000_000)
+    files.set_input_files(limit_file)
+    expect(page.get_by_text(limit_file.name)).to_be_visible()
+    expect(alert).to_have_count(0)
+    too_large = folder / "large.bin"
+    with too_large.open("wb") as handle:
+        handle.truncate(50_000_001)
+    files.set_input_files(too_large)
+    expect(alert).to_be_visible()
+    expect(page.get_by_text(too_large.name)).to_have_count(0)
+    page.get_by_label(first, exact=True).fill("Fixture")
+    page.get_by_label(last, exact=True).fill("Patient")
+    page.get_by_label(mobile, exact=True).fill("09000000016")
+    page.get_by_label(issue, exact=True).select_option("tooth_pain")
+    page.get_by_role("checkbox", name="11", exact=True).check()
+    page.get_by_role("button", name=review).click()
+    consent = page.locator('[data-consent-version="consultation-v1"]')
+    expect(consent).not_to_be_checked()
+    page.get_by_role("button", name=confirm).click()
+    expect(page.get_by_label(captcha)).to_have_count(0)
+    assert calls == []
+    assert context.cookies() == []
+    assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+    assert page.evaluate("indexedDB.databases().then((items) => items.length)") == 0
+    consent.check()
+    page.get_by_role("button", name=confirm).click()
+    page.get_by_label(captcha).fill("fixture")
+    page.get_by_role("button", name=send).click()
+    page.get_by_label(otp).fill("428031")
+    assert [action for action, _ in calls] == ["", "/fixture/captcha", "/fixture/otp"]
+    if locale == "en":
+        page.get_by_role("button", name=verify).click()
+        expect(page.get_by_role("status")).to_contain_text("Test identity verification succeeded")
+        assert calls[-1][0] == "/fixture/complete"
+    else:
+        page.clock.fast_forward(121_000)
+        expect(page.get_by_role("status")).to_contain_text(cleared)
+        assert len(calls) == 3
+    assert page.evaluate("window.releasedPreviews.length") == 2
+
+    page.get_by_role("button", name=restart).click()
+    expect(page.get_by_label(first, exact=True)).to_have_value("")
+    files.set_input_files(image)
+    page.get_by_role("button", name=cancel).click()
+    expect(page.get_by_role("status")).to_contain_text(cleared)
+    assert page.evaluate("window.releasedPreviews.length") == 3
+    page.get_by_role("button", name=restart).click()
+    files.set_input_files(image)
+    page.clock.fast_forward(15 * 60_000 + 1)
+    expect(page.get_by_role("status")).to_contain_text(cleared)
+    assert page.evaluate("window.releasedPreviews.length") == 4
+    assert not external and not errors, (external, errors)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--node", type=Path, required=True)
+    parser.add_argument("--chromium", type=Path, required=True)
+    args = parser.parse_args()
+    with ExitStack() as cleanup:
+        folder = Path(cleanup.enter_context(TemporaryDirectory()))
+        origin = launch(Path(__file__).resolve().parents[2], "site", "127.0.0.1", 3305, args.node, cleanup)
+        playwright = cleanup.enter_context(sync_playwright())
+        browser = playwright.chromium.launch(executable_path=args.chromium)
+        cleanup.callback(browser.close)
+        for locale in COPY:
+            with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+                exercise(context, origin, locale, folder)
+                print(f"PASS consultation fixture {locale}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

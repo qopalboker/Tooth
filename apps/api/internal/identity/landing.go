@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -21,13 +20,6 @@ type Draft struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
-type draftData struct {
-	Mobile    string
-	FirstName string
-	LastName  string
-	ExpiresAt time.Time
-}
-
 var incrementWindow = redis.NewScript(`
 local count = redis.call('INCR', KEYS[1])
 if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
@@ -42,81 +34,70 @@ func (s *Service) limit(ctx context.Context, scope, value string, max int, windo
 	return err
 }
 
-func (s *Service) CreateDraft(ctx context.Context, mobile, first, last, ip, key string) (Draft, error) {
-	mobile, err := NormalizeMobile(mobile)
-	if err != nil {
-		return Draft{}, err
-	}
-	first, last, err = cleanNames(first, last)
-	if err != nil {
-		return Draft{}, err
-	}
+func (s *Service) CreateDraft(ctx context.Context, ip, key string) (Draft, error) {
 	id := s.digest("draft-id", ip, key)
 	credential := s.digest("draft-credential", id)
-	record := draftData{Mobile: mobile, FirstName: first, LastName: last, ExpiresAt: time.Now().UTC().Add(draftTTL)}
-	cacheKey := "identity:draft:" + id
-	prior, err := s.cache.Get(ctx, cacheKey).Result()
+	cacheKey := "identity:draft-expiry:" + id
+	expires, err := s.cache.Get(ctx, cacheKey).Int64()
 	if errors.Is(err, redis.Nil) {
 		if err := s.limit(ctx, "draft-ip", ip, 30, 15*time.Minute); err != nil {
 			return Draft{}, err
 		}
-		encoded, marshalErr := json.Marshal(record)
-		if marshalErr != nil {
-			return Draft{}, marshalErr
-		}
-		var created bool
-		created, err = s.cache.SetNX(ctx, cacheKey, encoded, draftTTL).Result()
+		expires = time.Now().Add(draftTTL).UnixMilli()
+		created, err := s.cache.SetNX(ctx, cacheKey, expires, draftTTL).Result()
 		if err != nil {
 			return Draft{}, err
 		}
-		if created {
-			return Draft{id, credential, 1, record.ExpiresAt}, nil
+		if !created {
+			expires, err = s.cache.Get(ctx, cacheKey).Int64()
+			if err != nil {
+				return Draft{}, err
+			}
 		}
-		prior, err = s.cache.Get(ctx, cacheKey).Result()
-	}
-	if err != nil {
+	} else if err != nil {
 		return Draft{}, err
 	}
-	var stored draftData
-	if err := json.Unmarshal([]byte(prior), &stored); err != nil {
-		return Draft{}, err
-	}
-	if stored.Mobile != mobile || stored.FirstName != first || stored.LastName != last {
-		return Draft{}, ErrConflict
-	}
-	return Draft{id, credential, 1, stored.ExpiresAt}, nil
+	return Draft{id, credential, 1, time.UnixMilli(expires).UTC()}, nil
 }
 
-func (s *Service) readDraft(ctx context.Context, id, credential string) (draftData, error) {
+func (s *Service) draftExpiry(ctx context.Context, id, credential string) (time.Time, error) {
 	if !ValidToken(id) || subtle.ConstantTimeCompare([]byte(credential), []byte(s.digest("draft-credential", id))) != 1 {
-		return draftData{}, ErrUnauthenticated
+		return time.Time{}, ErrUnauthenticated
 	}
-	data, err := s.cache.Get(ctx, "identity:draft:"+id).Bytes()
+	expires, err := s.cache.Get(ctx, "identity:draft-expiry:"+id).Int64()
 	if errors.Is(err, redis.Nil) {
-		return draftData{}, ErrExpired
+		return time.Time{}, ErrExpired
 	}
 	if err != nil {
-		return draftData{}, err
+		return time.Time{}, err
 	}
-	var draft draftData
-	err = json.Unmarshal(data, &draft)
-	return draft, err
+	expiry := time.UnixMilli(expires).UTC()
+	if !time.Now().Before(expiry) {
+		return time.Time{}, ErrExpired
+	}
+	return expiry, nil
 }
 
-func (s *Service) VerifyDraftCaptcha(ctx context.Context, id, credential, challenge, key string, confirmed bool, version int) (time.Time, error) {
-	draft, err := s.readDraft(ctx, id, credential)
+func (s *Service) VerifyDraftCaptcha(ctx context.Context, id, credential, challenge, mobile, ip, key string, confirmed bool, version int) (time.Time, error) {
+	draftExpires, err := s.draftExpiry(ctx, id, credential)
 	if err != nil {
 		return time.Time{}, err
 	}
 	if !confirmed || version != 1 || len(challenge) > 1024 || strings.TrimSpace(challenge) == "" {
 		return time.Time{}, ErrInvalid
 	}
+	mobile, err = NormalizeMobile(mobile)
+	if err != nil {
+		return time.Time{}, err
+	}
 	replayKey := "identity:captcha-replay:" + s.digest("captcha-replay", id, key)
 	digest := s.digest("captcha-challenge", challenge)
+	subject := s.digest("otp-subject", "draft:"+id, mobile)
+	payload := s.digest("captcha-payload", digest, subject)
 	var expiry time.Time
 	if replay, err := s.cache.Get(ctx, replayKey).Result(); err == nil {
 		stored, until, _ := strings.Cut(replay, " ")
-		if stored != digest {
+		if stored != payload {
 			return time.Time{}, ErrConflict
 		}
 		return time.Parse(time.RFC3339Nano, until)
@@ -126,20 +107,20 @@ func (s *Service) VerifyDraftCaptcha(ctx context.Context, id, credential, challe
 	if err := s.limit(ctx, "captcha-draft", id, 12, draftTTL); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.limit(ctx, "captcha-mobile", draft.Mobile, 25, draftTTL); err != nil {
+	if err := s.limit(ctx, "captcha-ip", ip, 25, draftTTL); err != nil {
 		return time.Time{}, err
 	}
 	if err := s.captcha.Verify(ctx, challenge); err != nil {
 		return time.Time{}, err
 	}
 	expiry = time.Now().UTC().Add(captchaTTL)
-	ttl := min(captchaTTL, time.Until(draft.ExpiresAt))
+	ttl := min(captchaTTL, time.Until(draftExpires))
 	if ttl <= 0 {
 		return time.Time{}, ErrExpired
 	}
-	expiry = minTime(expiry, draft.ExpiresAt)
+	expiry = minTime(expiry, draftExpires)
 	outcome, err := grantCaptcha.Run(ctx, s.cache, []string{replayKey, "identity:captcha-token:" + digest, "identity:captcha:" + id},
-		digest, expiry.Format(time.RFC3339Nano), ttl.Milliseconds()).Text()
+		payload, expiry.Format(time.RFC3339Nano), ttl.Milliseconds(), subject).Text()
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -168,26 +149,40 @@ if replay then
 end
 if not redis.call('SET', KEYS[2], '1', 'NX', 'EX', 900) then return 'used' end
 redis.call('SET', KEYS[1], ARGV[1] .. ' ' .. ARGV[2], 'EX', 900)
-redis.call('SET', KEYS[3], '1', 'PX', ARGV[3])
+redis.call('SET', KEYS[3], ARGV[4], 'PX', ARGV[3])
 return ARGV[2]
 `)
 
-func (s *Service) BeginDraftOTP(ctx context.Context, id, credential, ip, key string) (Challenge, error) {
-	draft, err := s.readDraft(ctx, id, credential)
+func (s *Service) BeginDraftOTP(ctx context.Context, id, credential, mobile, ip, key string) (Challenge, error) {
+	draftExpires, err := s.draftExpiry(ctx, id, credential)
 	if err != nil {
 		return Challenge{}, err
 	}
-	return s.beginOTP(ctx, draft.Mobile, ip, key, "draft:"+id, "identity:captcha:"+id)
+	mobile, err = NormalizeMobile(mobile)
+	if err != nil {
+		return Challenge{}, err
+	}
+	challenge, err := s.beginOTP(ctx, mobile, ip, key, "draft:"+id, "identity:captcha:"+id)
+	challenge.ExpiresAt = minTime(challenge.ExpiresAt, draftExpires)
+	return challenge, err
 }
 
-func (s *Service) CompleteDraft(ctx context.Context, id, credential, challenge, code, key string) (PatientLogin, error) {
-	draft, err := s.readDraft(ctx, id, credential)
+func (s *Service) CompleteDraft(ctx context.Context, id, credential, challenge, code, mobile, first, last, key string) (PatientLogin, error) {
+	if _, err := s.draftExpiry(ctx, id, credential); err != nil {
+		return PatientLogin{}, err
+	}
+	mobile, err := NormalizeMobile(mobile)
 	if err != nil {
 		return PatientLogin{}, err
 	}
-	mobile, err := s.verifyOTP(ctx, challenge, code, "draft:"+id, key)
+	first, last, err = cleanNames(first, last)
 	if err != nil {
 		return PatientLogin{}, err
 	}
-	return s.createPatientSession(ctx, mobile, draft.FirstName, draft.LastName, s.digest("patient-draft", challenge, key))
+	completion := s.digest("patient-draft", challenge, key, first, last)
+	_, err = s.verifyOTP(ctx, challenge, code, "draft:"+id, completion, mobile)
+	if err != nil {
+		return PatientLogin{}, err
+	}
+	return s.createPatientSession(ctx, mobile, first, last, completion)
 }

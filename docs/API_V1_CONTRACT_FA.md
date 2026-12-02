@@ -15,10 +15,10 @@
 
 | روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
 |---|---|---|
-| POST /public/consultation-drafts | A؛ موبایل، داده فرم/رضایت، tooth_ids، issue_type، attachments اختیاری → draft_id، draft credential محدود، expires_at | K؛ اعتبارسنجی اولیه. این مرحله OTP نمی‌فرستد. فهرست نهایی فیلدها و رضایت OD-18 و نگهداری OD-19. |
-| POST /public/consultation-drafts/{id}/captcha | C؛ نسخه/تأیید فرم و captcha_token → verification_expires_at | K؛ Backend اعتبارسنجی provider با timeout؛ نتیجه موفق فقط به همین draft/موبایل و نسخه آن مقید است. خطا یا انقضا چیزی ارسال نمی‌کند. |
-| POST /public/consultation-drafts/{id}/otp | C؛ درخواست/ارسال مجدد طبق محدودیت → challenge_id، expires_at | K؛ مجوز کپچای معتبر لازم است. مصرف اثبات و ایجاد challenge/dispatch اتمیک؛ retry بازپخش همان dispatch. resend یک intent با مجوز کپچای معتبر و نرخ‌دهی است. |
-| POST /public/consultation-drafts/{id}/complete | C؛ challenge_id و otp → نشست بیمار و `ConsultationOutcome` | K؛ OTP به draft/purpose و موبایل مقید. پس از تأیید، حساب بازیابی/ایجاد، فعلی بودن وضعیت حساب بررسی و فقط Conversation ایجاد/ارجاع می‌شود. نام حساب موجود حفظ می‌شود. |
+| POST /public/consultation-drafts | A، JSON خالی → draft_id، draft credential محدود، expires_at | K، فقط فراداده فرایند. فرم و فایل در مرورگر تا ۱۵ دقیقه باقی می‌مانند. |
+| POST /public/consultation-drafts/{id}/captcha | C، نسخه/تأیید مرحله، mobile و captcha_token → verification_expires_at | K، اعتبارسنجی provider با timeout و اثبات مقید به draft/موبایل. داده فرم و شماره خام در draft ذخیره نمی‌شوند. |
+| POST /public/consultation-drafts/{id}/otp | C، mobile → challenge_id، expires_at | K، مجوز کپچای همان draft و شماره لازم است. binding و محدودسازی از داده مشتق‌شده استفاده می‌کنند. ارسال مجدد به مجوز معتبر و نرخ‌دهی وابسته است. |
+| POST /public/consultation-drafts/{id}/complete | C، challenge_id، otp، mobile، first_name و last_name → نشست بیمار | K، OTP به draft/purpose و موبایل مقید و پیش‌شرط ثبت بیمار است. نام حساب موجود حفظ می‌شود. ثبت رضایت و ایجاد یا هدایت Conversation پس از نشست در `/patient/consultations` پیاده می‌شود. این جریان هویت لندینگ فعلاً فقط برای fixture توسعه/آزمون فعال است. |
 | POST /public/login/otp | A؛ mobile → challenge_id، expires_at | K؛ نرخ‌دهی بر اساس موبایل/IP؛ بدون کپچا و بدون افشای وجود حساب. |
 | POST /public/login/verify | C؛ challenge_id و otp → نشست بیمار یا proof یک‌بارمصرف تکمیل پروفایل | K؛ چالش ورود عادی قابل مصرف در لندینگ نیست. proof فقط بعد از OTP معتبر و فقط برای نام حساب تازه. |
 | POST /public/login/profile | C؛ proof و first_name/last_name → نشست بیمار | K؛ در رقابت روی موبایل یکتا، نام حساب موجود بازنویسی نمی‌شود. |
@@ -43,8 +43,7 @@
 | POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
 | PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
 | POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ filename/byte_size/mime_hint → upload_id، مقصد و زمان انقضا | K؛ scope قفل، سقف فایل، private quarantine، authorization تک‌مصرف. |
-| POST /public/consultation-drafts/{id}/uploads | C در scope draft؛ متادیتا → مجوز آپلود موقت | K؛ تصویر اختیاری، bind/cleanup فنی تابع OD-18/19. مجوز موقت پیش از OTP امکان دانلود عمومی نمی‌دهد. |
-| PUT /{realm}/uploads/{id}/content یا PUT /public/consultation-drafts/{id}/uploads/{upload_id}/content | actor و مجوز موقت bind شده؛ stream → 202 اعتبارسنجی | محدودیت بایت قبل از پذیرش، MIME واقعی و quarantine. طراحی proxy bounded تا تأیید hard limit در مسیر مستقیم S3. |
+| PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 اعتبارسنجی | محدودیت بایت، MIME واقعی و quarantine. برای پیوست لندینگ احراز OTP و scope بیمار و گفتگو پیش‌شرط هر آپلود است. |
 | GET /{realm}/uploads/{id} | مالک درخواست یا S دارای scope → جزئیات وضعیت آپلود | ready/rejected؛ lease منقضی یا scope دیگر رد می‌شود. |
 | GET /{realm}/attachments/{id}/content | P مالک یا S با attachment.read و رابطه → stream خصوصی | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
 | GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با `text` و پاسخ `201 Note` با `version` | K برای POST؛ فهرست فقط کامنت‌های جاری. retry پس از ویرایش نسخه جاری و پس از حذف `404` برمی‌گرداند. |

@@ -42,6 +42,7 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 			return fmt.Errorf("invalid identity fixture configuration")
 		}
 		service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
+		options.ConsultationDrafts = true
 	} else {
 		var sms identity.Kavenegar
 		var captcha identity.ArCaptcha

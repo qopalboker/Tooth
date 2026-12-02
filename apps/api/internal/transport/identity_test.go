@@ -113,7 +113,7 @@ func TestPatientIdentity(t *testing.T) {
 	ctx := context.Background()
 	service := identity.NewFixture(db, redis, t.Name()+time.Now().String(), testOTPCode, "synthetic-captcha")
 	router := API(nil)
-	RegisterIdentity(router, service, IdentityOptions{PatientOrigin: testPatientOrigin})
+	RegisterIdentity(router, service, IdentityOptions{PatientOrigin: testPatientOrigin, ConsultationDrafts: true})
 	c := identityTestClient{t, router, testPatientOrigin}
 	c.do("POST", "/public/login/otp", `{"mobile":"09000000001"}`, "csrf-test-idem-key", map[string]string{"Origin": "https://other.invalid"}, 403)
 	begin := func(mobile, key string, status int) *httptest.ResponseRecorder {
@@ -171,18 +171,47 @@ func TestPatientIdentity(t *testing.T) {
 		VALUES ('09000000004', 'مینا', 'آزمایشی', true) RETURNING id`).Scan(&blockedID); err != nil {
 		t.Fatal(err)
 	}
-	draft := readTestJSON[identity.Draft](t, c.do("POST", "/public/consultation-drafts", `{"mobile":"09000000004","first_name":"نام دیگر","last_name":"آزمایشی"}`, "draft-create-demo-key", nil, 201))
+	c.do("POST", "/public/consultation-drafts", `{"mobile":"09000000004","first_name":"نام دیگر"}`, "draft-reject-details", nil, 400)
+	draft := readTestJSON[identity.Draft](t, c.do("POST", "/public/consultation-drafts", `{}`, "draft-create-demo-key", nil, 201))
+	replayedDraft := readTestJSON[identity.Draft](t, c.do("POST", "/public/consultation-drafts", `{}`, "draft-create-demo-key", nil, 201))
+	if draft != replayedDraft {
+		t.Fatal("draft retry changed the credential or expiry")
+	}
+	if _, err := redis.Get(ctx, "identity:draft-expiry:"+draft.ID).Int64(); err != nil {
+		t.Fatal("expected only numeric draft expiry")
+	}
+	if n, err := redis.Exists(ctx, "identity:draft:"+draft.ID).Result(); err != nil || n != 0 {
+		t.Fatal("draft must not persist patient details")
+	}
 	draftPath := "/public/consultation-drafts/" + draft.ID
 	headers := map[string]string{draftTokenHeader: draft.Credential}
-	c.do("POST", draftPath+"/otp", "", "no-captcha-demo-key", headers, 422)
-	c.do("POST", draftPath+"/captcha", `{"confirmed":false,"version":1,"captcha_token":"synthetic-captcha"}`, "unconfirmed-draft-key", headers, 422)
-	c.do("POST", draftPath+"/captcha", `{"confirmed":true,"version":1,"captcha_token":"wrong"}`, "wrong-captcha-demo-key", headers, 422)
-	c.do("POST", draftPath+"/captcha", `{"confirmed":true,"version":1,"captcha_token":"synthetic-captcha"}`, "captcha-approved-demo-key", headers, 200)
-	draftOTP := readTestJSON[identity.Challenge](t, c.do("POST", draftPath+"/otp", "", "draft-send-demo-0001", headers, 202))
-	c.do("POST", draftPath+"/otp", "", "draft-send-demo-0002", headers, 422)
+	number := `{"mobile":"09000000004"}`
+	c.do("POST", draftPath+"/otp", number, "no-captcha-demo-key", headers, 422)
+	c.do("POST", draftPath+"/captcha", `{"confirmed":false,"version":1,"mobile":"09000000004","captcha_token":"synthetic-captcha"}`, "unconfirmed-draft-key", headers, 422)
+	c.do("POST", draftPath+"/captcha", `{"confirmed":true,"version":1,"mobile":"09000000004","captcha_token":"wrong"}`, "wrong-captcha-demo-key", headers, 422)
+	c.do("POST", draftPath+"/captcha", `{"confirmed":true,"version":1,"mobile":"09000000004","captcha_token":"synthetic-captcha"}`, "captcha-approved-demo-key", headers, 200)
+	c.do("POST", draftPath+"/otp", `{"mobile":"09000000005"}`, "draft-wrong-mobile-0001", headers, 422)
+	draftOTP := readTestJSON[identity.Challenge](t, c.do("POST", draftPath+"/otp", number, "draft-send-demo-0001", headers, 202))
+	data, err := redis.HGetAll(ctx, "identity:otp:"+draftOTP.ID).Result()
+	if err != nil || data["mobile"] != "" || !identity.ValidToken(data["subject"]) {
+		t.Fatal("landing OTP must contain a derived binding and no stored number")
+	}
+	c.do("POST", draftPath+"/otp", number, "draft-send-demo-0002", headers, 422)
 	c.do("POST", "/public/login/verify", otp(draftOTP.ID, testOTPCode), "otp-wrong-purpose-key", nil, 410)
-	blockedLogin := readTestJSON[identity.PatientLogin](t, c.do("POST", draftPath+"/complete", otp(draftOTP.ID, testOTPCode), "draft-complete-test-1", headers, 200))
+	details := func(code, mobile string) string {
+		return `{"challenge_id":"` + draftOTP.ID + `","otp":"` + code + `","mobile":"` + mobile +
+			`","first_name":"نام دیگر","last_name":"آزمایشی"}`
+	}
+	c.do("POST", draftPath+"/complete", details(testOTPCode, "09000000005"), "verify-wrong-mobile-1", headers, 410)
+	c.do("POST", draftPath+"/complete", details("000000", "09000000004"), "verify-wrong-code-001", headers, 422)
+	blockedLogin := readTestJSON[identity.PatientLogin](t, c.do("POST", draftPath+"/complete", details(testOTPCode, "09000000004"), "draft-complete-test-1", headers, 200))
+	c.do("POST", draftPath+"/complete", details(testOTPCode, "09000000004"), "draft-complete-test-1", headers, 200)
 	if blockedLogin.Patient == nil || !blockedLogin.Patient.Blocked || blockedLogin.Patient.ID != blockedID || blockedLogin.Patient.FirstName != "مینا" {
 		t.Fatal("landing identity did not preserve the existing blocked account")
 	}
+
+	defaultRouter := API(nil)
+	RegisterIdentity(defaultRouter, service, IdentityOptions{PatientOrigin: testPatientOrigin})
+	defaultClient := identityTestClient{t, defaultRouter, testPatientOrigin}
+	defaultClient.do("POST", "/public/consultation-drafts", `{}`, "draft-disabled-by-default", nil, 404)
 }

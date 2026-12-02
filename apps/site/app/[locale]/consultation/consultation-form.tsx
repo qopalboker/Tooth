@@ -1,0 +1,275 @@
+"use client";
+
+import type { Locale } from "@bita/ui";
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+
+const formLifetime = 15 * 60 * 1000;
+const maxFileSize = 50_000_000;
+const maxFiles = 10;
+const consentVersion = "consultation-v1";
+const teeth = [1, 2, 3, 4].map((quadrant) => Array.from({ length: 8 }, (_, position) => quadrant * 10 + position + 1));
+const issues = {
+  tooth_pain: ["درد دندان", "Tooth pain"],
+  after_root_canal: ["ناراحتی پس از درمان ریشه", "Discomfort after root canal treatment"],
+  other: ["مشکل دیگر", "Other concern"],
+};
+
+const copy = {
+  fa: {
+    first: "نام", last: "نام خانوادگی", mobile: "شماره موبایل", teeth: "دندان‌ها", issue: "نوع مشکل",
+    choose: "انتخاب نوع مشکل", description: "توضیح (اختیاری)", files: "پیوست (اختیاری)",
+    fileLimit: "حداکثر ۱۰ فایل، هر فایل تا ۵۰ مگابایت.", remove: "حذف", review: "بازبینی فرم", edit: "ویرایش فرم",
+    cancel: "انصراف", restart: "شروع دوباره", confirm: "تأیید و ادامه به کپچا", privacy: "حریم خصوصی",
+    warning: "مشاوره آنلاین برای بررسی اولیه است و جای معاینه حضوری یا تشخیص قطعی را نمی‌گیرد. در وضعیت فوری از خدمات اورژانسی یا مراجعه حضوری کمک بگیرید. ارسال تصویر اختیاری است.",
+    consent: "با پردازش اطلاعات هویتی و دندانی فرم و پیوست اختیاری برای احراز شماره و بررسی اولیه توسط تیم مجاز بیتا اندودنتیکس موافقم.",
+    scenario: "پیش‌نمایش آزمون محلی. فقط از اطلاعات ساختگی استفاده کنید.", captcha: "توکن آزمایشی کپچا", send: "درخواست کد آزمایشی",
+    otp: "کد ورود آزمایشی", verify: "تأیید کد", invalid: "اطلاعات و انتخاب‌ها را بررسی کنید.", failure: "مرحله ناموفق بود. دوباره تلاش کنید.",
+    expired: "زمان فرم یا کد به پایان رسید. اطلاعات و پیوست‌ها پاک شدند.", cancelled: "فرم لغو شد و اطلاعات و پیوست‌ها پاک شدند.",
+    finished: "احراز هویت آزمایشی انجام شد. ثبت گفتگو و پیوست در این پیش‌نمایش در دسترس نیست.",
+  },
+  en: {
+    first: "First name", last: "Last name", mobile: "Mobile number", teeth: "Teeth", issue: "Concern type",
+    choose: "Select a concern", description: "Description (optional)", files: "Attachments (optional)",
+    fileLimit: "Up to 10 files, 50 MB each.", remove: "Remove", review: "Review form", edit: "Edit form",
+    cancel: "Cancel", restart: "Start again", confirm: "Confirm and continue to CAPTCHA", privacy: "Privacy",
+    warning: "Online consultation provides an initial review. It does not replace an in-person examination or a definitive diagnosis. For an urgent situation, seek emergency or in-person care. Adding an image is optional.",
+    consent: "I consent to BITA Endodontics processing the identification and dental information I enter and any optional attachments to verify my number and enable the authorized team to review my concern.",
+    scenario: "Local test preview. Use synthetic information only.", captcha: "Test CAPTCHA token", send: "Request test code",
+    otp: "Test verification code", verify: "Verify code", invalid: "Check the information and selections.", failure: "This step failed. Try again.",
+    expired: "The form or code expired. Your entries and attachments were cleared.", cancelled: "The form was cancelled. Your entries and attachments were cleared.",
+    finished: "Test identity verification succeeded. Consultation and attachment submission are unavailable in this preview.",
+  },
+};
+
+type Stage = "edit" | "review" | "captcha" | "otp" | "finished" | "expired" | "cancelled";
+type Attachment = { file: File; url: string; id: string };
+type Draft = { draft_id: string; draft_credential: string; version: number };
+type Challenge = { challenge_id: string; expires_at: string };
+const emptyFields = { first_name: "", last_name: "", mobile: "", issue: "", description: "", teeth: [] as number[] };
+const base = "/api/v1/public/consultation-drafts";
+const control = "control focus-ring text-start";
+
+function previewable(type: string) {
+  return ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "video/mp4", "video/webm"].includes(type);
+}
+
+class StepError extends Error {
+  constructor(readonly status: number) { super("Consultation step failed"); }
+}
+
+export function ConsultationForm({ locale }: { locale: Locale }) {
+  const text = copy[locale];
+  const [stage, setStage] = useState<Stage>("edit");
+  const [fields, setFields] = useState(emptyFields);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [otp, setOTP] = useState("");
+  const [challenge, setChallenge] = useState("");
+  const [deadline, setDeadline] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const files = useRef<Attachment[]>([]);
+  const draft = useRef<Draft | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const keys = useRef(new Map<string, { body: string; key: string }>());
+
+  const release = useCallback(() => {
+    request.current?.abort();
+    request.current = null;
+    for (const file of files.current) if (file.url) URL.revokeObjectURL(file.url);
+    files.current = [];
+    draft.current = null;
+    keys.current.clear();
+  }, []);
+
+  const reset = useCallback((next: Stage) => {
+    release();
+    setFields(emptyFields);
+    setAttachments([]);
+    setConfirmed(false);
+    setCaptcha("");
+    setOTP("");
+    setChallenge("");
+    setDeadline(0);
+    setBusy(false);
+    setError("");
+    setStage(next);
+  }, [release]);
+
+  useEffect(() => {
+    const leave = () => reset("cancelled");
+    window.addEventListener("pagehide", leave);
+    return () => { window.removeEventListener("pagehide", leave); release(); };
+  }, [release, reset]);
+
+  useEffect(() => {
+    if (!deadline) return;
+    const expire = () => { if (Date.now() >= deadline) reset("expired"); };
+    const timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()));
+    window.addEventListener("focus", expire);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", expire);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [deadline, reset]);
+
+  function selectFiles(event: ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (files.current.length + selected.length > maxFiles || selected.some((file) => !file.size || file.size > maxFileSize)) {
+      setError(text.fileLimit);
+      return;
+    }
+    const next = [...files.current, ...selected.map((file) => ({
+      file, id: crypto.randomUUID(), url: previewable(file.type) ? URL.createObjectURL(file) : "",
+    }))];
+    files.current = next;
+    setAttachments(next);
+    setError("");
+  }
+
+  function removeFile(id: string) {
+    const preview = files.current.find((entry) => entry.id === id)?.url;
+    if (preview) URL.revokeObjectURL(preview);
+    files.current = files.current.filter((entry) => entry.id !== id);
+    setAttachments(files.current);
+  }
+
+  async function post<T>(path: string, value: object, signal: AbortSignal, credential?: string): Promise<T> {
+    const body = JSON.stringify(value);
+    const prior = keys.current.get(path);
+    const key = prior?.body === body ? prior.key : crypto.randomUUID();
+    keys.current.set(path, { body, key });
+    const response = await fetch(path, {
+      method: "POST", cache: "no-store", signal,
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key, ...(credential && { "X-Draft-Token": credential }) },
+      body,
+    });
+    if (!response.ok) throw new StepError(response.status);
+    return response.json() as Promise<T>;
+  }
+
+  function setField(key: "first_name" | "last_name" | "mobile" | "issue" | "description", value: string) {
+    setFields((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function authenticate() {
+    if (!confirmed || request.current) return;
+    if (Date.now() >= deadline) { reset("expired"); return; }
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      if (stage === "captcha") {
+        const flow = await post<Draft>(base, {}, controller.signal);
+        const path = `${base}/${flow.draft_id}`;
+        await post(`${path}/captcha`, { confirmed, version: flow.version, mobile: fields.mobile, captcha_token: captcha }, controller.signal, flow.draft_credential);
+        const issued = await post<Challenge>(`${path}/otp`, { mobile: fields.mobile }, controller.signal, flow.draft_credential);
+        if (controller.signal.aborted) return;
+        draft.current = flow;
+        setCaptcha("");
+        setChallenge(issued.challenge_id);
+        setDeadline(Math.min(deadline, Date.parse(issued.expires_at)));
+        setStage("otp");
+      } else if (stage === "otp" && draft.current) {
+        const flow = draft.current;
+        await post(`${base}/${flow.draft_id}/complete`, {
+          challenge_id: challenge, otp, mobile: fields.mobile, first_name: fields.first_name, last_name: fields.last_name,
+        }, controller.signal, flow.draft_credential);
+        if (!controller.signal.aborted) reset("finished");
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        if (reason instanceof StepError && reason.status === 410) reset("expired");
+        else setError(text.failure);
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  if (stage === "expired" || stage === "cancelled" || stage === "finished") {
+    return <><p role="status">{text[stage]}</p><button className={control} onClick={() => reset("edit")}>{text.restart}</button></>;
+  }
+
+  const issue = issues[fields.issue as keyof typeof issues];
+  return (
+    <form method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
+      onChangeCapture={() => { if (!deadline) setDeadline(Date.now() + formLifetime); }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError("");
+        if (stage === "edit") {
+          if (!fields.teeth.length || !issue || !fields.first_name.trim() || !fields.last_name.trim()) { setError(text.invalid); return; }
+          if (!deadline) setDeadline(Date.now() + formLifetime);
+          setStage("review");
+        } else if (stage === "review" && confirmed) setStage("captcha");
+        else void authenticate();
+      }}>
+      <p>{text.scenario}</p>
+      {stage === "edit" && <>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1">{text.first}<input className={control} required maxLength={80} value={fields.first_name} onChange={(e) => setField("first_name", e.target.value)} /></label>
+          <label className="grid gap-1">{text.last}<input className={control} required maxLength={80} value={fields.last_name} onChange={(e) => setField("last_name", e.target.value)} /></label>
+          <label className="grid gap-1">{text.mobile}<input className={control} dir="ltr" type="tel" required maxLength={24} value={fields.mobile} onChange={(e) => setField("mobile", e.target.value)} /></label>
+          <div className="grid gap-1"><label htmlFor="consultation-issue">{text.issue}</label>
+            <select id="consultation-issue" className={control} required value={fields.issue} onChange={(e) => setField("issue", e.target.value)}>
+            <option value="">{text.choose}</option>
+            {Object.entries(issues).map(([code, labels]) => <option value={code} key={code}>{labels[locale === "fa" ? 0 : 1]}</option>)}
+          </select></div>
+        </div>
+        <fieldset className="space-y-2">
+          <legend>{text.teeth}</legend>
+          {teeth.map((quadrant) => <div className="flex flex-wrap gap-2" dir="ltr" key={quadrant[0]}>
+            {quadrant.map((tooth) => <label className="control gap-1" key={tooth}>
+              <input type="checkbox" checked={fields.teeth.includes(tooth)} onChange={(event) => {
+                const checked = event.target.checked;
+                setFields((prev) => ({ ...prev, teeth: checked ? [...prev.teeth, tooth].sort((a, b) => a - b) : prev.teeth.filter((entry) => entry !== tooth) }));
+              }} />{tooth}
+            </label>)}
+          </div>)}
+        </fieldset>
+        <label className="grid gap-1">{text.description}<textarea className={control} rows={3} maxLength={1000} value={fields.description} onChange={(e) => setField("description", e.target.value)} /></label>
+        <label className="grid gap-1">{text.files}<input className="max-w-full" type="file" multiple aria-describedby="consultation-file-limit" onChange={selectFiles} /></label>
+        <p id="consultation-file-limit">{text.fileLimit}</p>
+      </>}
+      {stage === "review" && <>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          <div><dt>{text.first}</dt><dd className="break-words">{fields.first_name} {fields.last_name}</dd></div>
+          <div><dt>{text.mobile}</dt><dd><bdi>{fields.mobile}</bdi></dd></div>
+          <div><dt>{text.teeth}</dt><dd><bdi>{fields.teeth.join(", ")}</bdi></dd></div>
+          <div><dt>{text.issue}</dt><dd>{issue?.[locale === "fa" ? 0 : 1]}</dd></div>
+          {fields.description && <div><dt>{text.description}</dt><dd className="whitespace-pre-wrap break-words">{fields.description}</dd></div>}
+        </dl>
+        <p>{text.warning}</p>
+        <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} required data-consent-version={consentVersion}
+          onChange={(e) => setConfirmed(e.target.checked)} />{text.consent}</label>
+        <a className="focus-ring underline" href={`/${locale}/privacy`}>{text.privacy}</a>
+      </>}
+      {(stage === "edit" || stage === "review") && attachments.length > 0 && <ul className="grid gap-3 sm:grid-cols-2">
+        {attachments.map(({ id, file, url }) => <li className="surface space-y-2" key={id}>
+          {url && (file.type.startsWith("video/") ? <video className="max-h-40 w-full" src={url} controls preload="metadata" /> :
+            <Image className="h-28 w-full object-contain" src={url} width={176} height={112} alt="" unoptimized />)}
+          <p className="break-all"><bdi>{file.name}</bdi></p>
+          {stage === "edit" && <button className={control} type="button" onClick={() => removeFile(id)}>{text.remove}</button>}
+        </li>)}
+      </ul>}
+      {stage === "captcha" && <label className="grid gap-1">{text.captcha}<input className={control} dir="ltr" required maxLength={1024} value={captcha} onChange={(e) => setCaptcha(e.target.value)} /></label>}
+      {stage === "otp" && <label className="grid gap-1">{text.otp}<input className={control} dir="ltr" inputMode="numeric" minLength={6} maxLength={6} required value={otp} onChange={(e) => setOTP(e.target.value)} /></label>}
+      {error && <p role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className={control} type="submit" disabled={busy}>{text[stage === "edit" ? "review" : stage === "review" ? "confirm" : stage === "captcha" ? "send" : "verify"]}</button>
+        {stage === "review" && <button className={control} type="button" onClick={() => { setConfirmed(false); setStage("edit"); }}>{text.edit}</button>}
+        <button className={control} type="button" onClick={() => reset("cancelled")}>{text.cancel}</button>
+      </div>
+    </form>
+  );
+}

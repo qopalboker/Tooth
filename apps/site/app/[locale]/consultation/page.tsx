@@ -1,6 +1,7 @@
 import { isLocale, LanguagePicker, PageHeading } from "@bita/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ConsultationForm } from "./consultation-form";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -35,7 +36,9 @@ export default async function Consultation({ params }: { params: Promise<{ local
       </header>
       <main className="surface space-y-4">
         <PageHeading>{text.title}</PageHeading>
-        <p>{text.status}</p>
+        {process.env.BITA_CONSULTATION_FIXTURE === "true"
+          ? <ConsultationForm locale={locale} />
+          : <p>{text.status}</p>}
         <a className="focus-ring control" href={`/${locale}/portal`}>{text.portal}</a>
       </main>
     </div>
