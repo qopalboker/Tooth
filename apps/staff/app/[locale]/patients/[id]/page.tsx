@@ -1,4 +1,4 @@
-import { isLocale } from "@bita/ui";
+import { isLocale, PrivateAttachments } from "@bita/ui";
 import { notFound } from "next/navigation";
 import { PatientAccountState, type AccountState } from "../../../patient-account-state";
 import { PatientNotes, type PatientNotePage } from "../../../patient-notes";
@@ -36,6 +36,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
       <h2 className="font-semibold">{fa ? "گفتگوهای بیمار" : "Patient conversations"}</h2>
       <StaffChat locale={locale} csrf={account.csrf_token} canClose={false} patientID={id} />
     </section>}
+    {account.capabilities.includes("attachment.read") && <PrivateAttachments locale={locale}
+      realm="staff" scope={{ patientID: id }} />}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}
   </StaffScreen>;

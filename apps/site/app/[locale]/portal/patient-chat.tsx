@@ -1,6 +1,6 @@
 "use client";
 
-import { ConversationClose, type Locale } from "@bita/ui";
+import { ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConsultationForm, consultationIssues } from "../consultation/consultation-form";
@@ -99,6 +99,7 @@ export function PatientChat({ locale, account, conversationID, start }: {
       <h2 className="text-xl font-semibold">{title(item)}</h2>
       <p>{text[item.status]} · {item.tooth_selection === "unknown" ? text.unknown : <bdi>{item.tooth_ids?.join(", ")}</bdi>}</p>
       {item.description && <p className="whitespace-pre-wrap break-words" dir="auto">{item.description}</p>}
+      <PrivateAttachments locale={locale} realm="patient" scope={{ conversationID: item.id }} />
       {!account.blocked && item.status === "active" && <ConversationClose locale={locale} realm="patient"
         id={item.id} csrf={account.csrf_token} version={item.version}
         onChange={(version) => setItems([{ ...item, status: "closed", version }])} />}

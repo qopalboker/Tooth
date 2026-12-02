@@ -1,6 +1,6 @@
 "use client";
 
-import { ConversationClose, type Locale } from "@bita/ui";
+import { ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -179,6 +179,7 @@ export function StaffChat({ locale, csrf, canClose, patientID, conversationID }:
       <h2 className="text-xl font-semibold"><bdi>{current.title}</bdi></h2>
       <p>{text[current.status]} · {current.tooth_selection === "unknown" ? text.unknown : <bdi>{current.tooth_ids?.join(", ")}</bdi>}</p>
       {current.description && <p className="whitespace-pre-wrap break-words" dir="auto">{current.description}</p>}
+      <PrivateAttachments locale={locale} realm="staff" scope={{ conversationID: current.id }} />
       <Link className="control focus-ring" href={`/${locale}/patients/${current.patient_id}`}>{text.record}</Link>
       {current.unread && <button className="control focus-ring" disabled={marking} onClick={() => void markAsRead(current)}>
         {text.markRead}

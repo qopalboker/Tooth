@@ -15,6 +15,7 @@ export function PatientTimeline({ locale, data }: { locale: Locale; data: Patien
   const fa = locale === "fa";
   const actionLabels: Record<string, string> = {
     record_viewed: fa ? "مشاهده پرونده" : "Record viewed",
+    attachment_downloaded: fa ? "دریافت پیوست گفتگو" : "Conversation attachment downloaded",
     conversation_closed: fa ? "بستن گفتگو" : "Conversation closed",
   };
   const dateFormat = new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", {

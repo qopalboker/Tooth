@@ -35,16 +35,19 @@
 
 | روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
 |---|---|---|
-| POST /patient/consultations | P+؛ tooth_selection، tooth_ids، issue_type، شرح/رضایت مصوب، attachment_ids اختیاری → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. ایجاد و هدایت متنی در CHAT-001 و اتصال پیوست در CHAT-004 است. |
+| POST /patient/consultations | P+؛ tooth_selection، tooth_ids، issue_type، شرح/رضایت مصوب → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. ایجاد و هدایت متنی در CHAT-001 و اتصال پیوست در CHAT-004 است. |
 | GET /{realm}/conversations و GET /{realm}/conversations/{id} | P مالک حتی مسدود یا S با scope → لیست/نمای Conversation | فیلتر status، cursor؛ عنوان و آخرین زمان فقط در scope. |
 | GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه بر اساس seq/cursor | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
 | POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | K معادل client_message_id؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
 | PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
 | POST /{realm}/conversations/{id}/close | P+ مالک یا S با close مجاز → closed | K,V؛ conversation.changed. حدود بستن برای کارمند با OD-06/07. |
 | PUT /staff/conversations/{id}/visit-eligibility | S پزشک، دستیار یا منشی در scope اقدام → eligibility_id | K,V؛ conversation.changed با projection مناسب؛ اختیار اقدام مجوز مشاهده فایل ایجاد نمی‌کند. |
-| POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ filename/byte_size/mime_hint → upload_id، مقصد و زمان انقضا | K؛ scope قفل، سقف فایل، private quarantine، authorization تک‌مصرف. |
-| PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 اعتبارسنجی | محدودیت بایت، MIME واقعی و quarantine. برای پیوست لندینگ احراز OTP و scope بیمار و گفتگو پیش‌شرط هر آپلود است. |
-| GET /{realm}/uploads/{id} | مالک درخواست یا S دارای scope → جزئیات وضعیت آپلود | ready/rejected؛ lease منقضی یا scope دیگر رد می‌شود. |
+| POST /{realm}/conversations/{id}/uploads | P+ یا S با مجوز بارگذاری؛ filename/byte_size/mime_hint → upload_id، مقصد و زمان انقضا | K؛ scope قفل و مجوز کوتاه‌عمر مقید. پس از ثبت محتوا، بازنویسی ممکن نیست و retry داده یکسان نتیجه را بازمی‌گرداند. |
+| PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 آماده پس از اعتبارسنجی | محدودیت بایت، تشخیص MIME از محتوا و staging خصوصی. برای پیوست لندینگ احراز OTP و scope بیمار و گفتگو پیش‌شرط هر آپلود است. |
+| GET /{realm}/uploads/{id} | فقط همان بارگذار و scope فعال → وضعیت آپلود | pending/ready؛ مهلت منقضی یا بارگذار دیگر رد می‌شود. |
+| POST /patient/conversations/{id}/initial-attachments | P+ مالک؛ `attachment_ids` مرتب، ۱ تا ۱۰ شناسه یکتای آماده همان گفتگو → فهرست پیوست‌ها | K برابر کلید ثبت موفق با outcome=created. اتصال دسته اتمیک است. هدایت به گفتگوی موجود مجوز اتصال پیوست اولیه نمی‌دهد. |
+| GET /{realm}/conversations/{id}/attachments | مالک بیمار یا کارکنان با `attachment.read` و scope → پیوست‌های اولیه متصل | فایل آماده و متصل‌نشده در فهرست یا دانلود قابل مشاهده نیست. |
+| GET /staff/patients/{id}/attachments | S با `attachment.read` و scope → فهرست صفحه‌بندی فایل‌های متصل پرونده | Cursor به بیمار محدود است. |
 | GET /{realm}/attachments/{id}/content | P مالک یا S با attachment.read و رابطه → stream خصوصی | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
 | GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با `text` و پاسخ `201 Note` با `version` | K برای POST؛ فهرست فقط کامنت‌های جاری. retry پس از ویرایش نسخه جاری و پس از حذف `404` برمی‌گرداند. |
 | PATCH /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ `{text,version}` → `200 Note` با نسخه جدید | K,V. retry ویرایش موفق تا ۲۴ ساعت و تا وقتی نسخه نتیجه جاری است همان نتیجه را می‌دهد. بعد از ویرایش بعدی `409 stale_version` و بعد از حذف `404`. |
@@ -57,7 +60,9 @@
 
 ### ورودی ثبت مشاوره
 
-ورودی متنی در CHAT-001 شامل `issue_type` با کدهای ثابت `tooth_pain`، `after_root_canal` و `other`، توضیح اختیاری `description` تا ۱۰۰۰ نویسه، `consent_version: "consultation-v1"`، `consent_locale: "fa" | "en"` و `consented: true` است. ایجاد و replay آن `201` و هدایت به گفتگوی موجود `200` دارد. نشست بیمار و CSRF معتبر لازم‌اند. ثبت موفق، نسخه و زبان رضایت و زمان را در PostgreSQL نگه می‌دارد. پیوست تا تحویل CHAT-004 در این ورودی پذیرفته نمی‌شود.
+ورودی متنی در CHAT-001 شامل `issue_type` با کدهای ثابت `tooth_pain`، `after_root_canal` و `other`، توضیح اختیاری `description` تا ۱۰۰۰ نویسه، `consent_version: "consultation-v1"`، `consent_locale: "fa" | "en"` و `consented: true` است. ایجاد و replay آن `201` و هدایت به گفتگوی موجود `200` دارد. نشست بیمار و CSRF معتبر لازم‌اند. ثبت موفق، نسخه و زبان رضایت و زمان را در PostgreSQL نگه می‌دارد. پیوست پس از ایجاد گفتگو از مسیر آپلود همان گفتگو و سپس `initial-attachments` متصل می‌شود.
+
+در CHAT-004، URL انتقال نسبی و هم‌مبدأ است و به کاربر، گفتگو و مجوز ۱۵ دقیقه‌ای وابسته است. Backend حد اندازه و MIME واقعی را پیش از ثبت شیء در S3 خصوصی بررسی می‌کند. در retry، داده یکسان همان نتیجه را دارد. دانلود پروکسی احرازشده پس از هر درخواست، شامل Range، مجوز را دوباره بررسی می‌کند.
 
 ### ورودی انتخاب دندان در ثبت مشاوره
 
@@ -103,7 +108,7 @@
 | POST /public/acquisition/touches | نسخه بعدی طبق OD-16. A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
 | GET /staff/analytics/acquisition | نسخه بعدی طبق OD-16. S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
 
-جزئیات پروفایل نخستین، هدف/نامه رضایت، منابع اعلان بیمار، بررسی دفترچه، media allowlist و expiry retention در [رجیستر](OPEN_DECISIONS_FA.md) باز هستند. قرارداد از وضعیت حل‌نشده برای افزودن فیلد اجباری یا اختیار استفاده نمی‌کند.
+مسائل حل‌نشده اعلان، دفترچه، دسترسی و رسانه در [رجیستر](OPEN_DECISIONS_FA.md) ثبت شده‌اند. بررسی حقوقی متن و مدت نگهداری در OD-19 وضعیت Deferred دارد.
 
 ## WebSocket و بازیابی
 

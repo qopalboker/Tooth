@@ -8,6 +8,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/platform"
 	"bita.invalid/clinic/api/internal/transport"
 	"github.com/go-chi/chi/v5"
@@ -54,6 +55,7 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 		service = identity.New(services.DB, services.Redis, secret, sms, captcha)
 	}
 	options.Chat = chat.New(services.DB, service)
+	options.Media = media.New(services.DB, service, services.S3, services.Bucket())
 	transport.RegisterIdentity(router, service, options)
 	return nil
 }

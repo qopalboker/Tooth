@@ -16,6 +16,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/media"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -27,16 +28,18 @@ type IdentityOptions struct {
 	TrustProxy         bool
 	ConsultationDrafts bool
 	Chat               *chat.Service
+	Media              *media.Service
 }
 
 type identityHTTP struct {
 	service    *identity.Service
 	chat       *chat.Service
+	media      *media.Service
 	trustProxy bool
 }
 
 func RegisterIdentity(router chi.Router, service *identity.Service, options IdentityOptions) {
-	h := identityHTTP{service: service, chat: options.Chat, trustProxy: options.TrustProxy}
+	h := identityHTTP{service: service, chat: options.Chat, media: options.Media, trustProxy: options.TrustProxy}
 	patientHost := realmOrigin(options.PatientOrigin)
 	router.Route("/api/v1/public", func(r chi.Router) {
 		r.Use(patientHost)
@@ -61,12 +64,18 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 			r.Get("/conversations/{id}", h.patientConversation)
 			r.Post("/conversations/{id}/close", h.closeConversation("patient"))
 		}
+		if h.media != nil {
+			h.mediaRoutes(r, "patient")
+		}
 	})
 	router.Route("/api/v1/staff", func(r chi.Router) {
 		r.Use(realmOrigin(options.StaffOrigin))
 		h.staffRoutes(r)
 		if h.chat != nil {
 			h.staffChatRoutes(r)
+		}
+		if h.media != nil {
+			h.mediaRoutes(r, "staff")
 		}
 	})
 }

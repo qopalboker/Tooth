@@ -4,6 +4,7 @@ import type { Locale } from "./locale";
 
 export { LanguagePicker };
 export { ConversationClose } from "./conversation-close";
+export { PrivateAttachments } from "./private-attachments";
 
 export { isLocale, localeRedirect, localeCookie, locales, type Locale } from "./locale";
 

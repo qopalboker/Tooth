@@ -79,11 +79,24 @@ def exercise(context, origin, locale, folder):
                             "consented": True}
             key = route.request.headers["idempotency-key"]
             submissions.append(key)
-            if len(submissions) == 1:
+            if len(submissions) == 2:
                 route.fulfill(status=503, json={"error": {"code": "upstream_unavailable"}})
             else:
-                assert key == submissions[0]
+                if len(submissions) == 3:
+                    assert key == submissions[1]
                 route.fulfill(status=201, json={"outcome": "created", "conversation_id": conversation})
+        elif url == f"{origin}/api/v1/patient/conversations/{conversation}/uploads":
+            assert calls[-1][0] == "/fixture/complete"
+            body = route.request.post_data_json
+            if body["filename"] == "replacement.png":
+                route.fulfill(json={"upload_id": "synthetic-png-id", "state": "pending"})
+            else:
+                assert body["filename"] == "max-size.bin" and body["byte_size"] == 50_000_000
+                route.fulfill(status=415, json={"error": {"code": "unsupported_media"}})
+        elif url == origin + "/api/v1/patient/uploads/synthetic-png-id/content":
+            assert route.request.method == "PUT"
+            assert route.request.post_data_buffer == PNG
+            route.fulfill(status=202, json={"state": "ready"})
         elif url == f"{origin}/{locale}/portal/chat/{conversation}":
             route.fulfill(content_type="text/html", body="<h1>Synthetic conversation destination</h1>")
         else:
@@ -178,10 +191,9 @@ def exercise(context, origin, locale, folder):
     assert [action for action, _ in calls] == ["", "/fixture/captcha", "/fixture/otp"]
     if locale == "en":
         page.get_by_role("button", name=verify).click()
-        expect(page.get_by_role("status")).to_contain_text("File transfer is unavailable")
+        expect(alert).to_contain_text("The attachment type, contents or size were rejected")
         assert calls[-1][0] == "/fixture/complete"
-        assert not submissions
-        expect(page.get_by_role("button", name="Submit consultation")).to_be_disabled()
+        assert len(submissions) == 1
         page.get_by_role("button", name=cancel).click()
         expect(page.get_by_role("status")).to_contain_text(cleared)
     else:
@@ -219,10 +231,10 @@ def exercise(context, origin, locale, folder):
         page.get_by_label(otp).fill("428031")
         page.get_by_role("button", name=verify).click()
         expect(alert).to_be_visible()
-        assert len(submissions) == 1
+        assert len(submissions) == 2
         page.get_by_role("button", name="Submit consultation").click()
         expect(page).to_have_url(f"{origin}/en/portal/chat/{conversation}")
-        assert len(submissions) == 2
+        assert len(submissions) == 3
     assert not external and not errors, (external, errors)
 
 

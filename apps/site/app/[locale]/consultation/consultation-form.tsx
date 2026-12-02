@@ -28,7 +28,7 @@ const copy = {
     otp: "کد ورود آزمایشی", verify: "تأیید کد", invalid: "اطلاعات و انتخاب‌ها را بررسی کنید.", failure: "مرحله ناموفق بود. دوباره تلاش کنید.",
     expired: "زمان فرم یا کد به پایان رسید. اطلاعات و پیوست‌ها پاک شدند.", cancelled: "فرم لغو شد و اطلاعات و پیوست‌ها پاک شدند.",
     submit: "ثبت مشاوره", blocked: "در حساب مسدود امکان ثبت مشاوره تازه وجود ندارد.",
-    pendingFiles: "انتقال فایل هنوز در دسترس نیست. برای ثبت مشاوره متنی، پیوست‌های انتخاب‌شده را حذف کنید.",
+    upload: "در حال انتقال پیوست‌ها", invalidFile: "نوع، محتوا یا حجم پیوست پذیرفته نشد. پیوست را حذف کنید و دوباره تلاش کنید.",
   },
   en: {
     first: "First name", last: "Last name", mobile: "Mobile number", teeth: "Permanent teeth", issue: "Concern type",
@@ -42,7 +42,7 @@ const copy = {
     otp: "Test verification code", verify: "Verify code", invalid: "Check the information and selections.", failure: "This step failed. Try again.",
     expired: "The form or code expired. Your entries and attachments were cleared.", cancelled: "The form was cancelled. Your entries and attachments were cleared.",
     submit: "Submit consultation", blocked: "A blocked account cannot start a consultation.",
-    pendingFiles: "File transfer is unavailable. Remove the selected attachments to submit a text consultation.",
+    upload: "Uploading attachments", invalidFile: "The attachment type, contents or size were rejected. Remove it and try again.",
   },
 };
 
@@ -71,7 +71,12 @@ function previewable(type: string) {
 }
 
 class StepError extends Error {
-  constructor(readonly status: number) { super("Consultation step failed"); }
+  constructor(readonly status: number, readonly code?: string) { super("Consultation step failed"); }
+}
+
+async function stepError(response: Response) {
+  const result = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+  return new StepError(response.status, result?.error?.code);
 }
 
 export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale; authenticatedCSRF?: string }) {
@@ -85,9 +90,12 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
   const [otp, setOTP] = useState("");
   const [challenge, setChallenge] = useState("");
   const [deadline, setDeadline] = useState(0);
+  const [linking, setLinking] = useState(false);
+  const [uploaded, setUploaded] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const files = useRef<Attachment[]>([]);
+  const formDeadline = useRef(0);
   const draft = useRef<Draft | null>(null);
   const request = useRef<AbortController | null>(null);
   const keys = useRef(new Map<string, { body: string; key: string }>());
@@ -109,7 +117,10 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
     setCaptcha("");
     setOTP("");
     setChallenge("");
+    formDeadline.current = 0;
     setDeadline(0);
+    setUploaded(0);
+    setLinking(false);
     setBusy(false);
     setError("");
     setStage(next);
@@ -166,7 +177,7 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
       headers: { "Content-Type": "application/json", "Idempotency-Key": key, ...headers },
       body,
     });
-    if (!response.ok) throw new StepError(response.status);
+    if (!response.ok) throw await stepError(response);
     return response.json() as Promise<T>;
   }
 
@@ -174,22 +185,54 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
     setFields((prev) => ({ ...prev, [key]: value }));
   }
 
+  function startDeadline() {
+    if (formDeadline.current) return;
+    formDeadline.current = Date.now() + formLifetime;
+    setDeadline(formDeadline.current);
+  }
+
   async function submitConsultation(signal: AbortSignal) {
-    if (files.current.length) { setStage("ready"); return; }
     let csrf = authenticatedCSRF;
     if (!csrf) {
       const session = await fetch("/api/v1/patient/me", { cache: "no-store", signal });
-      if (!session.ok) throw new StepError(session.status);
+      if (!session.ok) throw await stepError(session);
       csrf = ((await session.json()) as { csrf_token: string }).csrf_token;
     }
-    const result = await post<{ conversation_id: string }>("/api/v1/patient/consultations", {
+    const endpoint = "/api/v1/patient/consultations";
+    const auth = { "X-CSRF-Token": csrf };
+    const result = await post<{ conversation_id: string; outcome: "created" | "redirected" }>(endpoint, {
       tooth_selection: fields.tooth_selection, tooth_ids: fields.tooth_ids,
       issue_type: fields.issue, description: fields.description,
       consent_version: consentVersion, consent_locale: locale, consented: confirmed,
-    }, signal, { "X-CSRF-Token": csrf });
+    }, signal, auth);
+    const id = encodeURIComponent(result.conversation_id);
+    const submissionKey = keys.current.get(endpoint)?.key;
+    if (result.outcome === "created" && files.current.length && submissionKey) {
+      const scopedURL = `/api/v1/patient/conversations/${id}`;
+      const ids: string[] = [];
+      setStage("ready");
+      setUploaded(0);
+      for (const entry of files.current) {
+        const grant = await post<{ upload_id: string; state: "pending" | "ready" }>(`${scopedURL}/uploads`, {
+          filename: entry.file.name, byte_size: entry.file.size, mime_hint: entry.file.type || "application/octet-stream",
+        }, signal, { ...auth, "Idempotency-Key": entry.id });
+        if (grant.state !== "ready") {
+          const content = await fetch(`/api/v1/patient/uploads/${encodeURIComponent(grant.upload_id)}/content`, {
+            method: "PUT", cache: "no-store", signal, headers: auth, body: entry.file,
+          });
+          if (!content.ok) throw await stepError(content);
+        }
+        ids.push(grant.upload_id);
+        setUploaded(ids.length);
+      }
+      setLinking(true);
+      await post(`${scopedURL}/initial-attachments`, { attachment_ids: ids }, signal, {
+        ...auth, "Idempotency-Key": submissionKey,
+      });
+    }
     if (!signal.aborted) {
       reset("edit");
-      window.location.assign(`/${locale}/portal/chat/${encodeURIComponent(result.conversation_id)}`);
+      window.location.assign(`/${locale}/portal/chat/${id}`);
     }
   }
 
@@ -219,6 +262,7 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
         }, controller.signal, { "X-Draft-Token": flow.draft_credential });
         if (controller.signal.aborted) return;
         setOTP("");
+        setDeadline(formDeadline.current);
         setStage("ready");
         await submitConsultation(controller.signal);
       } else if (stage === "ready" || stage === "review" && !landing) {
@@ -227,7 +271,9 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
     } catch (reason) {
       if (!controller.signal.aborted) {
         if (reason instanceof StepError && reason.status === 410) reset("expired");
-        else setError(reason instanceof StepError && reason.status === 403 && stage !== "captcha" ? text.blocked : text.failure);
+        else if (reason instanceof StepError && reason.code === "account_blocked") setError(text.blocked);
+        else if (reason instanceof StepError && [413, 415].includes(reason.status)) setError(text.invalidFile);
+        else setError(text.failure);
       }
     } finally {
       if (request.current === controller) {
@@ -245,7 +291,7 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
   const unknownTooth = fields.tooth_selection === "unknown";
   return (
     <form method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
-      onChangeCapture={() => { if (!deadline) setDeadline(Date.now() + formLifetime); }}
+      onChangeCapture={startDeadline}
       onSubmit={(event) => {
         event.preventDefault();
         setError("");
@@ -254,7 +300,7 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
             setError(text.invalid);
             return;
           }
-          if (!deadline) setDeadline(Date.now() + formLifetime);
+          startDeadline();
           setStage("review");
         } else if (stage === "review" && confirmed && landing) setStage("captcha");
         else void authenticate();
@@ -295,7 +341,7 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
           </div>)}
         </fieldset>
         <label className="grid gap-1">{text.description}<textarea className={control} rows={3} maxLength={1000} value={fields.description} onChange={(e) => setField("description", e.target.value)} /></label>
-        <label className="grid gap-1">{text.files}<input className="max-w-full" type="file" multiple aria-describedby="consultation-file-limit" onChange={selectFiles} /></label>
+        <label className="grid gap-1">{text.files}<input className="max-w-full" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm" aria-describedby="consultation-file-limit" onChange={selectFiles} /></label>
         <p id="consultation-file-limit">{text.fileLimit}</p>
       </>}
       {stage === "review" && <>
@@ -318,15 +364,17 @@ export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale
           {url && (file.type.startsWith("video/") ? <video className="max-h-40 w-full" src={url} controls preload="metadata" /> :
             <Image className="h-28 w-full object-contain" src={url} width={176} height={112} alt="" unoptimized />)}
           <p className="break-all"><bdi>{file.name}</bdi></p>
-          {(stage === "edit" || stage === "ready") && <button className={control} type="button" disabled={busy} onClick={() => removeFile(id)}>{text.remove}</button>}
+          {(stage === "edit" || stage === "ready") && <button className={control} type="button" disabled={busy || linking} onClick={() => removeFile(id)}>{text.remove}</button>}
         </li>)}
       </ul>}
       {stage === "captcha" && <label className="grid gap-1">{text.captcha}<input className={control} dir="ltr" required maxLength={1024} value={captcha} onChange={(e) => setCaptcha(e.target.value)} /></label>}
       {stage === "otp" && <label className="grid gap-1">{text.otp}<input className={control} dir="ltr" inputMode="numeric" minLength={6} maxLength={6} required value={otp} onChange={(e) => setOTP(e.target.value)} /></label>}
-      {stage === "ready" && attachments.length > 0 && <p role="status">{text.pendingFiles}</p>}
+      {stage === "ready" && busy && attachments.length > 0 && <p role="status">
+        {text.upload} <bdi>{uploaded}/{attachments.length}</bdi>
+      </p>}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className={control} type="submit" disabled={busy || (stage === "ready" && attachments.length > 0)}>
+        <button className={control} type="submit" disabled={busy}>
           {text[stage === "edit" ? "review" : stage === "review" && landing ? "confirm" : stage === "captcha" ? "send" : stage === "otp" ? "verify" : "submit"]}</button>
         {stage === "review" && <button className={control} type="button" onClick={() => { setConfirmed(false); setStage("edit"); }}>{text.edit}</button>}
         <button className={control} type="button" onClick={() => reset("cancelled")}>{text.cancel}</button>

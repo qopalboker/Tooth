@@ -83,7 +83,7 @@
 | CHAT-001 | ۴ — چت و رسانه | [شروع مشاوره و ساخت Conversation](tasks/CHAT-001.md) | AUTH-001, AUTH-004, SET-003 | Done |
 | CHAT-002 | ۴ — چت و رسانه | [Inbox و مدیریت گفتگو در پنل کارکنان](tasks/CHAT-002.md) | AUTH-003, AUTH-005, CHAT-001 | Blocked |
 | CHAT-003 | ۴ — چت و رسانه | [WebSocket، پیام زنده و بازیابی](tasks/CHAT-003.md) | CHAT-001, CHAT-002, SET-005 | Backlog |
-| CHAT-004 | ۴ — چت و رسانه | [آپلود خصوصی و پیوست‌ها](tasks/CHAT-004.md) | INF-005, AUTH-003, CHAT-001 | Backlog |
+| CHAT-004 | ۴ — چت و رسانه | [آپلود خصوصی و پیوست‌ها](tasks/CHAT-004.md) | INF-005, AUTH-003, CHAT-001 | Done |
 | CHAT-005 | ۴ — چت و رسانه | [ارسال تصویر، ویدئو و ویس در چت](tasks/CHAT-005.md) | CHAT-003, CHAT-004 | Backlog |
 | APT-001 | ۵ — تقویم و پرداخت | [تنظیم ساعات کاری و استثناها](tasks/APT-001.md) | AUTH-003, SET-003 | Backlog |
 | APT-002 | ۵ — تقویم و پرداخت | [تولید Slot و قفل هم‌زمانی](tasks/APT-002.md) | APT-001, INF-005 | Backlog |
