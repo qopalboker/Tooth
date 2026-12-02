@@ -32,6 +32,8 @@ def exercise(context, origin, locale, folder):
     teeth, unknown_tooth, edit = TOOTH_COPY[locale]
     page = context.new_page()
     calls = []
+    submissions = []
+    conversation = "10000000-0000-4000-8000-000000000001"
     external = []
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -65,6 +67,25 @@ def exercise(context, origin, locale, folder):
                 route.fulfill(json={"patient": {}})
             else:
                 raise AssertionError(action)
+        elif url == origin + "/api/v1/patient/me":
+            assert calls[-1][0] == "/fixture/complete"
+            route.fulfill(json={"csrf_token": "fixture-csrf"})
+        elif url == origin + "/api/v1/patient/consultations":
+            assert calls[-1][0] == "/fixture/complete"
+            assert route.request.headers["x-csrf-token"] == "fixture-csrf"
+            body = route.request.post_data_json
+            assert body == {"tooth_selection": "unknown", "tooth_ids": [], "issue_type": "tooth_pain",
+                            "description": "", "consent_version": "consultation-v1", "consent_locale": "en",
+                            "consented": True}
+            key = route.request.headers["idempotency-key"]
+            submissions.append(key)
+            if len(submissions) == 1:
+                route.fulfill(status=503, json={"error": {"code": "upstream_unavailable"}})
+            else:
+                assert key == submissions[0]
+                route.fulfill(status=201, json={"outcome": "created", "conversation_id": conversation})
+        elif url == f"{origin}/{locale}/portal/chat/{conversation}":
+            route.fulfill(content_type="text/html", body="<h1>Synthetic conversation destination</h1>")
         else:
             assert route.request.method == "GET"
             route.continue_()
@@ -157,8 +178,12 @@ def exercise(context, origin, locale, folder):
     assert [action for action, _ in calls] == ["", "/fixture/captcha", "/fixture/otp"]
     if locale == "en":
         page.get_by_role("button", name=verify).click()
-        expect(page.get_by_role("status")).to_contain_text("Test identity verification succeeded")
+        expect(page.get_by_role("status")).to_contain_text("File transfer is unavailable")
         assert calls[-1][0] == "/fixture/complete"
+        assert not submissions
+        expect(page.get_by_role("button", name="Submit consultation")).to_be_disabled()
+        page.get_by_role("button", name=cancel).click()
+        expect(page.get_by_role("status")).to_contain_text(cleared)
     else:
         page.clock.fast_forward(121_000)
         expect(page.get_by_role("status")).to_contain_text(cleared)
@@ -178,6 +203,26 @@ def exercise(context, origin, locale, folder):
     page.clock.fast_forward(15 * 60_000 + 1)
     expect(page.get_by_role("status")).to_contain_text(cleared)
     assert page.evaluate("window.releasedPreviews.length") == 4
+    if locale == "en":
+        page.clock.set_system_time(datetime.now(timezone.utc))
+        page.get_by_role("button", name=restart).click()
+        page.get_by_label(first, exact=True).fill("Fixture")
+        page.get_by_label(last, exact=True).fill("Patient")
+        page.get_by_label(mobile, exact=True).fill("09000000016")
+        page.get_by_label(issue, exact=True).select_option("tooth_pain")
+        unknown.check()
+        page.get_by_role("button", name=review).click()
+        consent.check()
+        page.get_by_role("button", name=confirm).click()
+        page.get_by_label(captcha).fill("fixture")
+        page.get_by_role("button", name=send).click()
+        page.get_by_label(otp).fill("428031")
+        page.get_by_role("button", name=verify).click()
+        expect(alert).to_be_visible()
+        assert len(submissions) == 1
+        page.get_by_role("button", name="Submit consultation").click()
+        expect(page).to_have_url(f"{origin}/en/portal/chat/{conversation}")
+        assert len(submissions) == 2
     assert not external and not errors, (external, errors)
 
 

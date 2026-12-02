@@ -9,7 +9,7 @@ const maxFileSize = 50_000_000;
 const maxFiles = 10;
 const consentVersion = "consultation-v1";
 const permanentTeeth = [1, 2, 3, 4].map((quadrant) => Array.from({ length: 8 }, (_, position) => quadrant * 10 + position + 1));
-const issues = {
+export const consultationIssues = {
   tooth_pain: ["درد دندان", "Tooth pain"],
   after_root_canal: ["ناراحتی پس از درمان ریشه", "Discomfort after root canal treatment"],
   other: ["مشکل دیگر", "Other concern"],
@@ -27,7 +27,8 @@ const copy = {
     scenario: "پیش‌نمایش آزمون محلی. فقط از اطلاعات ساختگی استفاده کنید.", captcha: "توکن آزمایشی کپچا", send: "درخواست کد آزمایشی",
     otp: "کد ورود آزمایشی", verify: "تأیید کد", invalid: "اطلاعات و انتخاب‌ها را بررسی کنید.", failure: "مرحله ناموفق بود. دوباره تلاش کنید.",
     expired: "زمان فرم یا کد به پایان رسید. اطلاعات و پیوست‌ها پاک شدند.", cancelled: "فرم لغو شد و اطلاعات و پیوست‌ها پاک شدند.",
-    finished: "احراز هویت آزمایشی انجام شد. ثبت گفتگو و پیوست در این پیش‌نمایش در دسترس نیست.",
+    submit: "ثبت مشاوره", blocked: "در حساب مسدود امکان ثبت مشاوره تازه وجود ندارد.",
+    pendingFiles: "انتقال فایل هنوز در دسترس نیست. برای ثبت مشاوره متنی، پیوست‌های انتخاب‌شده را حذف کنید.",
   },
   en: {
     first: "First name", last: "Last name", mobile: "Mobile number", teeth: "Permanent teeth", issue: "Concern type",
@@ -40,11 +41,12 @@ const copy = {
     scenario: "Local test preview. Use synthetic information only.", captcha: "Test CAPTCHA token", send: "Request test code",
     otp: "Test verification code", verify: "Verify code", invalid: "Check the information and selections.", failure: "This step failed. Try again.",
     expired: "The form or code expired. Your entries and attachments were cleared.", cancelled: "The form was cancelled. Your entries and attachments were cleared.",
-    finished: "Test identity verification succeeded. Consultation and attachment submission are unavailable in this preview.",
+    submit: "Submit consultation", blocked: "A blocked account cannot start a consultation.",
+    pendingFiles: "File transfer is unavailable. Remove the selected attachments to submit a text consultation.",
   },
 };
 
-type Stage = "edit" | "review" | "captcha" | "otp" | "finished" | "expired" | "cancelled";
+type Stage = "edit" | "review" | "captcha" | "otp" | "ready" | "expired" | "cancelled";
 type Attachment = { file: File; url: string; id: string };
 type Draft = { draft_id: string; draft_credential: string; version: number };
 type Challenge = { challenge_id: string; expires_at: string };
@@ -72,8 +74,9 @@ class StepError extends Error {
   constructor(readonly status: number) { super("Consultation step failed"); }
 }
 
-export function ConsultationForm({ locale }: { locale: Locale }) {
+export function ConsultationForm({ locale, authenticatedCSRF }: { locale: Locale; authenticatedCSRF?: string }) {
   const text = copy[locale];
+  const landing = !authenticatedCSRF;
   const [stage, setStage] = useState<Stage>("edit");
   const [fields, setFields] = useState(emptyFields);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -153,14 +156,14 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
     setAttachments(files.current);
   }
 
-  async function post<T>(path: string, value: object, signal: AbortSignal, credential?: string): Promise<T> {
+  async function post<T>(path: string, value: object, signal: AbortSignal, headers: Record<string, string> = {}): Promise<T> {
     const body = JSON.stringify(value);
     const prior = keys.current.get(path);
     const key = prior?.body === body ? prior.key : crypto.randomUUID();
     keys.current.set(path, { body, key });
     const response = await fetch(path, {
       method: "POST", cache: "no-store", signal,
-      headers: { "Content-Type": "application/json", "Idempotency-Key": key, ...(credential && { "X-Draft-Token": credential }) },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key, ...headers },
       body,
     });
     if (!response.ok) throw new StepError(response.status);
@@ -169,6 +172,25 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
 
   function setField(key: "first_name" | "last_name" | "mobile" | "issue" | "description", value: string) {
     setFields((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submitConsultation(signal: AbortSignal) {
+    if (files.current.length) { setStage("ready"); return; }
+    let csrf = authenticatedCSRF;
+    if (!csrf) {
+      const session = await fetch("/api/v1/patient/me", { cache: "no-store", signal });
+      if (!session.ok) throw new StepError(session.status);
+      csrf = ((await session.json()) as { csrf_token: string }).csrf_token;
+    }
+    const result = await post<{ conversation_id: string }>("/api/v1/patient/consultations", {
+      tooth_selection: fields.tooth_selection, tooth_ids: fields.tooth_ids,
+      issue_type: fields.issue, description: fields.description,
+      consent_version: consentVersion, consent_locale: locale, consented: confirmed,
+    }, signal, { "X-CSRF-Token": csrf });
+    if (!signal.aborted) {
+      reset("edit");
+      window.location.assign(`/${locale}/portal/chat/${encodeURIComponent(result.conversation_id)}`);
+    }
   }
 
   async function authenticate() {
@@ -182,8 +204,8 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
       if (stage === "captcha") {
         const flow = await post<Draft>(base, {}, controller.signal);
         const path = `${base}/${flow.draft_id}`;
-        await post(`${path}/captcha`, { confirmed, version: flow.version, mobile: fields.mobile, captcha_token: captcha }, controller.signal, flow.draft_credential);
-        const issued = await post<Challenge>(`${path}/otp`, { mobile: fields.mobile }, controller.signal, flow.draft_credential);
+        await post(`${path}/captcha`, { confirmed, version: flow.version, mobile: fields.mobile, captcha_token: captcha }, controller.signal, { "X-Draft-Token": flow.draft_credential });
+        const issued = await post<Challenge>(`${path}/otp`, { mobile: fields.mobile }, controller.signal, { "X-Draft-Token": flow.draft_credential });
         if (controller.signal.aborted) return;
         draft.current = flow;
         setCaptcha("");
@@ -194,13 +216,18 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
         const flow = draft.current;
         await post(`${base}/${flow.draft_id}/complete`, {
           challenge_id: challenge, otp, mobile: fields.mobile, first_name: fields.first_name, last_name: fields.last_name,
-        }, controller.signal, flow.draft_credential);
-        if (!controller.signal.aborted) reset("finished");
+        }, controller.signal, { "X-Draft-Token": flow.draft_credential });
+        if (controller.signal.aborted) return;
+        setOTP("");
+        setStage("ready");
+        await submitConsultation(controller.signal);
+      } else if (stage === "ready" || stage === "review" && !landing) {
+        await submitConsultation(controller.signal);
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
         if (reason instanceof StepError && reason.status === 410) reset("expired");
-        else setError(text.failure);
+        else setError(reason instanceof StepError && reason.status === 403 && stage !== "captcha" ? text.blocked : text.failure);
       }
     } finally {
       if (request.current === controller) {
@@ -210,11 +237,11 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
     }
   }
 
-  if (stage === "expired" || stage === "cancelled" || stage === "finished") {
+  if (stage === "expired" || stage === "cancelled") {
     return <><p role="status">{text[stage]}</p><button className={control} onClick={() => reset("edit")}>{text.restart}</button></>;
   }
 
-  const issue = issues[fields.issue as keyof typeof issues];
+  const issue = consultationIssues[fields.issue as keyof typeof consultationIssues];
   const unknownTooth = fields.tooth_selection === "unknown";
   return (
     <form method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
@@ -223,25 +250,27 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
         event.preventDefault();
         setError("");
         if (stage === "edit") {
-          if ((!unknownTooth && !fields.tooth_ids.length) || !issue || !fields.first_name.trim() || !fields.last_name.trim()) {
+          if ((!unknownTooth && !fields.tooth_ids.length) || !issue || (landing && (!fields.first_name.trim() || !fields.last_name.trim()))) {
             setError(text.invalid);
             return;
           }
           if (!deadline) setDeadline(Date.now() + formLifetime);
           setStage("review");
-        } else if (stage === "review" && confirmed) setStage("captcha");
+        } else if (stage === "review" && confirmed && landing) setStage("captcha");
         else void authenticate();
       }}>
-      <p>{text.scenario}</p>
+      {landing && <p>{text.scenario}</p>}
       {stage === "edit" && <>
         <div className="grid gap-3 sm:grid-cols-2">
+          {landing && <>
           <label className="grid gap-1">{text.first}<input className={control} required maxLength={80} value={fields.first_name} onChange={(e) => setField("first_name", e.target.value)} /></label>
           <label className="grid gap-1">{text.last}<input className={control} required maxLength={80} value={fields.last_name} onChange={(e) => setField("last_name", e.target.value)} /></label>
           <label className="grid gap-1">{text.mobile}<input className={control} dir="ltr" type="tel" required maxLength={24} value={fields.mobile} onChange={(e) => setField("mobile", e.target.value)} /></label>
+          </>}
           <div className="grid gap-1"><label htmlFor="consultation-issue">{text.issue}</label>
             <select id="consultation-issue" className={control} required value={fields.issue} onChange={(e) => setField("issue", e.target.value)}>
             <option value="">{text.choose}</option>
-            {Object.entries(issues).map(([code, labels]) => <option value={code} key={code}>{labels[locale === "fa" ? 0 : 1]}</option>)}
+            {Object.entries(consultationIssues).map(([code, labels]) => <option value={code} key={code}>{labels[locale === "fa" ? 0 : 1]}</option>)}
           </select></div>
         </div>
         <fieldset className="space-y-2">
@@ -271,8 +300,10 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
       </>}
       {stage === "review" && <>
         <dl className="grid gap-2 sm:grid-cols-2">
+          {landing && <>
           <div><dt>{text.first}</dt><dd className="break-words">{fields.first_name} {fields.last_name}</dd></div>
           <div><dt>{text.mobile}</dt><dd><bdi>{fields.mobile}</bdi></dd></div>
+          </>}
           <div><dt>{text.teeth}</dt><dd>{unknownTooth ? text.unknownTooth : <bdi>{fields.tooth_ids.join(", ")}</bdi>}</dd></div>
           <div><dt>{text.issue}</dt><dd>{issue?.[locale === "fa" ? 0 : 1]}</dd></div>
           {fields.description && <div><dt>{text.description}</dt><dd className="whitespace-pre-wrap break-words">{fields.description}</dd></div>}
@@ -282,19 +313,21 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
           onChange={(e) => setConfirmed(e.target.checked)} />{text.consent}</label>
         <a className="focus-ring underline" href={`/${locale}/privacy`}>{text.privacy}</a>
       </>}
-      {(stage === "edit" || stage === "review") && attachments.length > 0 && <ul className="grid gap-3 sm:grid-cols-2">
+      {(stage === "edit" || stage === "review" || stage === "ready") && attachments.length > 0 && <ul className="grid gap-3 sm:grid-cols-2">
         {attachments.map(({ id, file, url }) => <li className="surface space-y-2" key={id}>
           {url && (file.type.startsWith("video/") ? <video className="max-h-40 w-full" src={url} controls preload="metadata" /> :
             <Image className="h-28 w-full object-contain" src={url} width={176} height={112} alt="" unoptimized />)}
           <p className="break-all"><bdi>{file.name}</bdi></p>
-          {stage === "edit" && <button className={control} type="button" onClick={() => removeFile(id)}>{text.remove}</button>}
+          {(stage === "edit" || stage === "ready") && <button className={control} type="button" disabled={busy} onClick={() => removeFile(id)}>{text.remove}</button>}
         </li>)}
       </ul>}
       {stage === "captcha" && <label className="grid gap-1">{text.captcha}<input className={control} dir="ltr" required maxLength={1024} value={captcha} onChange={(e) => setCaptcha(e.target.value)} /></label>}
       {stage === "otp" && <label className="grid gap-1">{text.otp}<input className={control} dir="ltr" inputMode="numeric" minLength={6} maxLength={6} required value={otp} onChange={(e) => setOTP(e.target.value)} /></label>}
+      {stage === "ready" && attachments.length > 0 && <p role="status">{text.pendingFiles}</p>}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className={control} type="submit" disabled={busy}>{text[stage === "edit" ? "review" : stage === "review" ? "confirm" : stage === "captcha" ? "send" : "verify"]}</button>
+        <button className={control} type="submit" disabled={busy || (stage === "ready" && attachments.length > 0)}>
+          {text[stage === "edit" ? "review" : stage === "review" && landing ? "confirm" : stage === "captcha" ? "send" : stage === "otp" ? "verify" : "submit"]}</button>
         {stage === "review" && <button className={control} type="button" onClick={() => { setConfirmed(false); setStage("edit"); }}>{text.edit}</button>}
         <button className={control} type="button" onClick={() => reset("cancelled")}>{text.cancel}</button>
       </div>

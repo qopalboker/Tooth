@@ -161,3 +161,23 @@ func (s *Service) PatientLogout(ctx context.Context, session string) error {
 func (s *Service) CSRF(realm, session string) string {
 	return s.digest("csrf", realm, session)
 }
+
+// LockPatientSession reloads and locks the patient for a domain write.
+// Block, consultation and later message/booking writes share this patient lock.
+func (s *Service) LockPatientSession(ctx context.Context, tx *sql.Tx, session string, capability Capability) (Patient, error) {
+	if !ValidToken(session) {
+		return Patient{}, ErrUnauthenticated
+	}
+	var patient Patient
+	err := tx.QueryRowContext(ctx, `SELECT p.id,p.blocked FROM patient_sessions s
+		JOIN patients p ON p.id=s.patient_id
+		WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() FOR UPDATE OF p,s`,
+		sessionHash(session)).Scan(&patient.ID, &patient.Blocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Patient{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Patient{}, err
+	}
+	return patient, patient.Authorize(patient.ID, capability)
+}

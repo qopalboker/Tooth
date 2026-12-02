@@ -35,7 +35,7 @@
 
 | روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
 |---|---|---|
-| POST /patient/consultations | P+؛ tooth_selection، tooth_ids، issue_type، شرح/رضایت مصوب، attachment_ids اختیاری → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. تحویل عملیاتی در CHAT-001 است. |
+| POST /patient/consultations | P+؛ tooth_selection، tooth_ids، issue_type، شرح/رضایت مصوب، attachment_ids اختیاری → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. ایجاد و هدایت متنی در CHAT-001 و اتصال پیوست در CHAT-004 است. |
 | GET /{realm}/conversations و GET /{realm}/conversations/{id} | P مالک حتی مسدود یا S با scope → لیست/نمای Conversation | فیلتر status، cursor؛ عنوان و آخرین زمان فقط در scope. |
 | GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه بر اساس seq/cursor | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
 | POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | K معادل client_message_id؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
@@ -54,6 +54,10 @@
 برای PATCH و DELETE کامنت، Origin و CSRF معتبر لازم‌اند. عدم تطابق نسخه جاری با نسخه درخواست تازه `409 stale_version` است. تغییر موفق و ممیزی همان تراکنش را دارند. رکورد OD-21 دقیقاً `operation` (`Edit` یا `Delete`)، `actor_id` و `occurred_at` دارد. متن کامنت در ممیزی یا رویداد دامنه ذخیره نمی‌شود.
 
 `{realm}` فقط `patient` یا `staff` با policy مستقل همان ردیف است. فایل‌ها هرکدام حداکثر ۵۰ مگابایت و هر پیام حداکثر ۱۰ فایل دارند. واحد دقیق بایت در schema نمونه ۵۰٬۰۰۰٬۰۰۰ باشد و در طراحی CHAT-004 ثبت شود. سقف کلی فایل اضافه نمی‌شود. برای upload مستقیم، بدون اثبات hard limit در reverse proxy/object storage استفاده از آن به‌عنوان مسیر enforce شده مجاز نیست.
+
+### ورودی ثبت مشاوره
+
+ورودی متنی در CHAT-001 شامل `issue_type` با کدهای ثابت `tooth_pain`، `after_root_canal` و `other`، توضیح اختیاری `description` تا ۱۰۰۰ نویسه، `consent_version: "consultation-v1"`، `consent_locale: "fa" | "en"` و `consented: true` است. ایجاد و replay آن `201` و هدایت به گفتگوی موجود `200` دارد. نشست بیمار و CSRF معتبر لازم‌اند. ثبت موفق، نسخه و زبان رضایت و زمان را در PostgreSQL نگه می‌دارد. پیوست تا تحویل CHAT-004 در این ورودی پذیرفته نمی‌شود.
 
 ### ورودی انتخاب دندان در ثبت مشاوره
 

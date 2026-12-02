@@ -1,0 +1,87 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"bita.invalid/clinic/api/internal/identity"
+)
+
+type Conversation struct {
+	ID             string    `json:"id"`
+	IssueType      string    `json:"issue_type"`
+	Title          string    `json:"title"`
+	Status         string    `json:"status"`
+	Version        int64     `json:"version"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	ToothSelection string    `json:"tooth_selection,omitempty"`
+	ToothIDs       *[]int    `json:"tooth_ids,omitempty"`
+	Description    string    `json:"description,omitempty"`
+}
+
+type Conversations struct {
+	Items      []Conversation `json:"items"`
+	NextCursor string         `json:"next_cursor,omitempty"`
+}
+
+const conversationPageSize = 25
+
+func (s *Service) PatientConversations(ctx context.Context, session, status, cursor string) (Conversations, error) {
+	patient, err := s.identity.PatientSession(ctx, session)
+	if err != nil {
+		return Conversations{}, err
+	}
+	if (status != "" && status != "active" && status != "closed") || (cursor != "" && !identity.ValidID(cursor)) {
+		return Conversations{}, identity.ErrInvalid
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at
+		FROM conversations c WHERE c.patient_id=$1 AND ($2='' OR c.status=$2)
+		AND ($3='' OR (c.created_at,c.id)<(SELECT created_at,id FROM conversations
+			WHERE patient_id=$1 AND id=NULLIF($3,'')::uuid))
+		ORDER BY c.created_at DESC,c.id DESC LIMIT $4`, patient.ID, status, cursor, conversationPageSize+1)
+	if err != nil {
+		return Conversations{}, err
+	}
+	defer rows.Close()
+	result := Conversations{Items: []Conversation{}}
+	for rows.Next() {
+		var item Conversation
+		if err := rows.Scan(&item.ID, &item.IssueType, &item.Title, &item.Status, &item.Version, &item.UpdatedAt); err != nil {
+			return Conversations{}, err
+		}
+		if len(result.Items) == conversationPageSize {
+			result.NextCursor = result.Items[len(result.Items)-1].ID
+			break
+		}
+		result.Items = append(result.Items, item)
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) PatientConversation(ctx context.Context, session, id string) (Conversation, error) {
+	patient, err := s.identity.PatientSession(ctx, session)
+	if err != nil {
+		return Conversation{}, err
+	}
+	if !identity.ValidID(id) {
+		return Conversation{}, identity.ErrNotFound
+	}
+	var result Conversation
+	// Read-only projection excludes consent evidence and all internal records.
+	var teeth []byte
+	err = s.db.QueryRowContext(ctx, `SELECT id,issue_type,title,status,version,updated_at,tooth_selection,array_to_json(tooth_ids),description
+		FROM conversations WHERE patient_id=$1 AND id=$2`, patient.ID, id).
+		Scan(&result.ID, &result.IssueType, &result.Title, &result.Status, &result.Version,
+			&result.UpdatedAt, &result.ToothSelection, &teeth, &result.Description)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Conversation{}, identity.ErrNotFound
+	}
+	if err != nil {
+		return Conversation{}, err
+	}
+	err = json.Unmarshal(teeth, &result.ToothIDs)
+	return result, err
+}

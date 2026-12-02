@@ -12,8 +12,11 @@ export function generateStaticParams() {
   return subpages.map((tab) => ({ tab }));
 }
 
-export default async function PanelPage({ params }: { params: Promise<{ locale: string; tab: string }> }) {
+export default async function PanelPage({ params, searchParams }: {
+  params: Promise<{ locale: string; tab: string }>;
+  searchParams: Promise<{ new?: string }>;
+}) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
-  return <PortalScreen locale={locale} tab={tab} />;
+  return <PortalScreen locale={locale} tab={tab} start={tab === "chat" && (await searchParams).new === "1"} />;
 }
