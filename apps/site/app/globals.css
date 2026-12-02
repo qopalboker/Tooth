@@ -99,7 +99,26 @@
   }
   .public-footer {
     background: var(--color-primary);
+    color: var(--color-paper);
     padding-block: 2rem;
+  }
+  .public-footer-content, .public-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+  }
+  .public-footer-content { justify-content: space-between; }
+  .public-footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .public-footer-links a:focus-visible {
+    outline: 3px solid var(--color-paper);
+    outline-offset: 3px;
   }
   @media (min-width: 46rem) {
     .public-section-links { order: 0; flex-basis: auto; }

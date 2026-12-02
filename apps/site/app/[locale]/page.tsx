@@ -1,15 +1,19 @@
 import { isLocale, LanguagePicker } from "@bita/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { sectionCopy, type Section } from "../public-content";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+const footerSections = ["faq", "articles", "contact", "privacy", "terms"] satisfies Section[];
+
 const copy = {
   fa: {
     brand: "بیتا اندودنتیکس",
     navigation: "ناوبری سایت",
+    footerNavigation: "پیوندهای پایین صفحه",
     serviceName: "مشاوره تخصصی اندودنتیکس",
     consultation: "شروع مشاوره اولیه رایگان",
     portal: "پنل بیمار",
@@ -22,6 +26,7 @@ const copy = {
   en: {
     brand: "BITA Endodontics",
     navigation: "Site navigation",
+    footerNavigation: "Footer links",
     serviceName: "Specialist endodontic consultation",
     consultation: "Start a free initial consultation",
     portal: "Patient portal",
@@ -46,8 +51,8 @@ export default async function Site({ params }: { params: Promise<{ locale: strin
         <div className="public-width public-nav">
           <a className="focus-ring public-brand" href={home} aria-current="page">{text.brand}</a>
           <nav className="public-section-links" aria-label={text.navigation}>
-            <a className="focus-ring" href="#services">{text.services}</a>
-            <a className="focus-ring" href="#doctor">{text.doctor}</a>
+            <a className="focus-ring" href={`${home}/services`}>{text.services}</a>
+            <a className="focus-ring" href={`${home}/doctor`}>{text.doctor}</a>
           </nav>
           <div className="public-account">
             <a className="focus-ring control" href={`${home}/portal`}>{text.portal}</a>
@@ -79,8 +84,13 @@ export default async function Site({ params }: { params: Promise<{ locale: strin
         </div>
       </main>
       <footer className="public-footer">
-        <div className="public-width">
+        <div className="public-width public-footer-content">
           <a className="public-cta" href={consultation}>{text.consultation}</a>
+          <nav className="public-footer-links" aria-label={text.footerNavigation}>
+            {footerSections.map((section) => (
+              <a key={section} href={`${home}/${section}`}>{sectionCopy(section, locale).title}</a>
+            ))}
+          </nav>
         </div>
       </footer>
     </>

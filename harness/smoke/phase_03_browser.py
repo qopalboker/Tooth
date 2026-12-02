@@ -15,6 +15,21 @@ COPY = {
     "en": ("ltr", "BITA Endodontics", "Start a free initial consultation", "Free initial consultation",
            "The consultation form is not available yet.", "Patient portal"),
 }
+SECTIONS = {
+    "services": ("خدمات", "Services"),
+    "doctor": ("معرفی پزشک", "About the doctor"),
+    "faq": ("پرسش‌های متداول", "Frequently asked questions"),
+    "articles": ("مقالات", "Articles"),
+    "contact": ("تماس با مطب", "Contact"),
+    "privacy": ("حریم خصوصی", "Privacy"),
+    "terms": ("شرایط استفاده", "Terms of use"),
+}
+REVIEW_NOTICE = {
+    "fa": {"privacy": "متن حریم خصوصی در حال بازبینی است.",
+           "terms": "متن شرایط استفاده در حال بازبینی است."},
+    "en": {"privacy": "The privacy notice is under review.",
+           "terms": "The terms of use are under review."},
+}
 
 
 def exercise(context, origin, locale, width):
@@ -50,6 +65,8 @@ def exercise(context, origin, locale, width):
     assert page.get_by_text("Book appointment", exact=False).count() == 0
     assert page.locator("form, #booking, [data-demo-form]").count() == 0
     assert page.locator('a[href*="booking"], a[href*="staff"], a[href*="panel."]').count() == 0
+    for section in SECTIONS:
+        expect(page.locator(f'a[href="/{locale}/{section}"]')).to_have_count(1)
 
     calls = page.get_by_role("link", name=call_to_action, exact=True)
     expect(calls).to_have_count(2)
@@ -69,6 +86,24 @@ def exercise(context, origin, locale, width):
     expect(page).to_have_url(f"{origin}/{other}/consultation")
     page.goto(origin)
     expect(page).to_have_url(f"{origin}/{other}")
+
+    heading_index = 0 if locale == "fa" else 1
+    for section, headings in SECTIONS.items():
+        response = page.goto(f"{origin}/{locale}/{section}")
+        assert response and response.ok
+        expect(page.locator("html")).to_have_attribute("lang", locale)
+        expect(page.locator("html")).to_have_css("direction", direction)
+        expect(page.get_by_role("heading", level=1)).to_have_text(headings[heading_index])
+        expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+        expect(page.get_by_role("link", name=call_to_action, exact=True)).to_have_attribute(
+            "href", f"/{locale}/consultation",
+        )
+        expect(page.get_by_role("link", name=label)).to_have_attribute("href", f"/{other}/{section}")
+        if section in REVIEW_NOTICE[locale]:
+            expect(page.get_by_text(REVIEW_NOTICE[locale][section])).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") == width
+    assert page.goto(f"{origin}/{locale}/missing").status == 404
+
     assert not errors, errors
     assert not outside, outside
     assert not api_calls, api_calls
