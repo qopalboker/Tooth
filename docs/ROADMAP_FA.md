@@ -93,7 +93,7 @@
 | PAY-001 | ۵ — تقویم و پرداخت | [Zibal Adapter و پرداخت امن](tasks/PAY-001.md) | SET-005, APT-002 | Blocked |
 | APT-004 | ۵ — تقویم و پرداخت | [ایجاد درخواست رزرو آزاد یا دفترچه‌دار](tasks/APT-004.md) | APT-003, PAY-001 | Blocked |
 | APT-005 | ۵ — تقویم و پرداخت | [تأیید، رد، لغو و تغییر نوبت](tasks/APT-005.md) | APT-004, AUTH-003, AUTH-006 | Blocked |
-| PAY-002 | ۵ — تقویم و پرداخت | [گردش عودت دستی و ارزیابی ضرورت Ledger](tasks/PAY-002.md) | APT-005, SET-002 | Backlog |
+| PAY-002 | ۵ — تقویم و پرداخت | [گردش عودت دستی و ارزیابی ضرورت Ledger](tasks/PAY-002.md) | APT-005, SET-002 | Blocked |
 | NOTIF-001 | ۵ — تقویم و پرداخت | [اعلان‌ها و یادآوری‌ها](tasks/NOTIF-001.md) | AUTH-001, CHAT-003, APT-005 | Backlog |
 | OPS-002 | ۶ — کیفیت و انتشار | [آماده‌سازی Staging و طرح انتشار با Docker](tasks/OPS-002.md) | INF-002, INF-003, CHAT-005, CHAT-006, WEB-004, PAY-002, NOTIF-001 | Backlog |
 | OPS-001 | ۶ — کیفیت و انتشار | [مانیتورینگ، بکاپ و بازیابی](tasks/OPS-001.md) | OPS-002, INF-005 | Backlog |
