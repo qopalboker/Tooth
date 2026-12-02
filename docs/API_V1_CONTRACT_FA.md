@@ -86,8 +86,8 @@
 |---|---|---|
 | GET /{realm}/notifications | actor مورد اعلان → لیست و مقصد نسبی مجاز | پس از تغییر مجوز، مقصد در پاسخ و هنگام بازکردن مجدداً مجازسنجی می‌شود. اعلان مرورگر متن حساس ندارد. |
 | PUT /{realm}/notifications/{id}/read | actor گیرنده → read_at | idempotent؛ فقط اعلان، cursor چت مستقل. |
-| POST /public/acquisition/touches | A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
-| GET /staff/analytics/acquisition | S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
+| POST /public/acquisition/touches | نسخه بعدی طبق OD-16. A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
+| GET /staff/analytics/acquisition | نسخه بعدی طبق OD-16. S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
 
 جزئیات پروفایل نخستین، هدف/نامه رضایت، منابع اعلان بیمار، بررسی دفترچه، media allowlist و expiry retention در [رجیستر](OPEN_DECISIONS_FA.md) باز هستند. قرارداد از وضعیت حل‌نشده برای افزودن فیلد اجباری یا اختیار استفاده نمی‌کند.
 

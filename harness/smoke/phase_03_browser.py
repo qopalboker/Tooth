@@ -68,6 +68,7 @@ def exercise(context, origin, locale, width):
     errors = []
     outside = []
     api_calls = []
+    mutations = []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
     def handle_request(route):
@@ -78,11 +79,16 @@ def exercise(context, origin, locale, width):
         else:
             if url.startswith(f"{origin}/api/"):
                 api_calls.append(url)
+            if route.request.method != "GET":
+                mutations.append(url)
             route.continue_()
 
     page.route("**/*", handle_request)
-    home = page.goto(f"{origin}/{locale}")
+    home = page.goto(f"{origin}/{locale}?utm_source=fixture&utm_medium=synthetic&utm_campaign=phase3")
     assert home and home.ok
+    page.wait_for_load_state("networkidle")
+    assert context.cookies() == [], "A visit alone must not create tracking cookies"
+    assert page.evaluate("localStorage.length + sessionStorage.length") == 0
     expect(page.locator("html")).to_have_attribute("lang", locale)
     expect(page.locator("html")).to_have_css("direction", direction)
     expect(page.get_by_role("heading", level=1)).to_have_text(brand)
@@ -147,6 +153,7 @@ def exercise(context, origin, locale, width):
     assert not errors, errors
     assert not outside, outside
     assert not api_calls, api_calls
+    assert not mutations, mutations
     page.close()
 
 
