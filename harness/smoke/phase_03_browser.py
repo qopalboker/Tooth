@@ -21,7 +21,6 @@ SECTIONS = {
     "services": ("خدمات", "Services"),
     "doctor": ("معرفی پزشک", "About the doctor"),
     "faq": ("پرسش‌های متداول", "Frequently asked questions"),
-    "articles": ("مقالات", "Articles"),
     "contact": ("تماس با مطب", "Contact"),
     "privacy": ("حریم خصوصی", "Privacy"),
     "terms": ("شرایط استفاده", "Terms of use"),
@@ -104,6 +103,7 @@ def exercise(context, origin, locale, width):
     assert page.locator('a[href*="booking"], a[href*="staff"], a[href*="panel."]').count() == 0
     for section in SECTIONS:
         expect(page.locator(f'a[href="/{locale}/{section}"]')).to_have_count(1)
+    assert page.locator('a[href$="/articles"], a[href$="/blog"]').count() == 0
 
     calls = page.get_by_role("link", name=call_to_action, exact=True)
     expect(calls).to_have_count(2)
@@ -148,6 +148,8 @@ def exercise(context, origin, locale, width):
     expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
     assert page.locator('link[rel="canonical"], link[hreflang]').count() == 0
     assert page.goto(f"{origin}/{locale}/missing").status == 404
+    for deferred in ("articles", "blog"):
+        assert page.goto(f"{origin}/{locale}/{deferred}").status == 404
     assert page.goto(f"{origin}/de/services").status == 404
 
     assert not errors, errors

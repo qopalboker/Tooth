@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { sectionCopy, type Section } from "../public-content";
 import { approvedPaths, publicMetadata, publicUrl } from "../public-seo";
 
-const footerSections = ["faq", "articles", "contact", "privacy", "terms"] satisfies Section[];
+const footerSections = ["faq", "contact", "privacy", "terms"] satisfies Section[];
 
 const copy = {
   fa: {

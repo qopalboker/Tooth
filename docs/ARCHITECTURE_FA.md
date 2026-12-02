@@ -8,6 +8,7 @@
 - Go Modular Monolith با رابط‌های ماژولی، PostgreSQL منبع حقیقت، Redis برای کش/صف/محدودسازی و S3-compatible خصوصی برای پیوست. Compose توسعه شامل site، staff، api، worker، PostgreSQL، Redis، MinIO و Nginx است. در مسیر استاندارد فقط Nginx منتشر می‌شود و سرویس‌های دیگر روی شبکه خصوصی‌اند.
 - Staging با داده ساختگی، Secret محیط و Merchant آزمایشی آماده می‌شود. QA و Restore روی Staging، سپس UAT و اجازه صریح Go-live، سپس ارتقای همان Image تغییرناپذیر و smoke مجاز Production. Migration job یک‌باره و Rollback قابل آزمون‌اند.
 - مرزهای دامنه: identity، patients/staff access، پرونده و کامنت، conversations/messages/attachments، availability/appointments، payments/عودت دستی، تنظیم نام بانک‌ها، notifications و audit. دفتر مالی فقط موضوع ارزیابی فنی است. سایت عمومی و SEO در MVP هستند و تحلیل و ردیابی طبق OD-16 به نسخه بعدی موکول شده‌اند.
+- محتوای سایت و Landing Page استاتیک و در سورس کد نسخه‌بندی‌شده است. Superadmin تنها فرآیندهای عملیاتی مصوب را مدیریت می‌کند. API و دیتابیس مدیریت محتوای سایت وجود ندارند. بلاگ دامنه مستقلی برای آینده است. [الحاقیه مرجع](../reference/PRODUCT_REFERENCE_PHASE_03_ADDENDUM_FA.md)
 
 ## مشاوره، هویت و گفتگو
 

@@ -62,16 +62,6 @@ export const publicSections = {
       ],
     },
   },
-  articles: {
-    fa: {
-      title: "مقالات",
-      description: "هنوز مقاله‌ای منتشر نشده است.",
-    },
-    en: {
-      title: "Articles",
-      description: "No articles have been published yet.",
-    },
-  },
   contact: {
     fa: {
       title: "تماس با مطب",
