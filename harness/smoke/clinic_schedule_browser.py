@@ -24,7 +24,13 @@ def exercise(browser, origin, username, password):
         expect(page.get_by_text("Hours are in Tehran time.", exact=False)).to_be_visible()
         duration = page.get_by_label("Default appointment duration (minutes)")
         expect(duration).to_have_value("60")
-        duration.fill("75")
+        assert duration.locator("option").evaluate_all("(options) => options.map(option => option.value)") == [
+            "30", "45", "60", "90", "120"
+        ]
+        expect(page.get_by_text("Start interval (minutes)", exact=True)).to_be_visible()
+        expect(page.get_by_text("Simultaneous bookings per doctor", exact=True)).to_be_visible()
+        expect(page.get_by_text("Booking horizon (days)", exact=True)).to_be_visible()
+        duration.select_option("45")
         monday = page.get_by_role("group", name="Monday", exact=True)
         for start, end in [("09:00", "12:00"), ("13:00", "18:00")]:
             monday.get_by_role("button", name="Add working period").click()
@@ -55,17 +61,17 @@ def exercise(browser, origin, username, password):
         expect(form.get_by_role("status")).to_have_text("Schedule saved.")
         assert len(requests) == 2 and requests[0] == requests[1]
         page.reload()
-        expect(duration).to_have_value("75")
+        expect(duration).to_have_value("45")
         expect(monday.get_by_label("Start", exact=True)).to_have_count(2)
         expect(page.get_by_label("Date", exact=True)).to_have_value("2027-03-21")
 
         duration_fa = stale.get_by_label("مدت پیش‌فرض نوبت (دقیقه)")
-        duration_fa.fill("90")
+        duration_fa.select_option("90")
         save_fa = stale.get_by_role("button", name="ذخیره برنامه")
         save_fa.click()
         expect(form_fa.get_by_role("alert")).to_contain_text("برنامه تغییر کرده است")
         stale.reload()
-        expect(duration_fa).to_have_value("75")
+        expect(duration_fa).to_have_value("45")
         saturday = stale.get_by_role("group", name="شنبه", exact=True)
         saturday.get_by_role("button", name="افزودن بازه کاری").click()
         saturday.get_by_label("شروع", exact=True).fill("۰۹:۰۰")

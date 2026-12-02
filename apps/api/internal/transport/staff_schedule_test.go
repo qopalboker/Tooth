@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestStaffClinicSchedule(t *testing.T) {
 	patientHost := identityTestClient{t, router, testPatientOrigin}
 	const path = "/staff/calendar/schedule"
 	const body = `{
-		"version":1,"default_duration_minutes":75,
+		"version":1,"default_duration_minutes":45,
 		"rules":[{"weekday":6,"windows":[{"start":"14:00","end":"18:00"},{"start":"08:00","end":"12:30"}]}],
 		"exceptions":[{"date":"2027-03-21","windows":[]},{"date":"2027-03-22","windows":[{"start":"20:00","end":"24:00"}]}]
 	}`
@@ -77,6 +78,8 @@ func TestStaffClinicSchedule(t *testing.T) {
 	}
 	initial := get()
 	if initial.Version != 1 || initial.DefaultDurationMinutes != 60 || initial.TimeZone != "Asia/Tehran" ||
+		initial.SlotIntervalMinutes != 30 || initial.CapacityPerDoctor != 1 || initial.BookingHorizonDays != 30 ||
+		!slices.Equal(initial.AllowedDurationMinutes, []int{30, 45, 60, 90, 120}) ||
 		initial.UpdatedAt != nil || initial.Rules == nil || len(initial.Rules) != 0 ||
 		initial.Exceptions == nil || len(initial.Exceptions) != 0 {
 		t.Fatalf("unexpected initial schedule: %+v", initial)
@@ -90,14 +93,15 @@ func TestStaffClinicSchedule(t *testing.T) {
 		strings.Replace(body, `"weekday":6,`, "", 1),
 		strings.Replace(body, `"weekday":6`, `"weekday":7`, 1),
 		strings.Replace(body, `"windows":[]`, `"windows":null`, 1),
-		strings.Replace(body, `"default_duration_minutes":75`, `"default_duration_minutes":0`, 1),
+		strings.Replace(body, `"default_duration_minutes":45`, `"default_duration_minutes":0`, 1),
+		strings.Replace(body, `"default_duration_minutes":45`, `"default_duration_minutes":75`, 1),
 	} {
 		staff.do("PUT", path, input, key, admin, 422)
 	}
 	staff.do("PUT", path, strings.Replace(body, `"version":1`, `"version":1,"capacity":1`, 1), key, admin, 400)
 	response := staff.do("PUT", path, body, key, admin, 200)
 	saved := readTestJSON[calendar.Schedule](t, response)
-	if saved.Version != 2 || saved.DefaultDurationMinutes != 75 || saved.UpdatedAt == nil ||
+	if saved.Version != 2 || saved.DefaultDurationMinutes != 45 || saved.UpdatedAt == nil ||
 		!strings.Contains(response.Body.String(), "+03:30") ||
 		len(saved.Rules) != 1 || len(saved.Rules[0].Windows) != 2 || saved.Rules[0].Windows[0].Start != "08:00" ||
 		len(saved.Exceptions) != 2 || len(saved.Exceptions[0].Windows) != 0 || saved.Exceptions[0].Windows == nil ||
@@ -107,7 +111,7 @@ func TestStaffClinicSchedule(t *testing.T) {
 	if current := get(); current.Version != saved.Version || !current.UpdatedAt.Equal(*saved.UpdatedAt) {
 		t.Fatalf("GET did not return the saved revision: %+v", current)
 	}
-	modified := strings.Replace(body, `"default_duration_minutes":75`, `"default_duration_minutes":90`, 1)
+	modified := strings.Replace(body, `"default_duration_minutes":45`, `"default_duration_minutes":90`, 1)
 	staff.do("PUT", path, modified, key, admin, 409)
 	staff.do("PUT", path, modified, "staff-schedule-stale-001", admin, 409)
 
@@ -120,7 +124,7 @@ func TestStaffClinicSchedule(t *testing.T) {
 	for i, requestKey := range []string{"staff-schedule-race-first", "staff-schedule-race-second"} {
 		go func() {
 			update := calendar.Update{
-				Version: 2, DefaultDurationMinutes: 45 + i,
+				Version: 2, DefaultDurationMinutes: 90 + 30*i,
 				Rules: []calendar.Rule{}, Exceptions: []calendar.Exception{},
 			}
 			<-start

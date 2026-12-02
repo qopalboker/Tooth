@@ -16,6 +16,15 @@ import (
 
 const timezone = "Asia/Tehran"
 
+const (
+	slotIntervalMinutes    = 30
+	capacityPerDoctor      = 1
+	bookingHorizonDays     = 30
+	defaultDurationMinutes = 60
+)
+
+var allowedDurations = []int{30, 45, 60, 90, 120}
+
 type Window struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
@@ -40,8 +49,12 @@ type Update struct {
 
 type Schedule struct {
 	Update
-	TimeZone  string     `json:"time_zone"`
-	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	TimeZone               string     `json:"time_zone"`
+	SlotIntervalMinutes    int        `json:"slot_interval_minutes"`
+	CapacityPerDoctor      int        `json:"capacity_per_doctor"`
+	BookingHorizonDays     int        `json:"booking_horizon_days"`
+	AllowedDurationMinutes []int      `json:"allowed_duration_minutes"`
+	UpdatedAt              *time.Time `json:"updated_at,omitempty"`
 }
 
 type Service struct {
@@ -64,8 +77,25 @@ func (s *Service) Get(ctx context.Context, session string) (Schedule, error) {
 	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.CalendarManage); err != nil {
 		return Schedule{}, err
 	}
-	return s.scan(s.db.QueryRowContext(ctx, `SELECT `+scheduleColumns+`
+	return s.current(ctx, s.db)
+}
+
+type queryRower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *Service) current(ctx context.Context, db queryRower) (Schedule, error) {
+	schedule, err := s.scan(db.QueryRowContext(ctx, `SELECT `+scheduleColumns+`
 		FROM clinic_schedule_revisions ORDER BY version DESC LIMIT 1`))
+	if err != nil {
+		return Schedule{}, err
+	}
+	// Older revisions may have used a duration that OD-05 now disallows.
+	// Keep their history and idempotent replay intact.
+	if !slices.Contains(allowedDurations, schedule.DefaultDurationMinutes) {
+		schedule.DefaultDurationMinutes = defaultDurationMinutes
+	}
+	return schedule, nil
 }
 
 func (s *Service) Save(ctx context.Context, session, key string, update Update) (Schedule, error) {
@@ -109,6 +139,10 @@ func (s *Service) Save(ctx context.Context, session, key string, update Update) 
 		return Schedule{}, err
 	}
 
+	if !slices.Contains(allowedDurations, update.DefaultDurationMinutes) {
+		return Schedule{}, identity.ErrInvalid
+	}
+
 	var current int64
 	if err := tx.QueryRowContext(ctx, `SELECT max(version) FROM clinic_schedule_revisions`).Scan(&current); err != nil {
 		return Schedule{}, err
@@ -130,7 +164,10 @@ func (s *Service) Save(ctx context.Context, session, key string, update Update) 
 }
 
 func (s *Service) scan(row *sql.Row) (Schedule, error) {
-	schedule := Schedule{TimeZone: timezone}
+	schedule := Schedule{
+		TimeZone: timezone, SlotIntervalMinutes: slotIntervalMinutes, CapacityPerDoctor: capacityPerDoctor,
+		BookingHorizonDays: bookingHorizonDays, AllowedDurationMinutes: slices.Clone(allowedDurations),
+	}
 	var rules, exceptions []byte
 	if err := row.Scan(&schedule.Version, &schedule.DefaultDurationMinutes, &rules, &exceptions, &schedule.UpdatedAt); err != nil {
 		return Schedule{}, err

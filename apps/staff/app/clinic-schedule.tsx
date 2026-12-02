@@ -11,7 +11,14 @@ type ScheduleUpdate = {
   rules: { weekday: number; windows: OfficeWindow[] }[];
   exceptions: DateException[];
 };
-export type ClinicSchedule = ScheduleUpdate & { time_zone: string; updated_at?: string };
+export type ClinicSchedule = ScheduleUpdate & {
+  time_zone: string;
+  slot_interval_minutes: number;
+  capacity_per_doctor: number;
+  booking_horizon_days: number;
+  allowed_duration_minutes: number[];
+  updated_at?: string;
+};
 
 const weekdays = {
   fa: ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"],
@@ -129,14 +136,27 @@ export function ClinicScheduleForm({ locale, csrf, initial }: { locale: Locale; 
     <h2 className="text-xl font-semibold" id="clinic-schedule-heading">{fa ? "برنامه کاری مطب" : "Clinic schedule"}</h2>
     <p>{fa ? "ساعت‌ها به وقت تهران هستند. برای استراحت، بین دو بازه کاری فاصله بگذارید."
       : "Hours are in Tehran time. Leave a gap between working periods for a break."}</p>
+    <dl className="grid gap-3 sm:grid-cols-3">
+      {[
+        [fa ? "فاصله شروع نوبت‌ها (دقیقه)" : "Start interval (minutes)", initial.slot_interval_minutes],
+        [fa ? "ظرفیت هم‌زمان هر پزشک" : "Simultaneous bookings per doctor", initial.capacity_per_doctor],
+        [fa ? "افق رزرو (روز)" : "Booking horizon (days)", initial.booking_horizon_days],
+      ].map(([label, value]) => <div key={label}>
+        <dt>{label}</dt>
+        <dd className="font-semibold">{Number(value).toLocaleString(fa ? "fa-IR" : "en-GB")}</dd>
+      </div>)}
+    </dl>
     <form className="grid gap-4" method="post" onSubmit={(event) => void save(event)}>
       <fieldset disabled={busy} className="grid min-w-0 gap-5">
         <label className="grid max-w-xs gap-1 font-medium">
           {fa ? "مدت پیش‌فرض نوبت (دقیقه)" : "Default appointment duration (minutes)"}
-          <input className={input} type="number" dir="ltr" value={draft.default_duration_minutes || ""}
-            min={1} max={1440} required onChange={(event) => setDraft((current) => ({
+          <select className={input} value={draft.default_duration_minutes}
+            onChange={(event) => setDraft((current) => ({
               ...current, default_duration_minutes: Number(event.target.value),
-            }))} />
+            }))}>
+            {initial.allowed_duration_minutes.map((minutes) =>
+              <option key={minutes} value={minutes}>{minutes.toLocaleString(fa ? "fa-IR" : "en-GB")}</option>)}
+          </select>
         </label>
         <div className="grid gap-2">
           <h3 className="font-semibold">{fa ? "ساعات کاری هفته" : "Weekly working hours"}</h3>
