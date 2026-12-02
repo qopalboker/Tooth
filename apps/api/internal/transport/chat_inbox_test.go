@@ -83,10 +83,11 @@ func TestConversationInboxAndBlock(t *testing.T) {
 
 	const inbox = "/staff/conversations"
 	firstStaff := inbox + "/" + first
+	staff.do("GET", inbox, "", "", admin, 403)
+	staff.do("GET", firstStaff, "", "", admin, 403)
+	staff.do("GET", inbox+"/unread-count", "", "", admin, 403)
+	staff.do("PUT", firstStaff+"/read", `{"through_seq":1}`, "", admin, 403)
 	for _, headers := range []map[string]string{assistant, secretary, admin} {
-		staff.do("GET", inbox, "", "", headers, 403)
-		staff.do("GET", firstStaff, "", "", headers, 403)
-		staff.do("PUT", firstStaff+"/read", `{"through_seq":1}`, "", headers, 403)
 		staff.do("POST", firstStaff+"/close", `{"version":1}`, "inbox-reject-staff-close-key", headers, 403)
 	}
 	patient.do("GET", "/patient/conversations/"+first, "", "", otherPatient, 404)
@@ -118,6 +119,92 @@ func TestConversationInboxAndBlock(t *testing.T) {
 	var readEvents int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM outbox_events WHERE kind='conversation.read.changed'`).Scan(&readEvents); err != nil || readEvents != 1 {
 		t.Fatalf("unexpected read events: %d %v", readEvents, err)
+	}
+
+	assignees := readTestJSON[struct{ Items []chat.Assignee }](t, staff.do("GET", inbox+"/assignees", "", "", admin, 200))
+	if len(assignees.Items) != 4 {
+		t.Fatalf("unexpected eligible staff count: %d", len(assignees.Items))
+	}
+	staffIDs := map[string]string{}
+	for _, item := range assignees.Items {
+		staffIDs[item.Username] = item.ID
+	}
+	var adminID string
+	if err := db.QueryRowContext(ctx, `SELECT id FROM staff_accounts WHERE role='superadmin'`).Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	doctorID, assistantID, secretaryID := staffIDs["inbox-doctor-one"], staffIDs["inbox-assistant"], staffIDs["inbox-secretary"]
+	assign := func(path, target, key string, headers map[string]string, status int) {
+		t.Helper()
+		result := staff.do("PUT", path+"/assignee", fmt.Sprintf(`{"assignee_id":%q}`, target), key, headers, status)
+		if status == 204 && result.Body.Len() != 0 {
+			t.Fatal("assignment exposed a conversation projection")
+		}
+	}
+	assign(firstStaff, adminID, "inbox-invalid-assignee", doctor, 422)
+	assign(firstStaff, id, "inbox-patient-assignee", doctor, 422)
+	assign(firstStaff, assistantID, "inbox-no-staff-session", patientHeaders, 401)
+	actors := []struct {
+		headers    map[string]string
+		actorID    string
+		assignment string
+		next       string
+	}{
+		{doctor, doctorID, first, assistantID},
+		{assistant, assistantID, second, secretaryID},
+		{secretary, secretaryID, third, assistantID},
+		{admin, adminID, first, secretaryID},
+	}
+	for _, actor := range actors {
+		path := inbox + "/" + actor.assignment
+		initial := "inbox-assign-initial-" + actor.actorID
+		assign(path, doctorID, initial, actor.headers, 204)
+		assign(path, actor.next, "inbox-assign-change-"+actor.actorID, actor.headers, 204)
+		assign(path, doctorID, initial, actor.headers, 204)
+		assign(path, actor.next, initial, actor.headers, 409)
+		var before, after string
+		var occurred time.Time
+		if err := db.QueryRowContext(ctx, `SELECT previous_assignee_id, assignee_id, occurred_at
+			FROM conversation_assignment_history WHERE conversation_id=$1 AND actor_id=$2 ORDER BY id DESC LIMIT 1`,
+			actor.assignment, actor.actorID).Scan(&before, &after, &occurred); err != nil ||
+			before != doctorID || after != actor.next || occurred.IsZero() {
+			t.Fatalf("invalid assignment history: %q %q %s %v", before, after, occurred, err)
+		}
+	}
+	var changes int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM conversation_assignment_history`).Scan(&changes); err != nil || changes != 8 {
+		t.Fatalf("unexpected assignment history length: %d %v", changes, err)
+	}
+	var initial *string
+	if err := db.QueryRowContext(ctx, `SELECT previous_assignee_id FROM conversation_assignment_history
+		WHERE conversation_id=$1 ORDER BY id LIMIT 1`, first).Scan(&initial); err != nil || initial != nil {
+		t.Fatalf("initial assignment should have no previous owner: %v %v", initial, err)
+	}
+	for _, headers := range []map[string]string{doctor, assistant, secretary} {
+		list := readTestJSON[chat.Conversations](t, staff.do("GET", inbox, "", "", headers, 200))
+		if len(list.Items) != 4 {
+			t.Fatal("assignment restricted the staff inbox")
+		}
+		for _, item := range list.Items {
+			if item.ID == first && (item.AssigneeID != secretaryID || item.AssigneeName != "inbox-secretary") {
+				t.Fatalf("incorrect assignee in inbox: %+v", item)
+			}
+		}
+		detail := readTestJSON[chat.Conversation](t, staff.do("GET", firstStaff, "", "", headers, 200))
+		if detail.AssigneeID != secretaryID || detail.Description == "" {
+			t.Fatal("staff detail is missing the assignee or consultation content")
+		}
+	}
+	if unread(doctor) != 3 || unread(assistant) != 4 || unread(secretary) != 4 {
+		t.Fatal("assignment changed a staff member's read state")
+	}
+	staff.do("PUT", firstStaff+"/read", `{"through_seq":1}`, "", assistant, 200)
+	if unread(assistant) != 3 || unread(secretary) != 4 || unread(secondDoctor) != 4 {
+		t.Fatal("reading as an assistant changed another staff member's cursor")
+	}
+	patientDetail := patient.do("GET", "/patient/conversations/"+first, "", "", patientHeaders, 200)
+	if strings.Contains(patientDetail.Body.String(), "assignee") {
+		t.Fatal("assignment data appeared in a patient response")
 	}
 
 	for range 2 {

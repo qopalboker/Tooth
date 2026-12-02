@@ -191,8 +191,12 @@ func TestPrivateAttachments(t *testing.T) {
 	c.do("GET", content, "", "", map[string]string{"Cookie": owner["Cookie"], "Range": "bytes=0-7"}, 206)
 	c.do("GET", content, "", "", map[string]string{"Cookie": owner["Cookie"], "Range": "bytes=0-7,8-12"}, 416)
 	for _, headers := range []map[string]string{assistant, secretary} {
-		staff.do("GET", "/staff/attachments/"+initial.ID+"/content", "", "", headers, 403)
+		staff.do("GET", "/staff/conversations/"+conversation+"/attachments", "", "", headers, 200)
+		staff.do("GET", "/staff/attachments/"+initial.ID+"/content", "", "", headers, 200)
 	}
+	admin := map[string]string{"Cookie": staffCookie + "=" + adminSession}
+	staff.do("GET", "/staff/conversations/"+conversation+"/attachments", "", "", admin, 403)
+	staff.do("GET", "/staff/attachments/"+initial.ID+"/content", "", "", admin, 403)
 	staff.do("GET", "/staff/attachments/"+initial.ID+"/content", "", "", doctor, 200)
 	record := "/staff/patients/" + patientID + "/attachments"
 	staff.do("GET", record, "", "", assistant, 403)
@@ -201,8 +205,8 @@ func TestPrivateAttachments(t *testing.T) {
 		t.Fatal("authorized patient record did not show the linked files")
 	}
 	var downloads int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM patient_staff_activity WHERE action='attachment_downloaded'`).Scan(&downloads); err != nil || downloads != 1 {
-		t.Fatal("authorized doctor download did not create its audit entry")
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM patient_staff_activity WHERE action='attachment_downloaded'`).Scan(&downloads); err != nil || downloads != 3 {
+		t.Fatal("authorized staff downloads did not create their audit entries")
 	}
 
 	var object string

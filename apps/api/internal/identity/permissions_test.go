@@ -11,6 +11,9 @@ func TestStaffPermissionMatrix(t *testing.T) {
 		roles []Role
 	}{
 		{PatientReadBase, []Role{Doctor, Superadmin}},
+		{ConversationRead, []Role{Doctor, Assistant, Secretary}},
+		{MessageSend, []Role{Doctor, Assistant, Secretary}},
+		{ConversationAssign, []Role{Doctor, Assistant, Secretary, Superadmin}},
 		{PatientBlock, []Role{Doctor, Assistant, Secretary, Superadmin}},
 		{VisitMark, []Role{Doctor, Assistant, Secretary}},
 		{NoteRead, []Role{Doctor, Assistant, Secretary, Superadmin}},

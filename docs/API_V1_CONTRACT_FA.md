@@ -37,6 +37,8 @@
 |---|---|---|
 | POST /patient/consultations | P+؛ tooth_selection، tooth_ids، issue_type، شرح/رضایت مصوب → ConsultationOutcome | K؛ created یا redirected؛ در ایجاد واقعی `conversation.created`. ایجاد و هدایت متنی در CHAT-001 و اتصال پیوست در CHAT-004 است. |
 | GET /{realm}/conversations و GET /{realm}/conversations/{id} | P مالک حتی مسدود یا S با scope → لیست/نمای Conversation | فیلتر status، cursor؛ عنوان و آخرین زمان فقط در scope. |
+| GET /staff/conversations/assignees | S با `conversation.assign`؛ حساب‌های فعال پزشک، دستیار و منشی | فقط شناسه، نام کاربری و نقش گزینه‌ها. |
+| PUT /staff/conversations/{id}/assignee | S با `conversation.assign`؛ `assignee_id` → `204` | K در scope کارمند و گفتگو. تغییر واقعی سابقه و `conversation.assignment.changed` ایجاد می‌کند. خروجی بدون اطلاعات گفتگو است. |
 | GET /{realm}/conversations/{id}/messages | P مالک یا S دارای read → تاریخچه بر اساس seq/cursor | بازیابی از PostgreSQL؛ Reply/attachment فقط در scope؛ صفحه کلاینت بر مبنای seq ادغام می‌شود. |
 | POST /{realm}/conversations/{id}/messages | P+ مالک یا S با send مجاز → MessageOutcome | K معادل client_message_id؛ تولید message.created و در بازگشایی واقعی conversation.reopened. اگر redirect، پیام ثبت نمی‌شود و کلاینت draft را برای مقصد نگه می‌دارد. |
 | PUT /{realm}/conversations/{id}/read | P مالک یا S با read → through_seq جاری و badge actor | مقدار یکنواخت max؛ conversation.read.changed فقط در صورت پیشرفت به actor خودش. |
@@ -46,9 +48,9 @@
 | PUT /{realm}/uploads/{id}/content | actor احرازشده و مجوز موقت bind شده، stream → 202 آماده پس از اعتبارسنجی | محدودیت بایت، تشخیص MIME از محتوا و staging خصوصی. برای پیوست لندینگ احراز OTP و scope بیمار و گفتگو پیش‌شرط هر آپلود است. |
 | GET /{realm}/uploads/{id} | فقط همان بارگذار و scope فعال → وضعیت آپلود | pending/ready؛ مهلت منقضی یا بارگذار دیگر رد می‌شود. |
 | POST /patient/conversations/{id}/initial-attachments | P+ مالک؛ `attachment_ids` مرتب، ۱ تا ۱۰ شناسه یکتای آماده همان گفتگو → فهرست پیوست‌ها | K برابر کلید ثبت موفق با outcome=created. اتصال دسته اتمیک است. هدایت به گفتگوی موجود مجوز اتصال پیوست اولیه نمی‌دهد. |
-| GET /{realm}/conversations/{id}/attachments | مالک بیمار یا کارکنان با `attachment.read` و scope → پیوست‌های اولیه متصل | فایل آماده و متصل‌نشده در فهرست یا دانلود قابل مشاهده نیست. |
+| GET /{realm}/conversations/{id}/attachments | مالک بیمار یا کارکنان با `conversation.read` → پیوست‌های اولیه متصل | فایل آماده و متصل‌نشده در فهرست یا دانلود قابل مشاهده نیست. |
 | GET /staff/patients/{id}/attachments | S با `attachment.read` و scope → فهرست صفحه‌بندی فایل‌های متصل پرونده | Cursor به بیمار محدود است. |
-| GET /{realm}/attachments/{id}/content | P مالک یا S با attachment.read و رابطه → stream خصوصی | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
+| GET /{realm}/attachments/{id}/content | P مالک یا S با `conversation.read` → stream خصوصی برای فایل متصل به گفتگو | reauthorize هر بار، بدون public URL؛ Audit خواندن حساس مطابق سیاست. |
 | GET، POST /staff/patients/{id}/notes | همه چهار نقش؛ POST با `text` و پاسخ `201 Note` با `version` | K برای POST؛ فهرست فقط کامنت‌های جاری. retry پس از ویرایش نسخه جاری و پس از حذف `404` برمی‌گرداند. |
 | PATCH /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ `{text,version}` → `200 Note` با نسخه جدید | K,V. retry ویرایش موفق تا ۲۴ ساعت و تا وقتی نسخه نتیجه جاری است همان نتیجه را می‌دهد. بعد از ویرایش بعدی `409 stale_version` و بعد از حذف `404`. |
 | DELETE /staff/patients/{id}/notes/{note_id} | فقط سوپرادمین؛ نسخه از `If-Match: "2"` → `204` | K,V. retry با همان کلید و نسخه تا ۲۴ ساعت `204` است. پس از حذف، درخواست با کلید تازه `404` است. |

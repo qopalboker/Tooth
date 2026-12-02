@@ -124,13 +124,13 @@ type readActor struct {
 	staff     identity.Staff
 }
 
-func (s *Service) reader(ctx context.Context, actor Actor) (readActor, error) {
+func (s *Service) reader(ctx context.Context, actor Actor, capability identity.Capability) (readActor, error) {
 	switch actor.Realm {
 	case "patient":
 		patient, err := s.accounts.PatientSession(ctx, actor.Session)
 		return readActor{patientID: patient.ID}, err
 	case "staff":
-		staff, err := s.accounts.AuthorizeStaff(ctx, actor.Session, identity.AttachmentRead)
+		staff, err := s.accounts.AuthorizeStaff(ctx, actor.Session, capability)
 		return readActor{staff: staff}, err
 	default:
 		return readActor{}, identity.ErrForbidden
@@ -138,7 +138,7 @@ func (s *Service) reader(ctx context.Context, actor Actor) (readActor, error) {
 }
 
 func (s *Service) ListInitial(ctx context.Context, actor Actor, id string) (Attachments, error) {
-	reader, err := s.reader(ctx, actor)
+	reader, err := s.reader(ctx, actor, identity.ConversationRead)
 	if err != nil {
 		return Attachments{}, err
 	}
@@ -161,7 +161,7 @@ func (s *Service) ListPatientRecord(ctx context.Context, actor Actor, patientID,
 	if actor.Realm != "staff" {
 		return Attachments{}, identity.ErrForbidden
 	}
-	if _, err := s.reader(ctx, actor); err != nil {
+	if _, err := s.reader(ctx, actor, identity.AttachmentRead); err != nil {
 		return Attachments{}, err
 	}
 	if !identity.ValidID(patientID) {

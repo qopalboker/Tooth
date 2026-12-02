@@ -55,10 +55,45 @@ func (h identityHTTP) patientConversation(w http.ResponseWriter, r *http.Request
 
 func (h identityHTTP) staffChatRoutes(r chi.Router) {
 	r.Get("/conversations", h.staffConversations)
+	r.Get("/conversations/assignees", h.conversationAssignees)
 	r.Get("/conversations/unread-count", h.staffUnreadConversations)
 	r.Get("/conversations/{id}", h.staffConversation)
+	r.Put("/conversations/{id}/assignee", h.assignConversation)
 	r.Put("/conversations/{id}/read", h.readForStaff)
 	r.Post("/conversations/{id}/close", h.closeConversation("staff"))
+}
+
+func (h identityHTTP) conversationAssignees(w http.ResponseWriter, r *http.Request) {
+	items, err := h.chat.Assignees(r.Context(), identityCookie(r, staffCookie))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, map[string][]chat.Assignee{"items": items})
+}
+
+func (h identityHTTP) assignConversation(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	if !identity.ValidToken(session) {
+		identityError(w, identity.ErrUnauthenticated)
+		return
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) {
+		return
+	}
+	key := identityKey(w, r)
+	var input struct {
+		AssigneeID string `json:"assignee_id"`
+	}
+	if key == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	if err := h.chat.Assign(r.Context(), session, chi.URLParam(r, "id"), input.AssigneeID, key); err != nil {
+		identityError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h identityHTTP) staffConversations(w http.ResponseWriter, r *http.Request) {

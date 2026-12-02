@@ -15,10 +15,11 @@ const (
 	MessageSend        Capability = "message.send"
 	BookingCreate      Capability = "booking.create"
 
-	AttachmentRead    Capability = "attachment.read"
-	AttachmentUpload  Capability = "attachment.upload"
-	ConversationRead  Capability = "conversation.read"
-	ConversationClose Capability = "conversation.close"
+	AttachmentRead     Capability = "attachment.read"
+	AttachmentUpload   Capability = "attachment.upload"
+	ConversationRead   Capability = "conversation.read"
+	ConversationClose  Capability = "conversation.close"
+	ConversationAssign Capability = "conversation.assign"
 
 	PatientReadBase Capability = "patient.read.base"
 	PatientBlock    Capability = "patient.block"
@@ -35,10 +36,10 @@ const (
 var ErrAccountBlocked = errors.New("account_blocked")
 
 var staffPolicy = map[Role][]Capability{
-	Doctor:     {AttachmentRead, AttachmentUpload, ConversationRead, ConversationClose, PatientReadBase, PatientBlock, VisitMark, NoteRead, NoteCreate, RequestManage},
-	Assistant:  {PatientBlock, VisitMark, NoteRead, NoteCreate},
-	Secretary:  {PatientBlock, VisitMark, NoteRead, NoteCreate},
-	Superadmin: {PatientReadBase, PatientBlock, NoteRead, NoteCreate, NoteManage, StaffManage, CalendarManage, BankManage},
+	Doctor:     {AttachmentRead, AttachmentUpload, ConversationRead, ConversationClose, ConversationAssign, MessageSend, PatientReadBase, PatientBlock, VisitMark, NoteRead, NoteCreate, RequestManage},
+	Assistant:  {ConversationRead, ConversationAssign, MessageSend, PatientBlock, VisitMark, NoteRead, NoteCreate},
+	Secretary:  {ConversationRead, ConversationAssign, MessageSend, PatientBlock, VisitMark, NoteRead, NoteCreate},
+	Superadmin: {ConversationAssign, PatientReadBase, PatientBlock, NoteRead, NoteCreate, NoteManage, StaffManage, CalendarManage, BankManage},
 }
 
 func (account Staff) Capabilities() []Capability {

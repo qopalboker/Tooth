@@ -3,6 +3,7 @@
 import { ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ConversationAssignment } from "./conversation-assignment";
 
 type Conversation = {
   id: string;
@@ -15,6 +16,8 @@ type Conversation = {
   tooth_ids?: number[];
   last_patient_seq?: number;
   unread?: boolean;
+  assignee_id?: string;
+  assignee_name?: string;
 };
 
 const copy = {
@@ -25,6 +28,7 @@ const copy = {
     denied: "دسترسی به محتوای گفتگو برای حساب شما فعال نیست.", empty: "گفت‌وگویی برای نمایش وجود ندارد.",
     failed: "دریافت گفتگو ناموفق بود.", readFailed: "ثبت وضعیت خواندن ناموفق بود.",
     loading: "در حال دریافت گفتگو…", unknown: "دندان نامشخص", retry: "تلاش دوباره",
+    assignee: "مسئول اصلی", unassigned: "تعیین نشده",
   },
   en: {
     list: "Inbox", active: "Active", closed: "Closed", all: "All statuses", filter: "Conversation status",
@@ -33,6 +37,7 @@ const copy = {
     denied: "This account does not have access to chat content.", empty: "There are no conversations to display.",
     failed: "Could not load the conversation.", readFailed: "Could not update read status.",
     loading: "Loading conversations…", unknown: "Tooth unknown", retry: "Try again",
+    assignee: "Primary assignee", unassigned: "Unassigned",
   },
 };
 
@@ -68,8 +73,9 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
   return <span className="ms-1 rounded-full bg-sage px-2 text-sm" aria-label={`${count} ${label}`}>{count}</span>;
 }
 
-export function StaffChat({ locale, csrf, canClose, patientID, conversationID }: {
-  locale: Locale; csrf: string; canClose: boolean; patientID?: string; conversationID?: string;
+export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, patientID, conversationID }: {
+  locale: Locale; csrf: string; canClose: boolean; canAssign?: boolean; canReadRecord?: boolean;
+  patientID?: string; conversationID?: string;
 }) {
   const text = copy[locale];
   const base = `/${locale}/chat`;
@@ -169,6 +175,7 @@ export function StaffChat({ locale, csrf, canClose, patientID, conversationID }:
       <ul className="space-y-2">{rows.map((entry) => <li key={entry.id}>
         <Link className="control focus-ring flex w-full flex-wrap justify-between gap-2 text-start" href={`${base}/${entry.id}`}>
           <bdi>{entry.title}</bdi><span>{entry.unread ? `${text.unread} · ` : ""}{text[entry.status]}</span>
+          <span className="w-full text-sm">{text.assignee} · <bdi>{entry.assignee_name ?? text.unassigned}</bdi></span>
         </Link>
       </li>)}</ul>
       {next && !error && <button className="control focus-ring" disabled={loading} onClick={() => {
@@ -178,9 +185,12 @@ export function StaffChat({ locale, csrf, canClose, patientID, conversationID }:
     {current && <article className="surface space-y-3">
       <h2 className="text-xl font-semibold"><bdi>{current.title}</bdi></h2>
       <p>{text[current.status]} · {current.tooth_selection === "unknown" ? text.unknown : <bdi>{current.tooth_ids?.join(", ")}</bdi>}</p>
+      <p>{text.assignee} · <bdi>{current.assignee_name ?? text.unassigned}</bdi></p>
+      {canAssign && <ConversationAssignment locale={locale} csrf={csrf} conversationID={current.id}
+        assigneeID={current.assignee_id} onChange={() => setAttempt((previous) => previous + 1)} />}
       {current.description && <p className="whitespace-pre-wrap break-words" dir="auto">{current.description}</p>}
       <PrivateAttachments locale={locale} realm="staff" scope={{ conversationID: current.id }} />
-      <Link className="control focus-ring" href={`/${locale}/patients/${current.patient_id}`}>{text.record}</Link>
+      {canReadRecord && <Link className="control focus-ring" href={`/${locale}/patients/${current.patient_id}`}>{text.record}</Link>}
       {current.unread && <button className="control focus-ring" disabled={marking} onClick={() => void markAsRead(current)}>
         {text.markRead}
       </button>}

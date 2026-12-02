@@ -11,6 +11,8 @@ export default async function StaffConversationPage({ params }: { params: Promis
   if (!account.capabilities.includes("conversation.read")) notFound();
   return <StaffScreen locale={locale} account={account} tab="chat">
     <StaffChat locale={locale} csrf={account.csrf_token} conversationID={id}
+      canAssign={account.capabilities.includes("conversation.assign")}
+      canReadRecord={account.capabilities.includes("patient.read.base")}
       canClose={account.capabilities.includes("conversation.close")} />
   </StaffScreen>;
 }

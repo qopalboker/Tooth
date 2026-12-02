@@ -23,6 +23,8 @@ type Conversation struct {
 	ToothSelection string    `json:"tooth_selection,omitempty"`
 	ToothIDs       *[]int    `json:"tooth_ids,omitempty"`
 	Description    string    `json:"description,omitempty"`
+	AssigneeID     string    `json:"assignee_id,omitempty"`
+	AssigneeName   string    `json:"assignee_name,omitempty"`
 }
 
 type Conversations struct {

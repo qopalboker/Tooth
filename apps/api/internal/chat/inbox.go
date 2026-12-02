@@ -41,8 +41,9 @@ func (s *Service) StaffConversations(ctx context.Context, session string, filter
 		return Conversations{}, identity.ErrInvalid
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at,c.patient_id,
-			c.last_patient_seq > COALESCE(r.through_seq,0) AS unread
+			c.last_patient_seq > COALESCE(r.through_seq,0) AS unread, COALESCE(a.id::text,''), COALESCE(a.username,'')
 		FROM conversations c LEFT JOIN staff_conversation_reads r ON r.conversation_id=c.id AND r.staff_id=$1
+		LEFT JOIN staff_accounts a ON a.id=c.assignee_id
 		WHERE ($2='' OR c.status=$2) AND ($3='' OR c.patient_id=NULLIF($3,'')::uuid)
 		AND ($4='' OR position(lower($4) in lower(c.title)) > 0 OR c.issue_type=$4)
 		AND (NOT $5::boolean OR c.last_patient_seq > COALESCE(r.through_seq,0))
@@ -58,7 +59,7 @@ func (s *Service) StaffConversations(ctx context.Context, session string, filter
 	for rows.Next() {
 		var item Conversation
 		if err := rows.Scan(&item.ID, &item.IssueType, &item.Title, &item.Status, &item.Version, &item.UpdatedAt,
-			&item.PatientID, &item.Unread); err != nil {
+			&item.PatientID, &item.Unread, &item.AssigneeID, &item.AssigneeName); err != nil {
 			return Conversations{}, err
 		}
 		if len(result.Items) == conversationPageSize {
@@ -81,12 +82,14 @@ func (s *Service) StaffConversation(ctx context.Context, session, id string) (Co
 	var result Conversation
 	var teeth []byte
 	err = s.db.QueryRowContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at,c.tooth_selection,
-			array_to_json(c.tooth_ids),c.description,c.patient_id,c.last_patient_seq,c.last_patient_seq > COALESCE(r.through_seq,0)
+			array_to_json(c.tooth_ids),c.description,c.patient_id,c.last_patient_seq,c.last_patient_seq > COALESCE(r.through_seq,0),
+			COALESCE(a.id::text,''), COALESCE(a.username,'')
 		FROM conversations c LEFT JOIN staff_conversation_reads r ON r.conversation_id=c.id AND r.staff_id=$2
+		LEFT JOIN staff_accounts a ON a.id=c.assignee_id
 		WHERE c.id=$1`, id, actor.ID).
 		Scan(&result.ID, &result.IssueType, &result.Title, &result.Status, &result.Version,
 			&result.UpdatedAt, &result.ToothSelection, &teeth, &result.Description, &result.PatientID,
-			&result.LastPatientSeq, &result.Unread)
+			&result.LastPatientSeq, &result.Unread, &result.AssigneeID, &result.AssigneeName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, identity.ErrNotFound
 	}

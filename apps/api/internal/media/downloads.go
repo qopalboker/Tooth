@@ -24,7 +24,7 @@ type Content struct {
 }
 
 func (s *Service) OpenContent(ctx context.Context, actor Actor, id, rangeHeader string) (Content, error) {
-	reader, err := s.reader(ctx, actor)
+	reader, err := s.reader(ctx, actor, identity.ConversationRead)
 	if err != nil {
 		return Content{}, err
 	}
