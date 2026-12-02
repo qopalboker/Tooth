@@ -91,7 +91,7 @@
 | APT-002 | ۵ — تقویم و پرداخت | [تولید Slot و قفل هم‌زمانی](tasks/APT-002.md) | APT-001, INF-005 | Blocked |
 | APT-003 | ۵ — تقویم و پرداخت | [مجوز مراجعه، انتخاب زمان و دفترچه](tasks/APT-003.md) | CHAT-002, APT-002, SET-002 | Blocked |
 | PAY-001 | ۵ — تقویم و پرداخت | [Zibal Adapter و پرداخت امن](tasks/PAY-001.md) | SET-005, APT-002 | Blocked |
-| APT-004 | ۵ — تقویم و پرداخت | [ایجاد درخواست رزرو آزاد یا دفترچه‌دار](tasks/APT-004.md) | APT-003, PAY-001 | Backlog |
+| APT-004 | ۵ — تقویم و پرداخت | [ایجاد درخواست رزرو آزاد یا دفترچه‌دار](tasks/APT-004.md) | APT-003, PAY-001 | Blocked |
 | APT-005 | ۵ — تقویم و پرداخت | [تأیید، رد، لغو و تغییر نوبت](tasks/APT-005.md) | APT-004, AUTH-003, AUTH-006 | Backlog |
 | PAY-002 | ۵ — تقویم و پرداخت | [گردش عودت دستی و ارزیابی ضرورت Ledger](tasks/PAY-002.md) | APT-005, SET-002 | Backlog |
 | NOTIF-001 | ۵ — تقویم و پرداخت | [اعلان‌ها و یادآوری‌ها](tasks/NOTIF-001.md) | AUTH-001, CHAT-003, APT-005 | Backlog |
