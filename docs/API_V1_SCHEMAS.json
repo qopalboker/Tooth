@@ -43,6 +43,43 @@
       ],
       "additionalProperties": false
     },
+    "ConsultationToothSelection": {
+      "description": "Tooth fields for the authenticated consultation request under OD-22.",
+      "type": "object",
+      "properties": {
+        "tooth_selection": {
+          "enum": ["selected", "unknown"]
+        },
+        "tooth_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "enum": [
+              11, 12, 13, 14, 15, 16, 17, 18,
+              21, 22, 23, 24, 25, 26, 27, 28,
+              31, 32, 33, 34, 35, 36, 37, 38,
+              41, 42, 43, 44, 45, 46, 47, 48
+            ]
+          }
+        }
+      },
+      "required": ["tooth_selection", "tooth_ids"],
+      "if": {
+        "properties": {
+          "tooth_selection": {"const": "unknown"}
+        }
+      },
+      "then": {
+        "properties": {
+          "tooth_ids": {"maxItems": 0}
+        }
+      },
+      "else": {
+        "properties": {
+          "tooth_ids": {"minItems": 1}
+        }
+      }
+    },
     "ConsultationOutcome": {
       "oneOf": [
         {

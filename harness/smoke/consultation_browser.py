@@ -20,11 +20,16 @@ COPY = {
     "fa": ("نام", "نام خانوادگی", "شماره موبایل", "نوع مشکل", "بازبینی فرم", "تأیید و ادامه به کپچا", "توکن آزمایشی کپچا",
            "درخواست کد آزمایشی", "کد ورود آزمایشی", "تأیید کد", "حذف", "انصراف", "شروع دوباره", "اطلاعات و پیوست‌ها پاک شدند"),
 }
+TOOTH_COPY = {
+    "en": ("Permanent teeth", "I don't know which tooth is causing the problem", "Edit form"),
+    "fa": ("دندان‌های دائمی", "نمی‌دانم کدام دندان مشکل دارد", "ویرایش فرم"),
+}
 PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQCjAFAAE/AKjVnUqoAAAAAElFTkSuQmCC")
 
 
 def exercise(context, origin, locale, folder):
     first, last, mobile, issue, review, confirm, captcha, send, otp, verify, remove, cancel, restart, cleared = COPY[locale]
+    teeth, unknown_tooth, edit = TOOTH_COPY[locale]
     page = context.new_page()
     calls = []
     external = []
@@ -103,9 +108,40 @@ def exercise(context, origin, locale, folder):
     page.get_by_label(last, exact=True).fill("Patient")
     page.get_by_label(mobile, exact=True).fill("09000000016")
     page.get_by_label(issue, exact=True).select_option("tooth_pain")
-    page.get_by_role("checkbox", name="11", exact=True).check()
-    page.get_by_role("button", name=review).click()
+    tooth_group = page.get_by_role("group", name=teeth)
+    options = tooth_group.get_by_role("checkbox")
+    permanent_codes = [str(quadrant * 10 + position) for quadrant in range(1, 5) for position in range(1, 9)]
+    expect(options).to_have_count(len(permanent_codes) + 1)
+    for code in permanent_codes:
+        expect(tooth_group.get_by_role("checkbox", name=code, exact=True)).to_be_enabled()
+    unknown = tooth_group.get_by_role("checkbox", name=unknown_tooth, exact=True)
+    tooth = tooth_group.get_by_role("checkbox", name="11", exact=True)
     consent = page.locator('[data-consent-version="consultation-v1"]')
+    page.get_by_role("button", name=review).click()
+    expect(alert).to_be_visible()
+    expect(consent).to_have_count(0)
+    tooth.check()
+    unknown.press("Space")
+    expect(unknown).to_be_checked()
+    expect(tooth).not_to_be_checked()
+    expect(tooth).to_be_disabled()
+    expect(tooth_group.locator("input:checked")).to_have_count(1)
+    expect(tooth_group.locator("input:disabled")).to_have_count(len(permanent_codes))
+    page.get_by_role("button", name=review).click()
+    expect(page.locator("dd").filter(has_text=unknown_tooth)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.get_by_role("button", name=edit).click()
+    expect(unknown).to_be_checked()
+    unknown.uncheck()
+    expect(tooth).to_be_enabled()
+    expect(tooth).not_to_be_checked()
+    if locale == "fa":
+        tooth_group.get_by_role("checkbox", name="21", exact=True).check()
+        tooth.check()
+    else:
+        unknown.check()
+    page.get_by_role("button", name=review).click()
+    expect(page.locator("dd").filter(has_text="11, 21" if locale == "fa" else unknown_tooth)).to_be_visible()
     expect(consent).not_to_be_checked()
     page.get_by_role("button", name=confirm).click()
     expect(page.get_by_label(captcha)).to_have_count(0)
@@ -131,6 +167,8 @@ def exercise(context, origin, locale, folder):
 
     page.get_by_role("button", name=restart).click()
     expect(page.get_by_label(first, exact=True)).to_have_value("")
+    expect(unknown).not_to_be_checked()
+    expect(tooth).not_to_be_checked()
     files.set_input_files(image)
     page.get_by_role("button", name=cancel).click()
     expect(page.get_by_role("status")).to_contain_text(cleared)

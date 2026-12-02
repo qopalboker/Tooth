@@ -8,7 +8,7 @@ const formLifetime = 15 * 60 * 1000;
 const maxFileSize = 50_000_000;
 const maxFiles = 10;
 const consentVersion = "consultation-v1";
-const teeth = [1, 2, 3, 4].map((quadrant) => Array.from({ length: 8 }, (_, position) => quadrant * 10 + position + 1));
+const permanentTeeth = [1, 2, 3, 4].map((quadrant) => Array.from({ length: 8 }, (_, position) => quadrant * 10 + position + 1));
 const issues = {
   tooth_pain: ["درد دندان", "Tooth pain"],
   after_root_canal: ["ناراحتی پس از درمان ریشه", "Discomfort after root canal treatment"],
@@ -17,7 +17,8 @@ const issues = {
 
 const copy = {
   fa: {
-    first: "نام", last: "نام خانوادگی", mobile: "شماره موبایل", teeth: "دندان‌ها", issue: "نوع مشکل",
+    first: "نام", last: "نام خانوادگی", mobile: "شماره موبایل", teeth: "دندان‌های دائمی", issue: "نوع مشکل",
+    unknownTooth: "نمی‌دانم کدام دندان مشکل دارد",
     choose: "انتخاب نوع مشکل", description: "توضیح (اختیاری)", files: "پیوست (اختیاری)",
     fileLimit: "حداکثر ۱۰ فایل، هر فایل تا ۵۰ مگابایت.", remove: "حذف", review: "بازبینی فرم", edit: "ویرایش فرم",
     cancel: "انصراف", restart: "شروع دوباره", confirm: "تأیید و ادامه به کپچا", privacy: "حریم خصوصی",
@@ -29,7 +30,8 @@ const copy = {
     finished: "احراز هویت آزمایشی انجام شد. ثبت گفتگو و پیوست در این پیش‌نمایش در دسترس نیست.",
   },
   en: {
-    first: "First name", last: "Last name", mobile: "Mobile number", teeth: "Teeth", issue: "Concern type",
+    first: "First name", last: "Last name", mobile: "Mobile number", teeth: "Permanent teeth", issue: "Concern type",
+    unknownTooth: "I don't know which tooth is causing the problem",
     choose: "Select a concern", description: "Description (optional)", files: "Attachments (optional)",
     fileLimit: "Up to 10 files, 50 MB each.", remove: "Remove", review: "Review form", edit: "Edit form",
     cancel: "Cancel", restart: "Start again", confirm: "Confirm and continue to CAPTCHA", privacy: "Privacy",
@@ -46,7 +48,19 @@ type Stage = "edit" | "review" | "captcha" | "otp" | "finished" | "expired" | "c
 type Attachment = { file: File; url: string; id: string };
 type Draft = { draft_id: string; draft_credential: string; version: number };
 type Challenge = { challenge_id: string; expires_at: string };
-const emptyFields = { first_name: "", last_name: "", mobile: "", issue: "", description: "", teeth: [] as number[] };
+type ConsultationFields = {
+  first_name: string;
+  last_name: string;
+  mobile: string;
+  issue: string;
+  description: string;
+  tooth_selection: "selected" | "unknown";
+  tooth_ids: number[];
+};
+const emptyFields: ConsultationFields = {
+  first_name: "", last_name: "", mobile: "", issue: "", description: "",
+  tooth_selection: "selected", tooth_ids: [],
+};
 const base = "/api/v1/public/consultation-drafts";
 const control = "control focus-ring text-start";
 
@@ -201,6 +215,7 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
   }
 
   const issue = issues[fields.issue as keyof typeof issues];
+  const unknownTooth = fields.tooth_selection === "unknown";
   return (
     <form method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
       onChangeCapture={() => { if (!deadline) setDeadline(Date.now() + formLifetime); }}
@@ -208,7 +223,10 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
         event.preventDefault();
         setError("");
         if (stage === "edit") {
-          if (!fields.teeth.length || !issue || !fields.first_name.trim() || !fields.last_name.trim()) { setError(text.invalid); return; }
+          if ((!unknownTooth && !fields.tooth_ids.length) || !issue || !fields.first_name.trim() || !fields.last_name.trim()) {
+            setError(text.invalid);
+            return;
+          }
           if (!deadline) setDeadline(Date.now() + formLifetime);
           setStage("review");
         } else if (stage === "review" && confirmed) setStage("captcha");
@@ -228,11 +246,21 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
         </div>
         <fieldset className="space-y-2">
           <legend>{text.teeth}</legend>
-          {teeth.map((quadrant) => <div className="flex flex-wrap gap-2" dir="ltr" key={quadrant[0]}>
+          <label className="control gap-2 text-start">
+            <input type="checkbox" checked={unknownTooth} onChange={(event) => {
+              const toothSelection = event.target.checked ? "unknown" : "selected";
+              setFields((prev) => ({ ...prev, tooth_selection: toothSelection, tooth_ids: [] }));
+            }} />{text.unknownTooth}
+          </label>
+          {permanentTeeth.map((quadrant) => <div className="flex flex-wrap gap-2" dir="ltr" key={quadrant[0]}>
             {quadrant.map((tooth) => <label className="control gap-1" key={tooth}>
-              <input type="checkbox" checked={fields.teeth.includes(tooth)} onChange={(event) => {
+              <input type="checkbox" disabled={unknownTooth} checked={fields.tooth_ids.includes(tooth)} onChange={(event) => {
                 const checked = event.target.checked;
-                setFields((prev) => ({ ...prev, teeth: checked ? [...prev.teeth, tooth].sort((a, b) => a - b) : prev.teeth.filter((entry) => entry !== tooth) }));
+                setFields((prev) => ({
+                  ...prev, tooth_ids: checked
+                    ? [...prev.tooth_ids, tooth].sort((a, b) => a - b)
+                    : prev.tooth_ids.filter((entry) => entry !== tooth),
+                }));
               }} />{tooth}
             </label>)}
           </div>)}
@@ -245,7 +273,7 @@ export function ConsultationForm({ locale }: { locale: Locale }) {
         <dl className="grid gap-2 sm:grid-cols-2">
           <div><dt>{text.first}</dt><dd className="break-words">{fields.first_name} {fields.last_name}</dd></div>
           <div><dt>{text.mobile}</dt><dd><bdi>{fields.mobile}</bdi></dd></div>
-          <div><dt>{text.teeth}</dt><dd><bdi>{fields.teeth.join(", ")}</bdi></dd></div>
+          <div><dt>{text.teeth}</dt><dd>{unknownTooth ? text.unknownTooth : <bdi>{fields.tooth_ids.join(", ")}</bdi>}</dd></div>
           <div><dt>{text.issue}</dt><dd>{issue?.[locale === "fa" ? 0 : 1]}</dd></div>
           {fields.description && <div><dt>{text.description}</dt><dd className="whitespace-pre-wrap break-words">{fields.description}</dd></div>}
         </dl>
