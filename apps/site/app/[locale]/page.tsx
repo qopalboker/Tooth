@@ -1,11 +1,7 @@
 import { isLocale, LanguagePicker } from "@bita/ui";
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { sectionCopy, type Section } from "../public-content";
-
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
+import { approvedPaths, publicMetadata, publicUrl } from "../public-seo";
 
 const footerSections = ["faq", "articles", "contact", "privacy", "terms"] satisfies Section[];
 
@@ -38,15 +34,35 @@ const copy = {
   },
 };
 
-export default async function Site({ params }: { params: Promise<{ locale: string }> }) {
+type PageProps = { params: Promise<{ locale: string }> };
+
+export async function generateMetadata({ params }: PageProps) {
+  const { locale } = await params;
+  if (!isLocale(locale)) notFound();
+  const text = copy[locale];
+  return publicMetadata(locale, "", text.brand, text.serviceName);
+}
+
+export default async function Site({ params }: PageProps) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const text = copy[locale];
   const home = `/${locale}`;
   const consultation = `${home}/consultation`;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: text.brand,
+    url: publicUrl(locale, ""),
+    inLanguage: locale,
+  };
 
   return (
     <>
+      {approvedPaths.has("") && (
+        <script type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
+      )}
       <header className="public-header">
         <div className="public-width public-nav">
           <a className="focus-ring public-brand" href={home} aria-current="page">{text.brand}</a>

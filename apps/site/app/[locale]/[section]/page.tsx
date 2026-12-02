@@ -1,11 +1,7 @@
 import { isLocale, LanguagePicker, PageHeading } from "@bita/ui";
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isSection, sectionCopy, sections } from "../../public-content";
-
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
+import { publicMetadata } from "../../public-seo";
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -17,9 +13,16 @@ const controls = {
   en: { home: "Back to home", consultation: "Start a free initial consultation" },
 };
 
-export default async function PublicSectionPage({ params }: {
-  params: Promise<{ locale: string; section: string }>;
-}) {
+type SectionProps = { params: Promise<{ locale: string; section: string }> };
+
+export async function generateMetadata({ params }: SectionProps) {
+  const { locale, section } = await params;
+  if (!isLocale(locale) || !isSection(section)) notFound();
+  const content = sectionCopy(section, locale);
+  return publicMetadata(locale, section, content.title, content.description);
+}
+
+export default async function PublicSectionPage({ params }: SectionProps) {
   const { locale, section } = await params;
   if (!isLocale(locale) || !isSection(section)) notFound();
 

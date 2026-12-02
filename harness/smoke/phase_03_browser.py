@@ -3,6 +3,8 @@
 import argparse
 from contextlib import ExitStack
 from pathlib import Path
+import re
+from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -30,6 +32,34 @@ REVIEW_NOTICE = {
     "en": {"privacy": "The privacy notice is under review.",
            "terms": "The terms of use are under review."},
 }
+CANONICAL_ORIGIN = "https://bitaendodontics.com"
+
+
+def expect_public_metadata(page, locale, suffix, title):
+    expect(page).to_have_title(title)
+    expect(page.locator('meta[name="description"]')).to_have_attribute("content", re.compile(r".+"))
+    canonical = f"{CANONICAL_ORIGIN}/{locale}{suffix}"
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", canonical)
+    expect(page.locator('meta[property="og:url"]')).to_have_attribute("content", canonical)
+    for language in COPY:
+        expect(page.locator(f'link[rel="alternate"][hreflang="{language}"]')).to_have_attribute(
+            "href", f"{CANONICAL_ORIGIN}/{language}{suffix}",
+        )
+    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+
+
+def check_crawler_routes(context, origin):
+    robots = context.request.get(f"{origin}/robots.txt")
+    assert robots.ok
+    assert "User-Agent: *" in robots.text()
+    assert "Allow: /" in robots.text()
+    assert f"Sitemap: {CANONICAL_ORIGIN}/sitemap.xml" in robots.text()
+
+    sitemap = context.request.get(f"{origin}/sitemap.xml")
+    assert sitemap.ok
+    urlset = ElementTree.fromstring(sitemap.text())
+    assert urlset.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset"
+    assert len(urlset) == 0, "Draft and private URLs must stay out of the sitemap"
 
 
 def exercise(context, origin, locale, width):
@@ -56,7 +86,8 @@ def exercise(context, origin, locale, width):
     expect(page.locator("html")).to_have_attribute("lang", locale)
     expect(page.locator("html")).to_have_css("direction", direction)
     expect(page.get_by_role("heading", level=1)).to_have_text(brand)
-    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+    expect_public_metadata(page, locale, "", brand)
+    assert page.locator('script[type="application/ld+json"]').count() == 0
     expect(page.get_by_role("link", name=portal)).to_have_attribute("href", f"/{locale}/portal")
     expect(page.locator("#services")).to_be_visible()
     expect(page.locator("#doctor")).to_be_visible()
@@ -78,6 +109,7 @@ def exercise(context, origin, locale, width):
     expect(page.get_by_role("heading", level=1)).to_have_text(title)
     expect(page.get_by_text(status)).to_be_visible()
     expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+    assert page.locator('link[rel="canonical"], link[hreflang]').count() == 0
     assert page.locator("form, input, textarea, select").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth") == width
 
@@ -94,7 +126,7 @@ def exercise(context, origin, locale, width):
         expect(page.locator("html")).to_have_attribute("lang", locale)
         expect(page.locator("html")).to_have_css("direction", direction)
         expect(page.get_by_role("heading", level=1)).to_have_text(headings[heading_index])
-        expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+        expect_public_metadata(page, locale, f"/{section}", headings[heading_index])
         expect(page.get_by_role("link", name=call_to_action, exact=True)).to_have_attribute(
             "href", f"/{locale}/consultation",
         )
@@ -102,7 +134,15 @@ def exercise(context, origin, locale, width):
         if section in REVIEW_NOTICE[locale]:
             expect(page.get_by_text(REVIEW_NOTICE[locale][section])).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth") == width
+    page.get_by_role("link", name=label).click()
+    expect(page).to_have_url(f"{origin}/{other}/terms")
+    expect(page.get_by_role("heading", level=1)).to_have_text(SECTIONS["terms"][1 - heading_index])
+
+    assert page.goto(f"{origin}/{locale}/portal/login").ok
+    expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
+    assert page.locator('link[rel="canonical"], link[hreflang]').count() == 0
     assert page.goto(f"{origin}/{locale}/missing").status == 404
+    assert page.goto(f"{origin}/de/services").status == 404
 
     assert not errors, errors
     assert not outside, outside
@@ -122,6 +162,8 @@ def main():
         playwright = cleanup.enter_context(sync_playwright())
         browser = playwright.chromium.launch(executable_path=args.chromium)
         cleanup.callback(browser.close)
+        with browser.new_context() as context:
+            check_crawler_routes(context, origin)
         for width, height in ((320, 900), (768, 1024), (1440, 1000)):
             for locale in COPY:
                 with browser.new_context(viewport={"width": width, "height": height},
