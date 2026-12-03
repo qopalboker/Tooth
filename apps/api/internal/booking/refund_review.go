@@ -153,6 +153,11 @@ func (s *Checkout) DecideRefund(ctx context.Context, realm, session, id, key str
 		}
 		return Refund{}, err
 	}
+	if changeID != "" {
+		if err := emitAppointmentRequest(ctx, tx, owner, AppointmentResult{changeID, "pending_review", 1}, "reschedule"); err != nil {
+			return Refund{}, err
+		}
+	}
 	if err := emitAppointmentChange(ctx, tx, owner, AppointmentResult{item.requestID, status, result.Version}); err != nil {
 		return Refund{}, err
 	}

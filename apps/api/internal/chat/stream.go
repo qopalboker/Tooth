@@ -132,7 +132,8 @@ func (s *Service) Sync(ctx context.Context, realm, session string, scope FeedSco
 		CASE o.kind
 			WHEN 'message.created' THEN jsonb_build_object('conversation_id',o.payload->'conversation_id','message_id',o.payload->'message_id','seq',o.payload->'seq')
 			WHEN 'conversation.read.changed' THEN jsonb_strip_nulls(jsonb_build_object('conversation_id',o.payload->'conversation_id','through_seq',o.payload->'through_seq','unread_conversations',o.payload->'unread_conversations'))
-			WHEN 'appointment_request.changed' THEN jsonb_build_object('request_id',o.payload->'request_id','version',o.payload->'version','status',o.payload->'status')
+			WHEN 'appointment_request.changed' THEN jsonb_strip_nulls(jsonb_build_object('request_id',o.payload->'request_id','version',o.payload->'version',
+				'status',o.payload->'status','request_type',o.payload->'request_type'))
 			ELSE jsonb_strip_nulls(jsonb_build_object('conversation_id',o.payload->'conversation_id','version',o.payload->'version'))
 		END
 		FROM outbox_events o LEFT JOIN conversations c

@@ -970,13 +970,19 @@
                     "approved",
                     "rejected",
                     "cancelled",
-                    "expired_unfollowed"
+                    "expired_unfollowed",
+                    "confirmed",
+                    "waiting_unblock",
+                    "needs_alternative",
+                    "replacement_pending"
                   ]
+                },
+                "request_type": {
+                  "enum": ["booking", "reschedule", "cancel"]
                 }
               },
               "required": [
                 "request_id",
-                "version",
                 "status"
               ],
               "additionalProperties": false

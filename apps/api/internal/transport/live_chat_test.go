@@ -79,7 +79,12 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 		return readTestJSON[struct{ Items []chat.StaffNotification }](t,
 			staff.do("GET", notificationsPath, "", "", headers, 200)).Items
 	}
-	staff.do("GET", notificationsPath, "", "", admin, 403)
+	if notices := readTestJSON[struct {
+		Items []chat.StaffNotification `json:"items"`
+	}](t,
+		staff.do("GET", notificationsPath, "", "", admin, 200)); len(notices.Items) != 0 {
+		t.Fatal("superadmin received conversation notifications")
+	}
 	staff.do("GET", notificationsPath, "", "", owner, 401)
 	for _, headers := range []map[string]string{doctor, assistant, secretary} {
 		items := notifications(headers)

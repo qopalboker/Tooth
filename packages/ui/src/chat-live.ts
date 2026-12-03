@@ -7,7 +7,7 @@ export type ChatEvent = {
   event_id: string;
   type: string;
   cursor: string;
-  data: { conversation_id?: string; request_id?: string; seq?: number };
+  data: { conversation_id?: string; request_id?: string; request_type?: "booking" | "reschedule" | "cancel"; seq?: number };
 };
 
 type Ack = { type: "ack"; command_id: string; error?: string; data?: unknown };

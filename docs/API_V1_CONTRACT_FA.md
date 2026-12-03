@@ -139,7 +139,7 @@
 | POST /public/acquisition/touches | نسخه بعدی طبق OD-16. A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
 | GET /staff/analytics/acquisition | نسخه بعدی طبق OD-16. S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
 
-بخش مستقل NOTIF-001 فعلاً مسیرهای `/staff/notifications` و `/staff/notifications/{id}/read` را برای مشاوره جدید و بازگشایی گفتگو ارائه می‌کند. GET حداکثر ۵۰ مورد تازه‌تر گیرنده را در `items` با `id`، `type`، `conversation_id` و `read_at` اختیاری برمی‌گرداند. PUT با نشست کارکنان و CSRF معتبر همان `read_at` را در هر تکرار برمی‌گرداند. رویدادهای موجود `conversation.created` و `conversation.reopened` در موضوع `inbox` محرک تازه‌سازی هستند. پنل مقصد محلی‌شده را از شناسه گفتگو می‌سازد و مسیر گفتگو دوباره مجوز را بررسی می‌کند.
+NOTIF-001 در `/staff/notifications` حداکثر ۵۰ مورد تازه‌تر گیرنده را در `items` برمی‌گرداند. اعلان گفتگو با `conversation_id` و اعلان درخواست با `request_id` و `request_type` مشخص می‌شود. PUT خواندن به نشست، مجوز جاری، گیرنده و CSRF معتبر محدود است و همان `read_at` را در هر تکرار برمی‌گرداند. اعلان‌های درخواست به تب Requests می‌روند. مقصدِ خارج‌شده از صف فعال با `GET /staff/appointment-notice-targets/{id}?type=...` و کنترل `appointment.manage` خوانده می‌شود.
 
 مسائل حل‌نشده اعلان، دفترچه، دسترسی و رسانه در [رجیستر](OPEN_DECISIONS_FA.md) ثبت شده‌اند. بررسی حقوقی متن و مدت نگهداری در OD-19 وضعیت Deferred دارد.
 
@@ -151,7 +151,7 @@
 
 موضوع‌های فعال `conversation` با شناسه گفتگو، `inbox` و `requests` هستند. subscribe اولیه، watermark و cursor مقید به نقش دسترسی، حساب و موضوع می‌دهد. کلاینت بعد از ack نمای REST را می‌خواند. در اتصال مجدد همان cursor را به subscribe می‌دهد و سرور رویدادهای باقی‌مانده را مرتب از PostgreSQL ارسال می‌کند. مسیر `GET /api/v1/{realm}/sync?topic=...&resource_id=...&cursor=...` نیز برای همین replay مجاز در دسترس است. cursor متعلق به حساب یا موضوع دیگر رد می‌شود. cursor جلوتر از watermark با `410 cursor_expired` باعث خواندن نمای REST و subscribe تازه می‌شود. رویدادها پس از Commit از PostgreSQL به همه نمونه‌های API می‌رسند. پیاده‌سازی فعلی برای دریافت رویداد PostgreSQL را دوره‌ای بررسی می‌کند. Redis برای محدودیت بازکردن اتصال استفاده می‌شود.
 
-جریان `requests` تغییر وضعیت `appointment_request.changed` را می‌پذیرد. تولیدکننده رویداد باید `patient_id` را برای اعمال مالکیت همراه `request_id`، `version` و `status` ذخیره کند. فقط سه فیلد آخر به بیمار مالک یا کارمند دارای مجوز مدیریت درخواست تحویل داده می‌شود. تولید واقعی رویداد و صفحه عملیاتی درخواست‌ها در دامنه فاز ۵ است. موضوع اعلان‌ها در NOTIF-001 تکمیل می‌شود.
+جریان `requests` تغییر وضعیت `appointment_request.changed` را به بیمار مالک و کارکنان دارای `appointment.manage` می‌فرستد. Outbox از `patient_id` برای مسیریابی داخلی استفاده می‌کند و در خروجی فقط `request_id`، `status` و در صورت وجود `version` و `request_type` می‌آیند. `request_type` فقط برای ثبت تازه `booking`، `reschedule` یا `cancel` تولید می‌شود و مبنای اعلان کارکنان است.
 
 | رویداد | داده محدود | مخاطب و اثر |
 |---|---|---|
@@ -161,7 +161,7 @@
 | message.created | conversation_id، message_id، seq | اعضای مجاز؛ محتوای کامل از REST. اعلان Browser جداگانه برای هر پیام عادی ساخته نمی‌شود. |
 | conversation.assignment.changed | conversation_id | فقط کارکنان دارای مجوز خواندن چت؛ تازه‌سازی مسئول در نمای REST. |
 | conversation.read.changed | conversation_id، through_seq، unread_conversations | فقط actor خواننده. به‌روزرسانی شمارنده سایر کارکنان به خواندن او وابسته نیست. |
-| appointment_request.changed | request_id، version، status | بیمار مالک و کارکنان مجاز. نوع جدید درخواست یک اعلان برای پزشک و مدیران مجاز دارد، وضعیت نهایی به همه پنل‌های مجاز همگام می‌شود. |
+| appointment_request.changed | request_id، status، version و request_type در صورت وجود | بیمار مالک و کارکنان مجاز. نوع جدید درخواست یک اعلان برای پزشک و مدیران مجاز دارد، وضعیت نهایی به همه پنل‌های مجاز همگام می‌شود. |
 | appointment.changed | appointment_id، version، status | بیمار مالک و Sهای مجاز تقویم/درخواست. |
 | refund_request.changed | refund_request_id، version، status | فقط بیمار مالک و کارکنان مجاز؛ دلیل مجاز از REST، کامنت خصوصی در event نیست. |
 | notification.created | notification_id | فقط گیرنده؛ مقصد از نمای مجاز. Browser به اجازه کارمند وابسته و اعلان داخل پنل مستقل است. |

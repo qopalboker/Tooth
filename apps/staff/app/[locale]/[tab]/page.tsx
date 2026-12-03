@@ -23,7 +23,7 @@ export function generateStaticParams() {
 
 export default async function PanelPage({ params, searchParams }: {
   params: Promise<{ locale: string; tab: string }>;
-  searchParams: Promise<{ payment_before?: string; patient?: string }>;
+  searchParams: Promise<{ payment_before?: string; patient?: string; focus?: string; type?: string }>;
 }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
@@ -33,9 +33,9 @@ export default async function PanelPage({ params, searchParams }: {
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
   const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
   const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
-  const query = canReviewPayments ? await searchParams : null;
+  const query = canManageAppointments ? await searchParams : null;
   const cursor = query?.payment_before;
-  const manualID = typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
+  const manualID = canReviewPayments && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
   const [schedule, banks, queue, reviews, appointments, changes, manualPatient, doctors] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
@@ -48,6 +48,20 @@ export default async function PanelPage({ params, searchParams }: {
     manualID ? readStaffAPI<ManualDoctor[]>(locale, "/staff/appointment-doctors") : null,
   ]);
 
+  const focus = typeof query?.focus === "string" && /^[a-f0-9-]{36}$/.test(query.focus) ? query.focus : "";
+  const type = query?.type;
+  const targetInList = queue?.data?.some((item) => item.appointment_request_id === focus)
+    || changes?.data?.some((item) => item.id === focus);
+  const target = focus && !targetInList && (type === "booking" || type === "reschedule" || type === "cancel")
+    ? await readStaffAPI<{ patient_name: string; starts_at: string; status: string }>(locale,
+      `/staff/appointment-notice-targets/${focus}?type=${type}`) : null;
+  const visit = new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { timeZone: "Asia/Tehran", dateStyle: "long", timeStyle: "short" });
+  const focusStatus: Record<string, string> = fa
+    ? { pending_review: "در انتظار بررسی", confirmed: "تأییدشده", expired: "منقضی‌شده", approved: "تأییدشده",
+      rejected: "ردشده", cancelled: "لغوشده", needs_alternative: "نیازمند زمان جایگزین" }
+    : { pending_review: "Awaiting review", confirmed: "Confirmed", expired: "Expired", approved: "Approved",
+      rejected: "Declined", cancelled: "Cancelled", needs_alternative: "Another time needed" };
+
   return <StaffScreen locale={locale} account={account} tab={tab}>
     {tab === "chat" && (account.capabilities.includes("conversation.read")
       ? <StaffChat locale={locale} csrf={account.csrf_token} canClose={account.capabilities.includes("conversation.close")} />
@@ -55,6 +69,14 @@ export default async function PanelPage({ params, searchParams }: {
         <StaffChatUnavailable locale={locale} />
         {account.capabilities.includes("conversation.assign") && <ConversationAssignment locale={locale} csrf={account.csrf_token} />}
       </div>)}
+    {target && <section id={`request-${focus}`} className="grid gap-2 rounded-lg border border-border p-3 target:ring-2">
+      <h2 className="font-semibold">{fa ? "درخواست مرتبط با اعلان" : "Request from notification"}</h2>
+      {target.data ? <>
+        <p><bdi>{target.data.patient_name}</bdi></p>
+        <p>{focusStatus[target.data.status]}</p>
+        <time dateTime={target.data.starts_at}>{visit.format(new Date(target.data.starts_at))}</time>
+      </> : <p role="status">{fa ? "این درخواست در دسترس نیست." : "This request is unavailable."}</p>}
+    </section>}
     {tab === "requests" && (queue?.data ? <BookingQueue locale={locale} items={queue.data} csrf={canManageAppointments ? account.csrf_token : undefined} />
       : <p>{canManageAppointments
         ? (fa ? "بارگیری درخواست‌ها ممکن نشد." : "Requests could not be loaded.")

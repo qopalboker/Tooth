@@ -2,6 +2,9 @@ package booking
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"time"
 
 	"bita.invalid/clinic/api/internal/identity"
 )
@@ -108,4 +111,43 @@ func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID 
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+type StaffRequestTarget struct {
+	PatientName string    `json:"patient_name"`
+	Status      string    `json:"status"`
+	StartsAt    time.Time `json:"starts_at"`
+}
+
+func (s *Checkout) StaffRequestTarget(ctx context.Context, session, id, kind string) (StaffRequestTarget, error) {
+	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.AppointmentManage); err != nil {
+		return StaffRequestTarget{}, err
+	}
+	if !identity.ValidID(id) {
+		return StaffRequestTarget{}, identity.ErrNotFound
+	}
+	var item StaffRequestTarget
+	var err error
+	switch kind {
+	case "booking":
+		err = s.db.QueryRowContext(ctx, `SELECT concat_ws(' ',u.first_name,u.last_name),
+			CASE WHEN c.status='pending_review' AND c.expires_at <= clock_timestamp()
+				THEN 'expired' ELSE c.status END,c.starts_at
+			FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
+			JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients u ON u.id=b.patient_id
+			WHERE r.id=$1 AND c.status<>'payment_hold'
+			AND (b.has_booklet OR EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=r.id AND status='applied'))`, id).
+			Scan(&item.PatientName, &item.Status, &item.StartsAt)
+	case "reschedule", "cancel":
+		err = s.db.QueryRowContext(ctx, `SELECT concat_ws(' ',u.first_name,u.last_name),x.status,
+			COALESCE(x.requested_start,x.previous_start) FROM appointment_changes x
+			JOIN appointments a ON a.id=x.appointment_id JOIN patients u ON u.id=a.patient_id
+			WHERE x.id=$1 AND x.kind=$2`, id, kind).Scan(&item.PatientName, &item.Status, &item.StartsAt)
+	default:
+		return StaffRequestTarget{}, identity.ErrInvalid
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		err = identity.ErrNotFound
+	}
+	return item, err
 }

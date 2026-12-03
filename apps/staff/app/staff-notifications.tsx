@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inboxUpdated } from "./staff-chat";
 
-type ConversationNotice = {
+type RequestType = "booking" | "reschedule" | "cancel";
+type StaffNotice = {
   id: string;
-  type: "conversation.created" | "conversation.reopened";
-  conversation_id: string;
+  type: "conversation.created" | "conversation.reopened" | "appointment_request.changed";
+  conversation_id?: string;
+  request_id?: string;
+  request_type?: RequestType;
   read_at?: string;
 };
 
@@ -22,6 +25,7 @@ const text = {
     loading: "در حال دریافت اعلان‌ها…",
     "conversation.created": "مشاوره جدید",
     "conversation.reopened": "بازگشایی گفتگو",
+    booking: "درخواست رزرو جدید", reschedule: "درخواست تغییر ساعت", cancel: "درخواست لغو نوبت",
   },
   en: {
     label: "Notifications",
@@ -31,17 +35,29 @@ const text = {
     loading: "Loading notifications…",
     "conversation.created": "New consultation",
     "conversation.reopened": "Conversation reopened",
+    booking: "New booking request", reschedule: "Reschedule request", cancel: "Cancellation request",
   },
 };
 
-export function StaffConversationAlerts({ locale, csrf }: { locale: Locale; csrf: string }) {
+export function StaffAlerts({ locale, csrf, chat, appointments }: {
+  locale: Locale; csrf: string; chat: boolean; appointments: boolean;
+}) {
   const copy = text[locale];
-  const [items, setItems] = useState<ConversationNotice[]>();
+  const [items, setItems] = useState<StaffNotice[]>();
   const [failed, setFailed] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>();
   const request = useRef<AbortController | null>(null);
-  const lastBrowserEvent = useRef("");
-  const conversationPath = (id: string) => `/${locale}/chat/${id}`;
+  const browserEvents = useRef(new Set<string>());
+  function destination(item: StaffNotice) {
+    if (item.type === "appointment_request.changed" && item.request_type && item.request_id) {
+      return `/${locale}/requests?focus=${item.request_id}&type=${item.request_type}#request-${item.request_id}`;
+    }
+    return item.conversation_id ? `/${locale}/chat/${item.conversation_id}` : "";
+  }
+  function title(item: StaffNotice) {
+    return item.type === "appointment_request.changed"
+      ? item.request_type && copy[item.request_type] : copy[item.type];
+  }
 
   const refresh = useCallback(async () => {
     request.current?.abort();
@@ -50,7 +66,7 @@ export function StaffConversationAlerts({ locale, csrf }: { locale: Locale; csrf
     try {
       const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error("Notification list unavailable");
-      const data = await response.json() as { items: ConversationNotice[] };
+      const data = await response.json() as { items: StaffNotice[] };
       if (controller.signal.aborted) return;
       setItems(data.items);
       setFailed(false);
@@ -85,30 +101,46 @@ export function StaffConversationAlerts({ locale, csrf }: { locale: Locale; csrf
     }).catch(() => undefined);
   }
 
+  function receive(item: StaffNotice) {
+    const href = destination(item);
+    const label = title(item);
+    if (!href || !label) return;
+    void refresh();
+    const seen = browserEvents.current;
+    if (window.Notification?.permission !== "granted" || seen.has(item.id)) return;
+    if (seen.size >= 256) {
+      const first = seen.values().next().value;
+      if (first) seen.delete(first);
+    }
+    seen.add(item.id);
+    try {
+      const notice = new Notification(label, { tag: item.id });
+      notice.onclick = () => {
+        notice.close();
+        window.focus();
+        markRead(item.id);
+        window.location.assign(href);
+      };
+    } catch {
+      // The panel remains usable where browsing contexts cannot show system notifications.
+    }
+  }
+
   useChatLive({
-    realm: "staff", topic: "inbox",
-    onReady: () => {
-      window.dispatchEvent(new Event(inboxUpdated));
-      void refresh();
-    },
+    realm: "staff", topic: "inbox", enabled: chat,
+    onReady: () => { window.dispatchEvent(new Event(inboxUpdated)); void refresh(); },
     onEvent: (event) => {
       window.dispatchEvent(new Event(inboxUpdated));
-      const id = event.data.conversation_id;
-      if (!id || (event.type !== "conversation.created" && event.type !== "conversation.reopened")) return;
-      void refresh();
-      if (window.Notification?.permission !== "granted" || lastBrowserEvent.current === event.event_id) return;
-      lastBrowserEvent.current = event.event_id;
-      try {
-        const notice = new Notification(copy[event.type], { tag: event.event_id });
-        notice.onclick = () => {
-          notice.close();
-          window.focus();
-          markRead(event.event_id);
-          window.location.assign(conversationPath(id));
-        };
-      } catch {
-        // The panel remains usable where browsing contexts cannot show system notifications.
-      }
+      if (event.type !== "conversation.created" && event.type !== "conversation.reopened") return;
+      receive({ id: event.event_id, type: event.type, conversation_id: event.data.conversation_id });
+    },
+  });
+  useChatLive({
+    realm: "staff", topic: "requests", enabled: appointments,
+    onReady: () => void refresh(),
+    onEvent: (event) => {
+      if (event.type !== "appointment_request.changed" || !event.data.request_type) return;
+      receive({ id: event.event_id, type: event.type, request_id: event.data.request_id, request_type: event.data.request_type });
     },
   });
 
@@ -127,8 +159,8 @@ export function StaffConversationAlerts({ locale, csrf }: { locale: Locale; csrf
         {!!items?.length && <ul className="space-y-2">{items.map((item) => (
           <li key={item.id}>
             <Link className={`control focus-ring w-full ${item.read_at ? "" : "font-semibold"}`}
-              href={conversationPath(item.conversation_id)} onClick={() => markRead(item.id)}>
-              {copy[item.type]}
+              href={destination(item)} onClick={() => markRead(item.id)}>
+              {title(item)}
             </Link>
           </li>
         ))}</ul>}

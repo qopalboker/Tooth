@@ -19,8 +19,8 @@ export function BookingQueue({ locale, items, csrf }: { locale: Locale; items: B
   return <section className="grid gap-3">
     <h2 className="text-xl font-semibold">{fa ? "رزروهای در انتظار تأیید" : "Bookings awaiting approval"}</h2>
     {items.length === 0 ? <p>{fa ? "درخواست رزروی در صف نیست." : "There are no bookings in the queue."}</p>
-      : <ul className="grid gap-2">{items.map((item) => <li key={item.appointment_request_id}
-        className="grid gap-1 rounded-lg border border-border p-3">
+      : <ul className="grid gap-2">{items.map((item) => <li id={`request-${item.appointment_request_id}`} key={item.appointment_request_id}
+        className="grid gap-1 rounded-lg border border-border p-3 target:ring-2">
         <p className="font-semibold"><bdi>{item.patient_name}</bdi></p>
         <time dateTime={item.starts_at}>{visit.format(new Date(item.starts_at))}</time>
         <p><bdi>{item.doctor}</bdi></p>

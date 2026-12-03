@@ -160,7 +160,7 @@ func (s *Checkout) Finalize(ctx context.Context, session, summaryID string) (Req
 		return Request{}, err
 	}
 	if summary.HasBooklet {
-		if err := emitAppointmentChange(ctx, tx, patient.ID, AppointmentResult{id, string(status), item.Version}); err != nil {
+		if err := emitAppointmentRequest(ctx, tx, patient.ID, AppointmentResult{id, string(status), item.Version}, "booking"); err != nil {
 			return Request{}, err
 		}
 	}

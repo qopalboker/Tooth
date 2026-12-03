@@ -135,7 +135,7 @@ func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference st
 		}
 	}
 	if outcome == "applied" {
-		if err := emitAppointmentChange(ctx, tx, patientID, AppointmentResult{requestID, "pending_review", item.Version}); err != nil {
+		if err := emitAppointmentRequest(ctx, tx, patientID, AppointmentResult{requestID, "pending_review", item.Version}, "booking"); err != nil {
 			return err
 		}
 	}

@@ -97,7 +97,15 @@ func (s *Checkout) ApplyAppointmentAction(ctx context.Context, realm, session, k
 		}
 		return AppointmentResult{}, err
 	}
-	if err := emitAppointmentChange(ctx, tx, owner, result); err != nil {
+	requestType := ""
+	if realm == "patient" {
+		if target == "appointment" {
+			requestType = cmd.Action
+		} else if target == "change" && cmd.Action == "select_replacement" {
+			requestType = "reschedule"
+		}
+	}
+	if err := emitAppointmentRequest(ctx, tx, owner, result, requestType); err != nil {
 		return AppointmentResult{}, err
 	}
 	return result, tx.Commit()
@@ -166,10 +174,15 @@ func (s *Checkout) dispatchAppointment(ctx context.Context, tx *sql.Tx, cmd appo
 }
 
 func emitAppointmentChange(ctx context.Context, tx *sql.Tx, owner string, result AppointmentResult) error {
+	return emitAppointmentRequest(ctx, tx, owner, result, "")
+}
+
+func emitAppointmentRequest(ctx context.Context, tx *sql.Tx, owner string, result AppointmentResult, requestType string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO outbox_events(dedupe_key,kind,payload)
 		VALUES('appointment_request.changed:'||gen_random_uuid()::text,'appointment_request.changed',
-			jsonb_build_object('patient_id',$1::uuid,'request_id',$2::uuid,'status',$3::text,'version',$4::bigint))`,
-		owner, result.ID, result.Status, result.Version)
+			jsonb_strip_nulls(jsonb_build_object('patient_id',$1::uuid,'request_id',$2::uuid,
+				'status',$3::text,'version',$4::bigint,'request_type',NULLIF($5::text,''))))`,
+		owner, result.ID, result.Status, result.Version, requestType)
 	return err
 }
 

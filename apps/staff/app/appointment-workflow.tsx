@@ -126,7 +126,7 @@ export function StaffAppointmentWorkflow({ appointments, changes, locale, csrf }
       return <section className="grid gap-2" key={type}>
         <h2 className="text-xl font-semibold">{labels[type]}</h2>
         {!group.length ? <p>{fa ? "درخواستی ثبت نشده است." : "There are no requests."}</p>
-          : <ul className="grid gap-2">{group.map((change) => <li className="grid gap-2 rounded-lg border border-border p-3" key={change.id}>
+          : <ul className="grid gap-2">{group.map((change) => <li id={`request-${change.id}`} className="grid gap-2 rounded-lg border border-border p-3 target:ring-2" key={change.id}>
             <p className="font-semibold"><bdi>{change.patient_name}</bdi></p>
             <p>{statuses[change.status]}</p>
             <p>{format(change.previous_start)}</p>

@@ -409,4 +409,55 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		"appointment", booklet.ID, booking.AppointmentAction{Action: "cancel", Version: 1}); !errors.Is(err, identity.ErrAccountBlocked) {
 		t.Fatalf("blocked patient can mutate appointments: %v", err)
 	}
+	const notifications = "/staff/notifications"
+	var doctorNoticeID, adminNoticeID string
+	for index, headers := range []map[string]string{doctorHeaders, assistantHeaders, secretaryHeaders, adminHeaders} {
+		result := staff.do("GET", notifications, "", "", headers, 200)
+		notices := readTestJSON[struct {
+			Items []chat.StaffNotification `json:"items"`
+		}](t, result)
+		if strings.Contains(result.Body.String(), ownerID) {
+			t.Fatal("appointment notification exposed the patient identifier")
+		}
+		counts := make(map[string]int)
+		for _, notice := range notices.Items {
+			if notice.Type != "appointment_request.changed" {
+				continue
+			}
+			counts[notice.RequestType+":"+notice.RequestID]++
+			if notice.ConversationID != "" || notice.ReadAt != nil {
+				t.Fatalf("unexpected appointment notice projection: %+v", notice)
+			}
+			if notice.RequestID == book.ID {
+				if index == 0 {
+					doctorNoticeID = notice.ID
+				}
+				if index == 3 {
+					adminNoticeID = notice.ID
+				}
+			}
+		}
+		for _, key := range []string{"booking:" + book.ID, "reschedule:" + first.ID, "cancel:" + request.ID} {
+			if counts[key] != 1 {
+				t.Fatalf("role %d received %d notices for %s", index, counts[key], key)
+			}
+		}
+	}
+	staff.do("PUT", notifications+"/"+doctorNoticeID+"/read", "", "", doctorHeaders, 200)
+	adminNotices := readTestJSON[struct {
+		Items []chat.StaffNotification `json:"items"`
+	}](t,
+		staff.do("GET", notifications, "", "", adminHeaders, 200))
+	for _, item := range adminNotices.Items {
+		if item.ID == adminNoticeID && item.ReadAt != nil {
+			t.Fatal("doctor marked the superadmin's notice read")
+		}
+	}
+	targetPath := "/staff/appointment-notice-targets/" + book.ID + "?type=booking"
+	target := readTestJSON[booking.StaffRequestTarget](t, staff.do("GET", targetPath, "", "", adminHeaders, 200))
+	if target.Status != "cancelled" {
+		t.Fatalf("historical notification did not resolve: %+v", target)
+	}
+	staff.do("GET", "/staff/appointment-notice-targets/"+book.ID+"?type=cancel", "", "", adminHeaders, 404)
+
 }

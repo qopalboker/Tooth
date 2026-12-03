@@ -59,6 +59,10 @@ func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout
 		r.Post("/appointments/{id}/cancellation-requests", mutate("appointment", "cancel"))
 		return
 	}
+	r.Get("/appointment-notice-targets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		item, err := checkout.StaffRequestTarget(r.Context(), chatSession(r, realm), chi.URLParam(r, "id"), r.URL.Query().Get("type"))
+		reply(w, item, err)
+	})
 	r.Get("/appointment-availability", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		items, err := checkout.AppointmentAvailability(r.Context(), chatSession(r, realm), q.Get("doctor_id"), q.Get("from"), q.Get("to"))
