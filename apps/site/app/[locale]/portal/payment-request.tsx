@@ -7,7 +7,7 @@ import { requestStatus } from "./request-history";
 export type AppointmentRequest = {
   appointment_request_id: string;
   starts_at: string;
-  doctor: string;
+  doctor?: string;
   deposit_toman: number;
   status: "payment_hold" | "pending_review" | "confirmed" | "rejected" | "cancelled" | "expired";
   payment?: { payment_attempt_id: string; status: string };
@@ -89,7 +89,7 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
       <dt className="font-medium">{fa ? "تاریخ و ساعت مراجعه به وقت تهران" : "Appointment date and time in Tehran"}</dt>
       <dd><time dateTime={item.starts_at}>{date}</time></dd>
       <dt className="font-medium">{fa ? "پزشک" : "Doctor"}</dt>
-      <dd><bdi>{item.doctor}</bdi></dd>
+      <dd><bdi>{item.doctor || (fa ? "پزشک انتخاب‌شده" : "Selected doctor")}</bdi></dd>
       <dt className="font-medium">{fa ? "مبلغ بیعانه" : "Deposit amount"}</dt>
       <dd>{item.deposit_toman.toLocaleString(fa ? "fa-IR" : "en-GB")} {fa ? "تومان" : "toman"}</dd>
     </dl>

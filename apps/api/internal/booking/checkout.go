@@ -26,7 +26,7 @@ func NewCheckout(booking *Service, provider string, gateways map[string]payments
 type Request struct {
 	ID           string               `json:"appointment_request_id"`
 	Status       calendar.ClaimStatus `json:"status"`
-	Doctor       string               `json:"doctor"`
+	Doctor       string               `json:"doctor,omitempty"`
 	StartsAt     time.Time            `json:"starts_at"`
 	DepositToman int                  `json:"deposit_toman"`
 	HoldUntil    *time.Time           `json:"hold_expires_at,omitempty"`
@@ -51,7 +51,7 @@ type checkoutRequest struct {
 const readRequestSQL = `SELECT r.id,
 	CASE WHEN c.status IN ('payment_hold','pending_review') AND c.expires_at <= clock_timestamp()
 		THEN 'expired' ELSE c.status END,
-	c.doctor_id, d.username, c.starts_at, b.deposit_toman, r.hold_expires_at
+	c.doctor_id, COALESCE(d.doctor_display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
 	FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
 	JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN staff_accounts d ON d.id=c.doctor_id`
 

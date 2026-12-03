@@ -212,6 +212,30 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		t.Fatalf("uncertain callback result changed capacity or blocked retry: %+v", pending)
 	}
 
+	t.Run("patient doctor display never exposes the login username", func(t *testing.T) {
+		const display = "دکتر نمونه"
+		route := "/staff/accounts/" + doctor.ID
+		assertPublic := func(want string) {
+			t.Helper()
+			detail := patient.do("GET", requests+a.ID, "", "", owner, 200)
+			if strings.Contains(detail.Body.String(), doctor.Username) ||
+				readTestJSON[booking.Request](t, detail).Doctor != want {
+				t.Fatal("patient request exposed a login name or lacked the configured display name")
+			}
+			list := patient.do("GET", strings.TrimSuffix(requests, "/"), "", "", owner, 200)
+			if strings.Contains(list.Body.String(), doctor.Username) {
+				t.Fatal("patient list exposed a login name")
+			}
+		}
+		assertPublic("")
+		staff.do("PATCH", route, fmt.Sprintf(`{"doctor_display_name":%q}`, doctor.Username), "", adminHeaders, 422)
+		staff.do("PATCH", route, fmt.Sprintf(`{"doctor_display_name":%q}`, display), "", helperHeaders, 403)
+		staff.do("PATCH", route, fmt.Sprintf(`{"doctor_display_name":%q}`, display), "", adminHeaders, 200)
+		assertPublic(display)
+		staff.do("PATCH", route, `{"doctor_display_name":""}`, "", adminHeaders, 200)
+		assertPublic("")
+	})
+
 	ambiguous := readTestJSON[booking.PaymentReviewPage](t, staff.do("GET", "/staff/payment-reviews", "", "", doctorHeaders, 200))
 	if len(ambiguous.Items) != 1 || ambiguous.Items[0].ProviderID != "12001" || ambiguous.Items[0].Refund != nil {
 		t.Fatalf("ambiguous payment was not visible for staff review: %+v", ambiguous)

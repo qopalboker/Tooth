@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/argon2"
@@ -26,10 +27,11 @@ const (
 )
 
 type Staff struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Role     Role   `json:"role"`
-	Enabled  bool   `json:"enabled"`
+	ID                string `json:"id"`
+	Username          string `json:"username"`
+	Role              Role   `json:"role"`
+	Enabled           bool   `json:"enabled"`
+	DoctorDisplayName string `json:"doctor_display_name,omitempty"`
 }
 
 var (
@@ -196,14 +198,16 @@ func BootstrapStaff(ctx context.Context, db *sql.DB, username, password string) 
 }
 
 type StaffAccountInput struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Role     Role   `json:"role"`
+	Username          string `json:"username"`
+	Password          string `json:"password"`
+	Role              Role   `json:"role"`
+	DoctorDisplayName string `json:"doctor_display_name,omitempty"`
 }
 
 type StaffAccountUpdate struct {
-	Enabled  *bool   `json:"enabled"`
-	Password *string `json:"password"`
+	Enabled           *bool   `json:"enabled"`
+	Password          *string `json:"password"`
+	DoctorDisplayName *string `json:"doctor_display_name"`
 }
 
 func (s *Service) staffAdministration(ctx context.Context, session string) (*sql.Tx, string, error) {
@@ -235,7 +239,9 @@ func (s *Service) staffAdministration(ctx context.Context, session string) (*sql
 
 func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAccountInput) (Staff, error) {
 	username := normalizeUsername(input.Username)
-	if !usernamePattern.MatchString(username) || !input.Role.Valid() {
+	displayName := strings.TrimSpace(input.DoctorDisplayName)
+	if !usernamePattern.MatchString(username) || !input.Role.Valid() ||
+		displayName != "" && (input.Role != Doctor || utf8.RuneCountInString(displayName) > 120 || strings.EqualFold(displayName, username)) {
 		return Staff{}, ErrInvalid
 	}
 	hash, err := hashPassword(ctx, input.Password)
@@ -247,9 +253,9 @@ func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAc
 		return Staff{}, err
 	}
 	defer tx.Rollback()
-	account := Staff{Username: username, Role: input.Role, Enabled: true}
-	err = tx.QueryRowContext(ctx, `INSERT INTO staff_accounts (username,password_hash,role) VALUES ($1,$2,$3) RETURNING id`,
-		username, hash, input.Role).Scan(&account.ID)
+	account := Staff{Username: username, Role: input.Role, Enabled: true, DoctorDisplayName: displayName}
+	err = tx.QueryRowContext(ctx, `INSERT INTO staff_accounts (username,password_hash,role,doctor_display_name)
+		VALUES ($1,$2,$3,NULLIF($4,'')) RETURNING id`, username, hash, input.Role, displayName).Scan(&account.ID)
 	if err != nil {
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.Code == "23505" {
@@ -264,7 +270,7 @@ func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAc
 }
 
 func (s *Service) UpdateStaff(ctx context.Context, session, id string, input StaffAccountUpdate) (Staff, error) {
-	if !ValidID(id) || (input.Enabled == nil && input.Password == nil) {
+	if !ValidID(id) || (input.Enabled == nil && input.Password == nil && input.DoctorDisplayName == nil) {
 		return Staff{}, ErrInvalid
 	}
 	var hash []byte
@@ -283,9 +289,25 @@ func (s *Service) UpdateStaff(ctx context.Context, session, id string, input Sta
 	if id == actor && input.Enabled != nil && !*input.Enabled {
 		return Staff{}, ErrStaffConflict
 	}
+	var displayName *string
+	if input.DoctorDisplayName != nil {
+		name := strings.TrimSpace(*input.DoctorDisplayName)
+		if utf8.RuneCountInString(name) > 120 {
+			return Staff{}, ErrInvalid
+		}
+		displayName = &name
+	}
 	var account Staff
-	err = tx.QueryRowContext(ctx, `UPDATE staff_accounts SET enabled=coalesce($2,enabled),password_hash=coalesce($3,password_hash)
-		WHERE id=$1 RETURNING id,username,role,enabled`, id, input.Enabled, hash).Scan(&account.ID, &account.Username, &account.Role, &account.Enabled)
+	err = tx.QueryRowContext(ctx, `UPDATE staff_accounts SET enabled=coalesce($2,enabled),
+		password_hash=coalesce($3,password_hash), doctor_display_name=CASE WHEN $4::text IS NULL
+			THEN doctor_display_name ELSE NULLIF($4,'') END
+		WHERE id=$1 RETURNING id,username,role,enabled,COALESCE(doctor_display_name,'')`,
+		id, input.Enabled, hash, displayName).
+		Scan(&account.ID, &account.Username, &account.Role, &account.Enabled, &account.DoctorDisplayName)
+	var constraint *pgconn.PgError
+	if errors.As(err, &constraint) && constraint.Code == "23514" && constraint.ConstraintName == "staff_doctor_display_name" {
+		return Staff{}, ErrInvalid
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return Staff{}, ErrNotFound
 	}
