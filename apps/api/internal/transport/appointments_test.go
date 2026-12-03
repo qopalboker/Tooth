@@ -644,7 +644,7 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		if len(page.Items) != 1 || page.Items[0].RefundStatus != "pending_review" || page.Items[0].ReplacementID != "" {
 			t.Fatal("explicit refund choice did not create an open manual review")
 		}
-		refundPost(staff, doctorHeaders, "/staff/refund-requests/"+page.Items[0].RefundID+"/decisions", 1,
+		refundPost(staff, secretaryHeaders, "/staff/refund-requests/"+page.Items[0].RefundID+"/decisions", 1,
 			"patient_will_attend", "reject-no-show-refund-without-reinstating", 0, 200)
 		original := readTestJSON[booking.Appointment](t, patient.do("GET", "/patient/appointments/"+paid.ID, "", "", paidOwner, 200))
 		if original.Status != calendar.NoShow {

@@ -109,6 +109,13 @@ func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 		t.Fatal(err)
 	}
 	_, helperHeaders := login(helper.Username)
+	secretary, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		Username: "payments-secretary", Password: password, Role: identity.Secretary,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secretaryHeaders := login(secretary.Username)
 	tehran, err := time.LoadLocation("Asia/Tehran")
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +258,13 @@ func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 	if len(ambiguous.Items) != 1 || ambiguous.Items[0].ProviderID != "12001" || ambiguous.Items[0].Refund != nil {
 		t.Fatalf("ambiguous payment was not visible for staff review: %+v", ambiguous)
 	}
-	staff.do("GET", "/staff/payment-reviews", "", "", helperHeaders, 403)
+	staff.do("GET", "/staff/payment-reviews", "", "", nil, 401)
+	for _, headers := range []map[string]string{helperHeaders, secretaryHeaders, adminHeaders} {
+		page := readTestJSON[booking.PaymentReviewPage](t, staff.do("GET", "/staff/payment-reviews", "", "", headers, 200))
+		if len(page.Items) != len(ambiguous.Items) {
+			t.Fatal("appointment management roles did not receive the same review queue")
+		}
+	}
 
 	holdLeft(a.ID, time.Minute)
 	paymentResults := make(chan booking.Request, 2)
@@ -419,14 +432,16 @@ func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 	approvePath := "/staff/refund-requests/" + refund.ID + "/approve"
 	recordPath := "/staff/refund-requests/" + refund.ID + "/manual-completion"
 	const recordPayload = `{"date":"2026-12-03","time":"14:12","comment":"Synthetic manual record"}`
-	staff.do("POST", approvePath, "{}", "refund-assistant-approval", helperHeaders, 403)
 	staff.do("POST", recordPath, recordPayload, "refund-record-too-early", doctorHeaders, 409)
 	staff.do("POST", approvePath, "{}", "refund-missing-csrf", map[string]string{"Cookie": doctorHeaders["Cookie"]}, 403)
-	approved := readTestJSON[booking.Refund](t, staff.do("POST", approvePath, "{}", "refund-approve-test", doctorHeaders, 200))
+	approved := readTestJSON[booking.Refund](t, staff.do("POST", approvePath, "{}", "refund-approve-test", helperHeaders, 200))
 	if approved.Status != "approved_awaiting_manual_record" {
 		t.Fatalf("refund was not approved: %+v", approved)
 	}
-	staff.do("POST", approvePath, "{}", "refund-approve-test", doctorHeaders, 200)
+	staff.do("POST", approvePath, "{}", "refund-approve-test", helperHeaders, 200)
+	for track, headers := range map[string]map[string]string{"12003": doctorHeaders, "12004": secretaryHeaders, "12005": adminHeaders} {
+		staff.do("POST", "/staff/refund-requests/"+refunds[track].ID+"/approve", "{}", "refund-role-approval-"+track, headers, 200)
+	}
 	staff.do("POST", recordPath, `{"date":"2026-12-03","time":"14:12","amount_toman":100}`, "refund-forged-amount", doctorHeaders, 400)
 	staff.do("POST", recordPath, `{"date":"2026-12-03","time":"29:00"}`, "refund-invalid-time", doctorHeaders, 422)
 	for _, key := range []string{"refund-manual-action-first", "refund-manual-action-second"} {

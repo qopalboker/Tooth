@@ -34,7 +34,7 @@ func (s *Checkout) RefundSlots(ctx context.Context, realm, session, id, from, to
 	}
 	var owner string
 	if realm == "staff" {
-		if _, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage); err != nil {
+		if _, err := s.identity.AuthorizeStaff(ctx, session, identity.AppointmentManage); err != nil {
 			return nil, err
 		}
 	} else {
@@ -179,7 +179,7 @@ func (s *Checkout) lockRefundPatient(ctx context.Context, tx *sql.Tx, realm, ses
 		patient, err := s.identity.LockPatientSession(ctx, tx, session, identity.BookingCreate)
 		return patient.ID, "", patient.ID, patient.Blocked, err
 	}
-	staff, err := s.identity.LockStaffSession(ctx, tx, session, identity.RequestManage)
+	staff, err := s.identity.LockStaffSession(ctx, tx, session, identity.AppointmentManage)
 	if err != nil {
 		return "", "", "", false, err
 	}

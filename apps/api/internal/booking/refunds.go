@@ -42,7 +42,7 @@ type PaymentReviewPage struct {
 }
 
 func (s *Checkout) StaffPaymentReviews(ctx context.Context, session, before string) (PaymentReviewPage, error) {
-	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage); err != nil {
+	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.AppointmentManage); err != nil {
 		return PaymentReviewPage{}, err
 	}
 	if before != "" && !identity.ValidID(before) {
@@ -122,7 +122,7 @@ func (s *Checkout) changeRefund(ctx context.Context, session, id, key string, oc
 		return Refund{}, err
 	}
 	defer tx.Rollback()
-	actor, err := s.identity.LockStaffSession(ctx, tx, session, identity.RequestManage)
+	actor, err := s.identity.LockStaffSession(ctx, tx, session, identity.AppointmentManage)
 	if err != nil {
 		return Refund{}, err
 	}

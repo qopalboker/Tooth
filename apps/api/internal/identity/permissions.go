@@ -55,12 +55,6 @@ func (account Staff) Allows(capability Capability) bool {
 	return account.Enabled && slices.Contains(staffPolicy[account.Role], capability)
 }
 
-// Request management may be granted by the request module after it has
-// checked the actor's explicit permission for the specific request.
-func (account Staff) CanManageRefund(hasRequestManagement bool) bool {
-	return account.Enabled && account.Role.Valid() && (account.Allows(RequestManage) || hasRequestManagement)
-}
-
 func (patient Patient) Capabilities() []Capability {
 	if patient.Blocked {
 		return []Capability{PatientReadSelf}

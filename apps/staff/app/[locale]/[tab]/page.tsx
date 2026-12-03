@@ -39,13 +39,13 @@ export default async function PanelPage({ params, searchParams }: {
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
   const canEditAccounts = tab === "settings" && account.capabilities.includes("staff.manage");
   const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
-  const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
+  const canBookManually = tab === "requests" && account.capabilities.includes("request.manage");
   const filters = await searchParams;
   const query = canManageAppointments ? filters : null;
   const staffQuery = typeof filters.staff_q === "string" ? filters.staff_q.trim().slice(0, 120) : "";
   const staffAfter = typeof filters.staff_after === "string" ? filters.staff_after : "";
   const cursor = query?.payment_before;
-  const manualID = canReviewPayments && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
+  const manualID = canBookManually && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
   const noShowAll = query?.no_show_all === "1";
   const noShowBefore = typeof query?.no_show_before === "string" && /^[a-f0-9-]{36}$/.test(query.no_show_before) ? query.no_show_before : "";
@@ -54,7 +54,7 @@ export default async function PanelPage({ params, searchParams }: {
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
     canManageAppointments ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
-    canReviewPayments ? readStaffAPI<PaymentReviewPage>(locale, `/staff/payment-reviews${paymentPage}`) : null,
+    canManageAppointments ? readStaffAPI<PaymentReviewPage>(locale, `/staff/payment-reviews${paymentPage}`) : null,
     canManageAppointments ? readStaffAPI<StaffAppointment[]>(locale, "/staff/appointments") : null,
     canManageAppointments ? readStaffAPI<StaffAppointmentChange[]>(locale, "/staff/appointment-changes") : null,
     manualID ? readStaffAPI<StaffPatient>(locale, `/staff/patients/${manualID}`) : null,
@@ -110,7 +110,7 @@ export default async function PanelPage({ params, searchParams }: {
           ? `/${locale}/requests?no_show_all=${noShowAll ? "1" : "0"}&no_show_before=${noShows.data.next_before}#no-show-followups`
           : undefined} />
     </> : <p role="alert">{fa ? "دریافت پیگیری عدم مراجعه ممکن نشد." : "Missed appointment follow-ups could not be loaded."}</p>)}
-    {canReviewPayments && (reviews?.data
+    {canManageAppointments && (reviews?.data
       ? <PaymentReviews locale={locale} page={reviews.data} csrf={account.csrf_token} />
       : <p role="alert">{fa ? "بارگیری پرداخت‌ها ممکن نشد." : "Payments could not be loaded."}</p>)}
     {tab === "settings" && <div className="grid gap-6">

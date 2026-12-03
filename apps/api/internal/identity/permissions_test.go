@@ -43,10 +43,6 @@ func TestStaffPermissionMatrix(t *testing.T) {
 			}
 		}
 	}
-	assistant := Staff{Role: Assistant, Enabled: true}
-	if assistant.CanManageRefund(false) || !assistant.CanManageRefund(true) {
-		t.Fatal("refund access must follow explicit request management permission")
-	}
 }
 
 func TestPatientOwnershipAndState(t *testing.T) {
