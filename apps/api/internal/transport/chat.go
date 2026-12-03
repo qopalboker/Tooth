@@ -61,6 +61,34 @@ func (h identityHTTP) staffChatRoutes(r chi.Router) {
 	r.Put("/conversations/{id}/assignee", h.assignConversation)
 	r.Put("/conversations/{id}/read", h.readForStaff)
 	r.Post("/conversations/{id}/close", h.closeConversation("staff"))
+	r.Get("/notifications", h.staffNotifications)
+	r.Put("/notifications/{id}/read", h.readStaffNotification)
+}
+
+func (h identityHTTP) staffNotifications(w http.ResponseWriter, r *http.Request) {
+	items, err := h.chat.StaffNotifications(r.Context(), identityCookie(r, staffCookie))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, map[string][]chat.StaffNotification{"items": items})
+}
+
+func (h identityHTTP) readStaffNotification(w http.ResponseWriter, r *http.Request) {
+	session := identityCookie(r, staffCookie)
+	if !identity.ValidToken(session) {
+		identityError(w, identity.ErrUnauthenticated)
+		return
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) {
+		return
+	}
+	readAt, err := h.chat.ReadStaffNotification(r.Context(), session, chi.URLParam(r, "id"))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, map[string]any{"read_at": readAt})
 }
 
 func (h identityHTTP) conversationAssignees(w http.ResponseWriter, r *http.Request) {

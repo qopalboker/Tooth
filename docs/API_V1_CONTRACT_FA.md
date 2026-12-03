@@ -126,6 +126,8 @@
 | POST /public/acquisition/touches | نسخه بعدی طبق OD-16. A پس از رضایت مصوب؛ source/medium/campaign/referrer hostname/landing path پاک‌سازی‌شده → 202 | K؛ شناسه بازدید تصادفی first/last touch داخلی. اتصال داخلی به patient کنترل شده و ابزار بیرونی داده مستقیم یا پزشکی دریافت نمی‌کند. فعال‌سازی OD-16/19. |
 | GET /staff/analytics/acquisition | نسخه بعدی طبق OD-16. S با مجوز گزارش؛ بازه محدود → آمار تجمیعی کانال‌ها | هیچ ردیف بیمار، شناسه مستعار پایدار بیرونی یا URL کامل حساس برنمی‌گردد. |
 
+بخش مستقل NOTIF-001 فعلاً مسیرهای `/staff/notifications` و `/staff/notifications/{id}/read` را برای مشاوره جدید و بازگشایی گفتگو ارائه می‌کند. GET حداکثر ۵۰ مورد تازه‌تر گیرنده را در `items` با `id`، `type`، `conversation_id` و `read_at` اختیاری برمی‌گرداند. PUT با نشست کارکنان و CSRF معتبر همان `read_at` را در هر تکرار برمی‌گرداند. رویدادهای موجود `conversation.created` و `conversation.reopened` در موضوع `inbox` محرک تازه‌سازی هستند. پنل مقصد محلی‌شده را از شناسه گفتگو می‌سازد و مسیر گفتگو دوباره مجوز را بررسی می‌کند.
+
 مسائل حل‌نشده اعلان، دفترچه، دسترسی و رسانه در [رجیستر](OPEN_DECISIONS_FA.md) ثبت شده‌اند. بررسی حقوقی متن و مدت نگهداری در OD-19 وضعیت Deferred دارد.
 
 ## WebSocket و بازیابی

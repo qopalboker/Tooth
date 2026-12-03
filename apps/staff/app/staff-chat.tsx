@@ -1,6 +1,6 @@
 "use client";
 
-import { ChatThread, ConversationClose, PrivateAttachments, useChatLive, type Locale } from "@bita/ui";
+import { ChatThread, ConversationClose, PrivateAttachments, type Locale } from "@bita/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConversationAssignment } from "./conversation-assignment";
@@ -45,16 +45,11 @@ const copy = {
 
 const endpoint = "/api/v1/staff/conversations";
 const changed = "bita:conversation-read";
-const inboxUpdated = "bita:inbox-updated";
+export const inboxUpdated = "bita:inbox-updated";
 const emptyFilter = { status: "", q: "", unread: false };
 
 export function StaffChatBadge({ locale }: { locale: Locale }) {
   const [count, setCount] = useState(0);
-  useChatLive({
-    realm: "staff", topic: "inbox",
-    onReady: () => window.dispatchEvent(new Event(inboxUpdated)),
-    onEvent: () => window.dispatchEvent(new Event(inboxUpdated)),
-  });
   useEffect(() => {
     let request: AbortController | undefined;
     function load() {

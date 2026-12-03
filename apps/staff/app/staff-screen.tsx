@@ -2,6 +2,7 @@ import { PanelShell, type Locale, type Tab } from "@bita/ui";
 import type { ReactNode } from "react";
 import type { StaffAccount } from "./staff-session";
 import { StaffChatBadge } from "./staff-chat";
+import { StaffConversationAlerts } from "./staff-notifications";
 import { TehranClock } from "./tehran-clock";
 
 export type StaffRole = StaffAccount["role"];
@@ -18,13 +19,15 @@ export function staffRoleName(locale: Locale, role: StaffRole) {
 export function StaffScreen({ locale, tab, account, children }: {
   locale: Locale; tab: Tab; account: StaffAccount; children?: ReactNode;
 }) {
+  const canReadChat = account.capabilities.includes("conversation.read");
   const toolbar = <>
     <span className="font-medium">{staffRoleName(locale,account.role)}</span>
     {account.role !== "superadmin" && <TehranClock locale={locale} initial={new Date().toISOString()} />}
+    {canReadChat && <StaffConversationAlerts locale={locale} csrf={account.csrf_token} />}
   </>;
 
   return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar}
-    chatBadge={account.capabilities.includes("conversation.read") && <StaffChatBadge locale={locale} />}>
+    chatBadge={canReadChat && <StaffChatBadge locale={locale} />}>
     {children}
   </PanelShell>;
 }

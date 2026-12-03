@@ -73,6 +73,20 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 	id := create(owner, "tooth_pain", "live-fixture-first-key")
 	oldWithWinner := create(owner, "after_root_canal", "live-fixture-second-key")
 	foreign := create(other, "tooth_pain", "live-fixture-foreign-key")
+	const notificationsPath = "/staff/notifications"
+	notifications := func(headers map[string]string) []chat.StaffNotification {
+		t.Helper()
+		return readTestJSON[struct{ Items []chat.StaffNotification }](t,
+			staff.do("GET", notificationsPath, "", "", headers, 200)).Items
+	}
+	staff.do("GET", notificationsPath, "", "", admin, 403)
+	staff.do("GET", notificationsPath, "", "", owner, 401)
+	for _, headers := range []map[string]string{doctor, assistant, secretary} {
+		items := notifications(headers)
+		if len(items) != 3 || items[2].Type != "conversation.created" || items[2].ConversationID != id {
+			t.Fatalf("unexpected staff consultation notifications: %+v", items)
+		}
+	}
 	staff.do("PUT", "/staff/conversations/"+id+"/assignee", fmt.Sprintf(`{"assignee_id":%q}`, assignee.ID),
 		"live-fixture-assign-key", admin, 204)
 	patientMessages := "/patient/conversations/" + id + "/messages"
@@ -233,6 +247,9 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 	sendREST(patient, patientMessages, owner, reopening, 403)
 	patient.do("GET", patientMessages, "", "", owner, 200)
 	staff.do("PUT", blockPath, `{"blocked":false,"version":2}`, "chat-live-unblock-fixture", assistant, 200)
+	if len(notifications(doctor)) != 3 {
+		t.Fatal("ordinary messages or the block state change sent a notification")
+	}
 	reopened := outcome(sendWS(ownerWS, id, 9, reopening))
 	if reopened.Outcome != "reopened" || reopened.ConversationID != id ||
 		reopened != sendREST(patient, patientMessages, owner, reopening, 201) {
@@ -254,6 +271,26 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 		(SELECT count(*) FROM chat_messages WHERE conversation_id IN ($1,$2))`, oldWithWinner, winner).
 		Scan(&reopens, &messageCount); err != nil || reopens != 1 || messageCount != 0 {
 		t.Fatalf("non-atomic redirect/reopen: %d %d %v", reopens, messageCount, err)
+	}
+	for _, headers := range []map[string]string{doctor, assistant, secretary} {
+		items := notifications(headers)
+		if len(items) != 5 || items[1].Type != "conversation.reopened" || items[1].ConversationID != id || items[1].ReadAt != nil {
+			t.Fatalf("expected one notice for the original reopened conversation: %+v", items)
+		}
+	}
+	noticeID := notifications(doctor)[1].ID
+	readNotice := notificationsPath + "/" + noticeID + "/read"
+	staff.do("PUT", readNotice, "", "", map[string]string{"Cookie": doctor["Cookie"]}, 403)
+	readOnce := staff.do("PUT", readNotice, "", "", doctor, 200)
+	readAgain := staff.do("PUT", readNotice, "", "", doctor, 200)
+	if readOnce.Body.String() != readAgain.Body.String() ||
+		notifications(doctor)[1].ReadAt == nil || notifications(assistant)[1].ReadAt != nil {
+		t.Fatal("notification read was not idempotent or recipient-scoped")
+	}
+	staff.do("PUT", notificationsPath+"/"+chatCommandID(99)+"/read", "", "", doctor, 404)
+	encoded := staff.do("GET", notificationsPath, "", "", doctor, 200).Body.String()
+	if strings.Contains(encoded, patientID) || strings.Contains(encoded, reopening.Body) {
+		t.Fatal("notification list exposed private chat data")
 	}
 
 	requestCursor := startFeed(patient, owner, "patient", "requests").Cursor
