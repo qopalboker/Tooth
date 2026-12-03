@@ -23,6 +23,7 @@ func TestStaffPermissionMatrix(t *testing.T) {
 		{CalendarManage, []Role{Superadmin}},
 		{BankManage, []Role{Superadmin}},
 		{RequestManage, []Role{Doctor}},
+		{AppointmentManage, []Role{Doctor, Assistant, Secretary, Superadmin}},
 		{"attachment.read.unrestricted", nil},
 		{"conversation.read.unrestricted", nil},
 	}

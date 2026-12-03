@@ -61,6 +61,14 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, assistantHeaders := login(assistant.Username)
+	secretary, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		Username: "schedule-secretary", Password: password, Role: identity.Secretary,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secretaryHeaders := login(secretary.Username)
+
 	tehran, err := time.LoadLocation("Asia/Tehran")
 	if err != nil {
 		t.Fatal(err)
@@ -154,8 +162,14 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatalf("paid booking was not ready for staff review: %+v", book)
 	}
 	path := "/staff/appointment-requests/" + book.ID + "/decisions"
-	post(staff, assistantHeaders, path, map[string]any{"action": "approve", "version": book.Version}, "assistant-ungranted-approval", 403)
-	post(staff, adminHeaders, path, map[string]any{"action": "approve", "version": book.Version}, "admin-ungranted-approval", 403)
+	post(staff, nil, path, map[string]any{"action": "approve", "version": book.Version}, "unauthenticated-approval", 401)
+	for _, headers := range []map[string]string{doctorHeaders, assistantHeaders, secretaryHeaders, adminHeaders} {
+		staff.do("GET", "/staff/appointment-requests", "", "", headers, 200)
+		staff.do("GET", "/staff/appointments", "", "", headers, 200)
+		staff.do("GET", "/staff/appointment-changes", "", "", headers, 200)
+		staff.do("GET", "/staff/appointment-availability?doctor_id="+doctor.ID+"&from="+date.Format(time.DateOnly)+
+			"&to="+date.AddDate(0, 0, 1).Format(time.DateOnly), "", "", headers, 200)
+	}
 	failures := make(chan error, 2)
 	var group sync.WaitGroup
 	input := booking.AppointmentAction{Action: "approve", Version: book.Version}
@@ -201,7 +215,8 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	first := change(book.ID, "first-time-change", 10, 200)
 	assertSlot(book.ID, 10, calendar.PendingReview)
 	manual(10, "new-time-must-remain-held", 409)
-	if result := decideChange(first, "reject", "reject-original-is-free", 200); result.Status != "rejected" {
+	if result := post(staff, assistantHeaders, "/staff/appointment-changes/"+first.ID+"/decisions",
+		map[string]any{"version": first.Version, "action": "reject"}, "reject-original-is-free", 200); result.Status != "rejected" {
 		t.Fatalf("did not reject change back to the original slot: %+v", result)
 	}
 	assertSlot(book.ID, 9, calendar.Confirmed)
@@ -223,13 +238,14 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatalf("patient replacement skipped a new review: %+v", replacement)
 	}
 	assertSlot(book.ID, 12, calendar.PendingReview)
-	decideChange(replacement, "approve", "approve-new-patient-slot", 200)
+	post(staff, secretaryHeaders, "/staff/appointment-changes/"+replacement.ID+"/decisions",
+		map[string]any{"version": replacement.Version, "action": "approve"}, "approve-new-patient-slot", 200)
 	assertSlot(book.ID, 12, calendar.Confirmed)
 
 	third := change(book.ID, "third-time-change", 13, 200)
 	manual(12, "second-original-slot-occupied", 200)
 	pick := decideChange(third, "reject", "need-staff-slot-instead", 200)
-	post(staff, doctorHeaders, "/staff/appointment-replacements/"+pick.ID+"/selection",
+	post(staff, adminHeaders, "/staff/appointment-replacements/"+pick.ID+"/selection",
 		map[string]any{"version": pick.Version, "slot_id": startAt(14)}, "staff-confirms-replacement", 200)
 	assertSlot(book.ID, 14, calendar.Confirmed)
 
@@ -256,10 +272,10 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 
 	booklet := createBooking(other, 15, true, "second-booking-booklet")
-	post(staff, doctorHeaders, "/staff/appointment-requests/"+booklet.ID+"/decisions",
+	post(staff, secretaryHeaders, "/staff/appointment-requests/"+booklet.ID+"/decisions",
 		map[string]any{"version": booklet.Version, "action": "reject_booking", "reason": "time_full", "slot_id": startAt(16)},
 		"replace-booking-and-confirm", 200)
-	post(staff, doctorHeaders, "/staff/appointments/"+booklet.ID+"/actions",
+	post(staff, adminHeaders, "/staff/appointments/"+booklet.ID+"/actions",
 		map[string]any{"version": 1, "action": "cancel", "reason": "doctor_cancelled"}, "doctor-cancels-booklet", 200)
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM refund_requests f JOIN payment_attempts p
 		ON p.id=f.payment_attempt_id WHERE p.appointment_request_id=$1`, booklet.ID).Scan(&refunds); err != nil || refunds != 0 {
@@ -274,6 +290,10 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		if item.Status != calendar.Cancelled {
 			t.Fatalf("an appointment stayed active after blocking: %+v", item)
 		}
+	}
+	var roles int
+	if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT actor_role) FROM appointment_operations WHERE actor_realm='staff'`).Scan(&roles); err != nil || roles != 4 {
+		t.Fatalf("audit did not record all four staff roles: %d / %v", roles, err)
 	}
 	otherSession := strings.TrimPrefix(other["Cookie"], patientCookie+"=")
 	if _, err := checkout.ApplyAppointmentAction(ctx, "patient", otherSession, "blocked-schedule-action",

@@ -159,7 +159,13 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 	dial("patient", testStaffOrigin, owner, 403)
 	dial("patient", "", owner, 403)
 	dial("patient", testPatientOrigin, admin, 401)
-	dial("staff", testStaffOrigin, admin, 403)
+	adminWS := dial("staff", testStaffOrigin, admin, 101)
+	if ack := subscribe(adminWS, 48, "inbox", "", ""); ack.Error != "forbidden" {
+		t.Fatalf("appointment access opened the conversation inbox: %+v", ack)
+	}
+	if ack := subscribe(adminWS, 49, "requests", "", ""); ack.Error != "" {
+		t.Fatalf("superadmin could not subscribe to requests: %+v", ack)
+	}
 	otherWS := dial("patient", testPatientOrigin, other, 101)
 	if ack := subscribe(otherWS, 1, "conversation", id, ""); ack.Error != "not_found" {
 		t.Fatalf("other patient subscribed: %+v", ack)
@@ -296,7 +302,7 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 	requestCursor := startFeed(patient, owner, "patient", "requests").Cursor
 	otherRequestCursor := startFeed(patient, other, "patient", "requests").Cursor
 	staffRequestCursor := startFeed(staff, doctor, "staff", "requests").Cursor
-	staff.do("GET", "/staff/sync?topic=requests", "", "", secretary, 403)
+	staff.do("GET", "/staff/sync?topic=requests", "", "", secretary, 200)
 	requestWS := dial("staff", testStaffOrigin, doctor, 101)
 	if ack := subscribe(requestWS, 17, "requests", "", staffRequestCursor); ack.Error != "" {
 		t.Fatalf("request subscription failed: %+v", ack)

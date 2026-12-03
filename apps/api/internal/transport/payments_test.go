@@ -378,7 +378,7 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		t.Fatalf("expired booking remained in the active queue: %+v", active)
 	}
 
-	staff.do("GET", "/staff/appointment-requests", "", "", adminHeaders, 403)
+	staff.do("GET", "/staff/appointment-requests", "", "", adminHeaders, 200)
 	staff.do("PUT", "/staff/patients/"+otherID+"/block-state", `{"blocked":true,"version":1}`, "block-payment-fixture", adminHeaders, 200)
 	if blocked := read(b.ID, other); blocked.Status != calendar.Cancelled {
 		t.Fatalf("account block did not release the pending booklet request: %+v", blocked)

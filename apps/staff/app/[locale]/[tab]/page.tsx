@@ -31,8 +31,7 @@ export default async function PanelPage({ params, searchParams }: {
   const fa = locale === "fa";
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
-  const canReadQueue = tab === "requests" &&
-    (account.capabilities.includes("visit.mark") || account.capabilities.includes("request.manage"));
+  const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
   const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
   const query = canReviewPayments ? await searchParams : null;
   const cursor = query?.payment_before;
@@ -41,10 +40,10 @@ export default async function PanelPage({ params, searchParams }: {
   const [schedule, banks, queue, reviews, appointments, changes, manualPatient, doctors] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
-    canReadQueue ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
+    canManageAppointments ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
     canReviewPayments ? readStaffAPI<PaymentReviewPage>(locale, `/staff/payment-reviews${paymentPage}`) : null,
-    canReviewPayments ? readStaffAPI<StaffAppointment[]>(locale, "/staff/appointments") : null,
-    canReviewPayments ? readStaffAPI<StaffAppointmentChange[]>(locale, "/staff/appointment-changes") : null,
+    canManageAppointments ? readStaffAPI<StaffAppointment[]>(locale, "/staff/appointments") : null,
+    canManageAppointments ? readStaffAPI<StaffAppointmentChange[]>(locale, "/staff/appointment-changes") : null,
     manualID ? readStaffAPI<StaffPatient>(locale, `/staff/patients/${manualID}`) : null,
     manualID ? readStaffAPI<ManualDoctor[]>(locale, "/staff/appointment-doctors") : null,
   ]);
@@ -56,13 +55,13 @@ export default async function PanelPage({ params, searchParams }: {
         <StaffChatUnavailable locale={locale} />
         {account.capabilities.includes("conversation.assign") && <ConversationAssignment locale={locale} csrf={account.csrf_token} />}
       </div>)}
-    {tab === "requests" && (queue?.data ? <BookingQueue locale={locale} items={queue.data} csrf={canReviewPayments ? account.csrf_token : undefined} />
-      : <p>{canReadQueue
+    {tab === "requests" && (queue?.data ? <BookingQueue locale={locale} items={queue.data} csrf={canManageAppointments ? account.csrf_token : undefined} />
+      : <p>{canManageAppointments
         ? (fa ? "بارگیری درخواست‌ها ممکن نشد." : "Requests could not be loaded.")
         : (fa ? "صف درخواست‌ها برای حساب شما در دسترس نیست." : "The request queue is unavailable for your account.")}</p>)}
     {manualPatient?.data && doctors?.data && !manualPatient.data.blocked && <ManualAppointment locale={locale}
       csrf={account.csrf_token} patient={manualPatient.data} doctors={doctors.data} />}
-    {canReviewPayments && (appointments?.data && changes?.data
+    {canManageAppointments && (appointments?.data && changes?.data
       ? <StaffAppointmentWorkflow locale={locale} csrf={account.csrf_token} appointments={appointments.data} changes={changes.data} />
       : <p role="alert">{fa ? "بارگیری نوبت‌ها و تغییرات ممکن نشد." : "Appointments and changes could not be loaded."}</p>)}
     {canReviewPayments && (reviews?.data

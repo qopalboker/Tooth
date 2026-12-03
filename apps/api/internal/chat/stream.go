@@ -48,9 +48,9 @@ func (s *Service) feedActor(ctx context.Context, realm, session, topic string) (
 		}
 		allowed := staff.Allows(identity.ConversationRead)
 		if topic == "requests" {
-			allowed = staff.Allows(identity.RequestManage)
+			allowed = staff.Allows(identity.AppointmentManage)
 		} else if topic == "" {
-			allowed = allowed || staff.Allows(identity.RequestManage)
+			allowed = allowed || staff.Allows(identity.AppointmentManage)
 		}
 		if allowed {
 			return feedActor{id: staff.ID}, nil

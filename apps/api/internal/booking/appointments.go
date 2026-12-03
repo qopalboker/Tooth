@@ -42,7 +42,7 @@ const changeFields = `x.id,x.appointment_id,x.kind,x.status,x.version,x.previous
 
 func (s *Checkout) appointmentsViewer(ctx context.Context, realm, session string) (string, error) {
 	if realm == "staff" {
-		_, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage)
+		_, err := s.identity.AuthorizeStaff(ctx, session, identity.AppointmentManage)
 		return "", err
 	}
 	patient, err := s.identity.PatientSession(ctx, session)
@@ -177,4 +177,11 @@ func (s *Checkout) AppointmentDoctors(ctx context.Context, session string) ([]Ma
 		items = append(items, doctor)
 	}
 	return items, rows.Err()
+}
+
+func (s *Checkout) AppointmentAvailability(ctx context.Context, session, doctor, from, to string) ([]calendar.Slot, error) {
+	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.AppointmentManage); err != nil {
+		return nil, err
+	}
+	return s.calendar.OpenSlots(ctx, doctor, serviceCode, from, to)
 }

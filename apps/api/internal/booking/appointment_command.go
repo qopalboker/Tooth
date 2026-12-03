@@ -108,7 +108,11 @@ func (s *Checkout) lockAppointmentActor(ctx context.Context, tx *sql.Tx, session
 		patient, err := s.identity.LockPatientSession(ctx, tx, session, identity.BookingCreate)
 		return patient.ID, "", patient.ID, err
 	}
-	staff, err := s.identity.LockStaffSession(ctx, tx, session, identity.RequestManage)
+	capability := identity.AppointmentManage
+	if cmd.target == "manual" {
+		capability = identity.RequestManage
+	}
+	staff, err := s.identity.LockStaffSession(ctx, tx, session, capability)
 	if err != nil {
 		return "", "", "", err
 	}

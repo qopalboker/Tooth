@@ -99,18 +99,19 @@
 | GET /patient/payment-attempts/{id}/redirect | P+ مالک آخرین تلاش قابل‌هدایت → `303` به درگاه یا صفحه وضعیت | اولین خروج زمان ثبت‌شده را می‌سازد. درخواست‌های بعدی همان تاریخ را حفظ می‌کنند. Referrer فقط مبدأ سایت است. |
 | GET /patient/payments/zibal/callback | TrackId زیبال → `303` به Requests، با جزئیات فقط برای بیمار دارای نشست معتبر | status، مبلغ و نتیجه از پارامتر بازگشت پذیرفته نمی‌شود. Verify از Backend و با مبلغ و سفارش ذخیره‌شده انجام می‌شود. |
 | POST /patient/appointment-requests/{id}/cancel-payment | P مالک؛ `confirmed: true` → وضعیت لغو | K و CSRF. فقط Hold پرداخت لغو می‌شود. پرداخت دیررس پیگیری مالی همان تلاش را دارد. |
-| GET /staff/appointment-requests | پزشک، دستیار یا منشی دارای مجوز مربوط → صف رزرو در انتظار، با `version` | مسیر مشترک دفترچه و پرداخت Verifyشده. گردش بعدی تابع مجوز مدیریت درخواست است. |
+| GET /staff/appointment-requests | هر چهار نقش با `appointment.manage` → صف رزرو در انتظار، با `version` | مسیر مشترک دفترچه و پرداخت Verifyشده. گردش بعدی تابع مجوز مدیریت درخواست است. |
 | GET /staff/patients/{id}/appointment-requests | S با `request.manage` → سوابق رزرو در پرونده | رزروهای دفترچه‌دار و Verifyشده، از جمله انقضای بدون پیگیری. پیوند گفتگو نیازمند مجوز جداگانه `conversation.read` است. |
-| GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S دارای `request.manage` → نوبت، زمان، وضعیت و نسخه | پاسخ بیمار شامل نام نمایشی پزشک است. |
-| GET /{realm}/appointments/{id}/slots | P+ مالک یا S دارای `request.manage`؛ `from` و `to` → بازه‌های آزاد همان پزشک | بررسی مجدد ظرفیت در تراکنش نوشتن انجام می‌شود. |
-| GET /{realm}/appointment-changes | P مالک یا S دارای `request.manage` → درخواست‌های تغییر زمان و لغو | زمان قبلی و پیشنهادی، وضعیت، نسخه و دلیل مصوب. نام ثبت‌کننده تصمیم در پاسخ کارکنان. |
+| GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S دارای `appointment.manage` → نوبت، زمان، وضعیت و نسخه | پاسخ بیمار شامل نام نمایشی پزشک است. |
+| GET /{realm}/appointments/{id}/slots | P+ مالک یا S دارای `appointment.manage`؛ `from` و `to` → بازه‌های آزاد همان پزشک | بررسی مجدد ظرفیت در تراکنش نوشتن انجام می‌شود. |
+| GET /{realm}/appointment-changes | P مالک یا S دارای `appointment.manage` → درخواست‌های تغییر زمان و لغو | زمان قبلی و پیشنهادی، وضعیت، نسخه و دلیل مصوب. نام ثبت‌کننده تصمیم در پاسخ کارکنان. |
 | POST /patient/appointments/{id}/reschedule-requests | P+ مالک؛ `slot_id` به شکل RFC 3339 و `version` نوبت → درخواست در انتظار | K، CSRF و نسخه. قفل زمان جدید و آزادسازی فوری قبلی اتمیک است. |
 | POST /patient/appointments/{id}/cancellation-requests | P+ مالک؛ `version` نوبت → درخواست لغو در انتظار | K و CSRF. لغو قطعی و آزادسازی تابع تصمیم کارکنان است. |
-| POST /staff/appointment-requests/{id}/decisions | S با `request.manage`؛ `AppointmentDecision` → نتیجه رزرو | K و CSRF. تأیید بدون دلیل و رد رزرو با یکی از سه دلیل مصوب. `time_full` نیازمند `slot_id` جایگزین است. |
-| POST /staff/appointments/{id}/actions | S با `request.manage`؛ `AppointmentAction` → نتیجه اقدام | K، CSRF و نسخه. زمان جایگزین یا لغو با دلیل مصوب، ظرفیت و عودت مشمول در یک تراکنش ثبت می‌شوند. |
-| POST /staff/appointment-changes/{id}/decisions | S با `request.manage`؛ `version` درخواست و `action` با مقدار `approve` یا `reject` → نتیجه | K و CSRF. اگر در رد تغییر ساعت قبلی پر باشد، `needs_alternative` ثبت می‌شود. |
+| POST /staff/appointment-requests/{id}/decisions | S با `appointment.manage`؛ `AppointmentDecision` → نتیجه رزرو | K و CSRF. تأیید بدون دلیل و رد رزرو با یکی از سه دلیل مصوب. `time_full` نیازمند `slot_id` جایگزین است. |
+| POST /staff/appointments/{id}/actions | S با `appointment.manage`؛ `AppointmentAction` → نتیجه اقدام | K، CSRF و نسخه. زمان جایگزین یا لغو با دلیل مصوب، ظرفیت و عودت مشمول در یک تراکنش ثبت می‌شوند. |
+| POST /staff/appointment-changes/{id}/decisions | S با `appointment.manage`؛ `version` درخواست و `action` با مقدار `approve` یا `reject` → نتیجه | K و CSRF. اگر در رد تغییر ساعت قبلی پر باشد، `needs_alternative` ثبت می‌شود. |
+| GET /staff/appointment-availability | S با `appointment.manage`؛ پزشک و بازه → زمان‌های آزاد Requests | مجوز مستقل از تنظیم تقویم و نقش منتسب گفتگو است. |
 | GET /staff/appointment-doctors و POST /staff/patients/{id}/manual-appointments | S با `request.manage`؛ پزشکان فعال؛ برای ثبت، `doctor_id` و `slot_id` | K و CSRF در ثبت. نوبت دستی از همان قید ظرفیت، بدون درگاه، با منبع و اقدام‌کننده ثبت می‌شود. |
-| POST /{realm}/appointment-replacements/{id}/selection | P+ مالک مورد جایگزین یا S دارای `request.manage`؛ `slot_id` و `version` مورد → نتیجه | K و CSRF. کارمند جایگزین را قطعی می‌کند. بیمار درخواست بررسی تازه با زمان محفوظ ثبت می‌کند. |
+| POST /{realm}/appointment-replacements/{id}/selection | P+ مالک مورد جایگزین یا S دارای `appointment.manage`؛ `slot_id` و `version` مورد → نتیجه | K و CSRF. کارمند جایگزین را قطعی می‌کند. بیمار درخواست بررسی تازه با زمان محفوظ ثبت می‌کند. |
 | GET /staff/payment-reviews | S با `request.manage`؛ `before` اختیاری → تلاش‌های مبهم و پرداخت‌های نیازمند عودت | شناسه درگاه و مرجع بانک فقط در پنل کارکنان مجاز، صفحه‌بندی با `next_before`. |
 | GET /patient/appointment-requests/{id} | P مالک → در صورت عودت، وضعیت قابل مشاهده در `refund_status` | مرجع بانک، شناسه بیرونی یا یادداشت عملیات داخلی در پاسخ بیمار قرار نمی‌گیرد. |
 | POST /staff/refund-requests/{id}/approve | S با `request.manage` → `approved_awaiting_manual_record` | K و CSRF. رقابت با قفل ردیف حل می‌شود. |

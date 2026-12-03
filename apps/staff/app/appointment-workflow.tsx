@@ -101,7 +101,7 @@ export function BookingDecisionForm({ locale, csrf, id, doctorID, version }: {
 }) {
   return <AppointmentForm locale={locale} csrf={csrf} version={version}
     endpoint={`/api/v1/staff/appointment-requests/${id}/decisions`}
-    availability={`/api/v1/staff/calendar/availability?doctor_id=${doctorID}`}
+    availability={`/api/v1/staff/appointment-availability?doctor_id=${doctorID}`}
     options={[{ action: "approve", label: locale === "fa" ? "تأیید رزرو" : "Approve booking" },
       ...appointmentStaffOptions(locale, true)]} />;
 }

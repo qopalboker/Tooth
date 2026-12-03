@@ -41,7 +41,7 @@ func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewR
 		return nil, err
 	}
 	// The three scheduling roles share the booking queue under OD-26.
-	if !actor.Allows(identity.VisitMark) && !actor.Allows(identity.RequestManage) {
+	if !actor.Allows(identity.AppointmentManage) {
 		return nil, identity.ErrForbidden
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.version,c.doctor_id,COALESCE(d.doctor_display_name,d.username),c.starts_at,b.deposit_toman,
