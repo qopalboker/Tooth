@@ -28,3 +28,10 @@
 - شمارنده گفت‌وگو در CHAT-002/003، تقویم عملیاتی در APT-002 و اجازه اعلان در NOTIF-001 متصل می‌شوند.
 - Commit مستقل با شناسه AUTH-005 در Gate ثبت می‌شود.
 - وضعیت نهایی Done
+
+## تکمیل داشبورد نسخه ۱
+
+- پیش‌پرواز Ready با AUTH-002، AUTH-003، INF-006، CHAT-002، APT-005 در Done. داشبورد Staff خلاصه اقدامات نوبت امروز، نوبت‌های امروز و نزدیک‌ترین نوبت‌های روزهای آینده، رزرو/تغییر/لغو منتظر و آخرین گفت‌وگوهای به‌روزشده را نشان می‌دهد. پیوند درخواست‌ها مستقیماً به همان مورد می‌رود.
+- مسیر `GET /staff/appointments/agenda` با مجوز `appointment.manage` و حالت `recent=true` در Inbox با `conversation.read` کار می‌کنند. تاریخ‌ها براساس تهران هستند. Schema و Event تازه ندارد.
+- `TestAppointmentChangesAndCancellation` برای Agenda در چهار نقش، `TestConversationInboxAndBlock` برای مجوز گفت‌وگوهای اخیر و `TestStaffDirectoryScopesAndPagination` برای حفظ مرز بخش کاربران در PostgreSQL/Redis اختصاصی پاس شدند. gofmt، vet ماژول‌های مرتبط، lint، typecheck و Build پنل پاس شدند.
+- وضعیت **Done**. گام بعد AUTH-002 و مدیریت حساب‌های کارکنان است.

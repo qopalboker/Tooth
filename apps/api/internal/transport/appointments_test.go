@@ -226,6 +226,12 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 	post(staff, doctorHeaders, path, input, savedKey, 200)
 	assertSlot(book.ID, 9, calendar.Confirmed)
+	for _, headers := range []map[string]string{doctorHeaders, assistantHeaders, secretaryHeaders, adminHeaders} {
+		agenda := readTestJSON[booking.StaffAgenda](t, staff.do("GET", "/staff/appointments/agenda", "", "", headers, 200))
+		if len(agenda.Today) != 0 || len(agenda.Upcoming) != 1 || agenda.Upcoming[0].ID != book.ID || agenda.ActionsToday != 1 {
+			t.Fatalf("unexpected staff agenda: %+v", agenda)
+		}
+	}
 	nextVisit := func(headers map[string]string) *booking.NextVisit {
 		t.Helper()
 		return readTestJSON[struct {

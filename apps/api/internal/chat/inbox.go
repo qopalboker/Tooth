@@ -17,6 +17,7 @@ type StaffInboxFilter struct {
 	PatientID string
 	Query     string
 	Unread    bool
+	Recent    bool
 }
 
 type ReadOutcome struct {
@@ -35,10 +36,14 @@ func (s *Service) StaffConversations(ctx context.Context, session string, filter
 	}
 	query := strings.TrimSpace(filter.Query)
 	if (filter.Status != "" && filter.Status != "active" && filter.Status != "closed") ||
-		(filter.Cursor != "" && !identity.ValidID(filter.Cursor)) ||
+		(filter.Cursor != "" && (filter.Recent || !identity.ValidID(filter.Cursor))) ||
 		(filter.PatientID != "" && !identity.ValidID(filter.PatientID)) || utf8.RuneCountInString(query) > 80 ||
 		strings.ContainsRune(query, 0) {
 		return Conversations{}, identity.ErrInvalid
+	}
+	limit := conversationPageSize + 1
+	if filter.Recent {
+		limit = 5
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.version,c.updated_at,c.patient_id,
 			c.last_patient_seq > COALESCE(r.through_seq,0) AS unread, COALESCE(a.id::text,''), COALESCE(a.username,'')
@@ -49,8 +54,8 @@ func (s *Service) StaffConversations(ctx context.Context, session string, filter
 		AND (NOT $5::boolean OR c.last_patient_seq > COALESCE(r.through_seq,0))
 		AND ($6='' OR (c.created_at,c.id)<(SELECT created_at,id FROM conversations
 			WHERE id=NULLIF($6,'')::uuid AND ($3='' OR patient_id=NULLIF($3,'')::uuid)))
-		ORDER BY c.created_at DESC,c.id DESC LIMIT $7`, actor.ID, filter.Status, filter.PatientID, query,
-		filter.Unread, filter.Cursor, conversationPageSize+1)
+		ORDER BY CASE WHEN $8 THEN c.updated_at ELSE c.created_at END DESC,c.id DESC LIMIT $7`,
+		actor.ID, filter.Status, filter.PatientID, query, filter.Unread, filter.Cursor, limit, filter.Recent)
 	if err != nil {
 		return Conversations{}, err
 	}

@@ -137,7 +137,8 @@ func (h identityHTTP) staffConversations(w http.ResponseWriter, r *http.Request)
 	query := r.URL.Query()
 	result, err := h.chat.StaffConversations(r.Context(), identityCookie(r, staffCookie), chat.StaffInboxFilter{
 		Status: query.Get("status"), Cursor: query.Get("cursor"), PatientID: query.Get("patient_id"),
-		Query: query.Get("q"), Unread: query.Get("unread") == "true",
+		Recent: query.Get("recent") == "true",
+		Query:  query.Get("q"), Unread: query.Get("unread") == "true",
 	})
 	if err != nil {
 		identityError(w, err)

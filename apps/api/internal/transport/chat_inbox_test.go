@@ -84,6 +84,11 @@ func TestConversationInboxAndBlock(t *testing.T) {
 	const inbox = "/staff/conversations"
 	firstStaff := inbox + "/" + first
 	staff.do("GET", inbox, "", "", admin, 403)
+	staff.do("GET", inbox+"?recent=true", "", "", admin, 403)
+	recent := readTestJSON[chat.Conversations](t, staff.do("GET", inbox+"?recent=true", "", "", assistant, 200))
+	if len(recent.Items) != 4 || recent.NextCursor != "" {
+		t.Fatal("unexpected dashboard conversation summary")
+	}
 	staff.do("GET", firstStaff, "", "", admin, 403)
 	staff.do("GET", inbox+"/unread-count", "", "", admin, 403)
 	staff.do("PUT", firstStaff+"/read", `{"through_seq":1}`, "", admin, 403)
