@@ -130,6 +130,45 @@ func TestZibalVerifyRecovery(t *testing.T) {
 	}
 }
 
+func TestZibalInquiryReportsStatusWithoutVerify(t *testing.T) {
+	for _, sample := range []struct {
+		name        string
+		reply       string
+		status      int
+		expectedErr error
+	}{
+		{"awaiting payment", strings.Replace(paidFixture, `"status":1`, `"status":-1`, 1), -1, nil},
+		{"paid but unverified", strings.Replace(paidFixture, `"status":1`, `"status":2`, 1), 2, nil},
+		{"reported as verified", paidFixture, 1, nil},
+		{"missing status", strings.Replace(paidFixture, `"status":1,`, "", 1), 0, ErrZibalUnavailable},
+		{"different order", strings.Replace(paidFixture, orderFixture, "another-order", 1), 0, ErrZibalMismatch},
+		{"different amount", strings.Replace(paidFixture, "2000000", "200000", 1), 0, ErrZibalMismatch},
+		{"unknown track ID", `{"result":203}`, 0, ZibalResultError{Code: 203}},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			calls := 0
+			zibal := mockZibal(t, func(request *http.Request) (*http.Response, error) {
+				calls++
+				if request.Method != http.MethodPost || request.URL.Path != "/v1/inquiry" {
+					t.Fatalf("unexpected payment operation %s %s", request.Method, request.URL.Path)
+				}
+				var body zibalSessionRequest
+				if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+					t.Fatal(err)
+				}
+				if body.Merchant != "zibal" || body.TrackID != trackFixture {
+					t.Fatal("inquiry did not use the stored track ID")
+				}
+				return zibalReply(http.StatusOK, sample.reply), nil
+			})
+			status, err := zibal.Inquiry(context.Background(), trackFixture, orderFixture, depositFixture)
+			if status != sample.status || !errors.Is(err, sample.expectedErr) || calls != 1 {
+				t.Fatalf("inquiry returned status %d, error %v, calls %d", status, err, calls)
+			}
+		})
+	}
+}
+
 func TestZibalVerifyRejectsMismatchedOrIncompleteResult(t *testing.T) {
 	for _, sample := range []struct {
 		name        string

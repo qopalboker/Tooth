@@ -115,6 +115,25 @@ type ZibalVerification struct {
 	PaidAt string
 }
 
+type zibalSessionRequest struct {
+	Merchant string `json:"merchant"`
+	TrackID  int64  `json:"trackId"`
+}
+
+// Inquiry returns the provider's reported status for the stored order. It
+// neither verifies payment nor establishes that the session can no longer pay.
+func (z *Zibal) Inquiry(ctx context.Context, trackID int64, orderID string, amountToman int64) (int, error) {
+	amount, err := zibalRials(orderID, amountToman)
+	if err != nil || trackID <= 0 {
+		return 0, ErrZibalInput
+	}
+	response, err := z.inquire(ctx, zibalSessionRequest{z.merchant, trackID})
+	if err != nil {
+		return 0, err
+	}
+	return zibalReportedStatus(response, trackID, orderID, amount)
+}
+
 // Verify uses only persisted order details. A result with Verified false
 // leaves the order unresolved and does not authorize releasing capacity.
 func (z *Zibal) Verify(ctx context.Context, trackID int64, orderID string, amountToman int64) (ZibalVerification, error) {
@@ -122,10 +141,7 @@ func (z *Zibal) Verify(ctx context.Context, trackID int64, orderID string, amoun
 	if err != nil || trackID <= 0 {
 		return ZibalVerification{}, ErrZibalInput
 	}
-	input := struct {
-		Merchant string `json:"merchant"`
-		TrackID  int64  `json:"trackId"`
-	}{z.merchant, trackID}
+	input := zibalSessionRequest{z.merchant, trackID}
 	response, err := z.post(ctx, "/v1/verify", input)
 	if err != nil {
 		return ZibalVerification{}, err
@@ -135,26 +151,39 @@ func (z *Zibal) Verify(ctx context.Context, trackID int64, orderID string, amoun
 		return verifiedZibalOrder(response, trackID, orderID, amount)
 	case 201, 202:
 		verifyResult := response.Result
-		response, err = z.post(ctx, "/v1/inquiry", input)
+		response, err = z.inquire(ctx, input)
 		if err != nil {
 			return ZibalVerification{}, err
-		}
-		if response.Result != 100 {
-			return ZibalVerification{}, ZibalResultError{response.Result}
 		}
 		if verifyResult == 201 {
 			return verifiedZibalOrder(response, trackID, orderID, amount)
 		}
-		if !response.matchesOrder(trackID, orderID, amount) {
-			return ZibalVerification{}, ErrZibalMismatch
-		}
-		if response.Status == 0 {
-			return ZibalVerification{}, ErrZibalUnavailable
-		}
-		return ZibalVerification{ProviderStatus: response.Status}, nil
+		status, err := zibalReportedStatus(response, trackID, orderID, amount)
+		return ZibalVerification{ProviderStatus: status}, err
 	default:
 		return ZibalVerification{}, ZibalResultError{response.Result}
 	}
+}
+
+func (z *Zibal) inquire(ctx context.Context, input zibalSessionRequest) (zibalResponse, error) {
+	response, err := z.post(ctx, "/v1/inquiry", input)
+	if err != nil {
+		return zibalResponse{}, err
+	}
+	if response.Result != 100 {
+		return zibalResponse{}, ZibalResultError{response.Result}
+	}
+	return response, nil
+}
+
+func zibalReportedStatus(response zibalResponse, trackID int64, orderID string, amount int64) (int, error) {
+	if !response.matchesOrder(trackID, orderID, amount) {
+		return 0, ErrZibalMismatch
+	}
+	if response.Status == 0 {
+		return 0, ErrZibalUnavailable
+	}
+	return response.Status, nil
 }
 
 func (r zibalResponse) matchesOrder(trackID int64, orderID string, amount int64) bool {
