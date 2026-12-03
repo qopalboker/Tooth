@@ -98,7 +98,7 @@
 | PAY-002 | ۵ — تقویم و پرداخت | [گردش عودت دستی و ارزیابی ضرورت Ledger](tasks/PAY-002.md) | APT-005, SET-002 | Done |
 | PAY-003 | ۵ — تقویم و پرداخت | [تنظیمات عملیاتی درگاه پرداخت](tasks/PAY-003.md) | PAY-001, AUTH-003, AUTH-005 | Done |
 | NOTIF-001 | ۵ — تقویم و پرداخت | [اعلان‌ها و یادآوری‌ها](tasks/NOTIF-001.md) | AUTH-001, CHAT-003, APT-005 | Done |
-| OPS-002 | ۶ — کیفیت و انتشار | [آماده‌سازی Staging و طرح انتشار با Docker](tasks/OPS-002.md) | INF-002, INF-003, CHAT-005, CHAT-006, WEB-004, PAY-002, NOTIF-001 | Backlog |
+| OPS-002 | ۶ — کیفیت و انتشار | [آماده‌سازی Staging و طرح انتشار با Docker](tasks/OPS-002.md) | INF-002, INF-003, CHAT-005, CHAT-006, WEB-004, PAY-002, NOTIF-001 | Blocked |
 | OPS-001 | ۶ — کیفیت و انتشار | [مانیتورینگ، بکاپ و بازیابی](tasks/OPS-001.md) | OPS-002, INF-005 | Backlog |
 | QA-001 | ۶ — کیفیت و انتشار | [تست End-to-End جریان اصلی](tasks/QA-001.md) | OPS-002, CHAT-005, APT-005, PAY-001, PAY-002, NOTIF-001 | Backlog |
 | QA-002 | ۶ — کیفیت و انتشار | [بازبینی امنیت و حریم خصوصی](tasks/QA-002.md) | OPS-002, AUTH-003, CHAT-004, CHAT-006, PAY-002 | Backlog |
