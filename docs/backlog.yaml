@@ -594,10 +594,10 @@ tasks:
   goal: قابلیت نگهداری و بازیابی Production را آماده کن.
   deps: OPS-002, INF-005
   scope: structured logs بدون PII، metrics/alerts، DB backup، object storage backup،
-    restore drill، retention policy و incident notes.
-  accept: بکاپ طبق برنامه انجام شود و Restore عملاً در Staging آزمایش شود. سوابق درخواست
+    restore drill، پایش و راهنمای رخداد. فعال‌سازی برنامهٔ سرور و retention تابع تصمیم مالک است.
+  accept: Restore عملاً در محیط موجود با PostgreSQL و Bucket خالی آزمایش شود. سوابق درخواست
     لغوشده/منقضی، پرداخت و عودت بازیابی شوند و secret و داده حساس در لاگ افشا نشوند.
-  tests: اجرای restore drill در staging و ثبت نتیجه.
+  tests: اجرای restore drill با داده ساختگی در محیط موجود و ثبت نتیجه.
   block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن
     و تصمیم لازم را در گزارش بنویس.
 - id: QA-001

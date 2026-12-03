@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -60,6 +61,10 @@ func (f *fakePaymentGateway) pay(id string) {
 }
 
 func TestAppointmentPaymentLifecycle(t *testing.T) {
+	testAppointmentPaymentLifecycle(t, nil)
+}
+
+func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 	db, redis := identityTestStores(t)
 	ctx := t.Context()
 	accounts := identity.NewFixture(db, redis, t.Name()+time.Now().String(), testOTPCode, "synthetic-captcha")
@@ -472,5 +477,8 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		if !containsSMS(sms.messages, statusText) {
 			t.Fatalf("missing booking status SMS %q", statusText)
 		}
+	}
+	if verifyBackup != nil {
+		verifyBackup(db)
 	}
 }
