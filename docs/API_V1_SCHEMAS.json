@@ -406,13 +406,17 @@
               "type": "integer",
               "minimum": 1
             },
-            "decision": {
-              "const": "approve"
+            "reason": {
+              "const": "patient_will_attend"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           "required": [
             "version",
-            "decision"
+            "reason"
           ],
           "additionalProperties": false
         },
@@ -423,44 +427,55 @@
               "type": "integer",
               "minimum": 1
             },
-            "decision": {
-              "const": "reject"
-            },
             "reason": {
-              "enum": [
-                "patient_will_attend",
-                "late_cancellation"
-              ]
+              "const": "late_cancellation"
             }
           },
           "required": [
             "version",
-            "decision",
             "reason"
           ],
           "additionalProperties": false
         }
       ]
     },
-    "ManualRefund": {
+    "RefundReplacementInput": {
       "type": "object",
       "properties": {
         "version": {
           "type": "integer",
           "minimum": 1
         },
-        "performed_at": {
+        "slot_id": {
           "type": "string",
-          "format": "date-time",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
-        },
-        "comment": {
-          "type": "string"
+          "format": "date-time"
         }
       },
       "required": [
         "version",
-        "performed_at"
+        "slot_id"
+      ],
+      "additionalProperties": false
+    },
+    "ManualRefund": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "date",
+        "time"
       ],
       "additionalProperties": false
     },
