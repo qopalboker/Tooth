@@ -25,14 +25,15 @@ type Refund struct {
 }
 
 type PaymentReview struct {
-	ID            string  `json:"payment_attempt_id"`
-	RequestID     string  `json:"appointment_request_id"`
-	PatientName   string  `json:"patient_name"`
-	Provider      string  `json:"provider"`
-	ProviderID    string  `json:"provider_id,omitempty"`
-	BankReference string  `json:"bank_reference,omitempty"`
-	AmountToman   int     `json:"amount_toman"`
-	Refund        *Refund `json:"refund,omitempty"`
+	ID              string  `json:"payment_attempt_id"`
+	RequestID       string  `json:"appointment_request_id"`
+	PatientName     string  `json:"patient_name"`
+	Provider        string  `json:"provider"`
+	ProviderID      string  `json:"provider_id,omitempty"`
+	BankReference   string  `json:"bank_reference,omitempty"`
+	AmountToman     int     `json:"amount_toman"`
+	SandboxVerified bool    `json:"sandbox_verified,omitempty"`
+	Refund          *Refund `json:"refund,omitempty"`
 }
 
 type PaymentReviewPage struct {
@@ -50,7 +51,7 @@ func (s *Checkout) StaffPaymentReviews(ctx context.Context, session, before stri
 	const pageSize = 30
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.appointment_request_id,
 		concat_ws(' ',u.first_name,u.last_name),p.provider,COALESCE(p.provider_id,''),COALESCE(p.bank_reference,''),
-		p.amount_toman,f.id,CASE WHEN f.id IS NOT NULL THEN `+refundStatusSQL+` END,f.refunded_at,COALESCE(f.review_version,0),COALESCE(f.decision_reason,''),COALESCE(f.reason<>'unallocated_payment',false)
+		p.amount_toman,p.sandbox_verified,f.id,CASE WHEN f.id IS NOT NULL THEN `+refundStatusSQL+` END,f.refunded_at,COALESCE(f.review_version,0),COALESCE(f.decision_reason,''),COALESCE(f.reason<>'unallocated_payment',false)
 		FROM payment_attempts p JOIN appointment_requests r ON r.id=p.appointment_request_id
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients u ON u.id=b.patient_id
 		LEFT JOIN refund_requests f ON f.payment_attempt_id=p.id
@@ -70,7 +71,7 @@ func (s *Checkout) StaffPaymentReviews(ctx context.Context, session, before stri
 		var refundID, status *string
 		var refund Refund
 		err := rows.Scan(&item.ID, &item.RequestID, &item.PatientName, &item.Provider, &item.ProviderID,
-			&item.BankReference, &item.AmountToman, &refundID, &status, &refund.RefundedAt, &refund.Version, &refund.Reason, &refund.CanReject)
+			&item.BankReference, &item.AmountToman, &item.SandboxVerified, &refundID, &status, &refund.RefundedAt, &refund.Version, &refund.Reason, &refund.CanReject)
 		if err != nil {
 			return PaymentReviewPage{}, err
 		}

@@ -8,9 +8,8 @@ import (
 
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/payments"
 )
-
-var errGatewayDisabled = errors.New("payment gateway unavailable")
 
 // StartPayment is keyed by the predecessor, including the initial nil
 // predecessor. Concurrent submissions reserve only one provider creation.
@@ -80,8 +79,8 @@ func (s *Checkout) reservePayment(ctx context.Context, session, id string, previ
 	if previous != nil && (!result.CanRetry || result.Payment.ID != *previous) {
 		return Request{}, "", identity.ErrConflict
 	}
-	if s.gateways[s.provider] == nil {
-		return Request{}, "", errGatewayDisabled
+	if err := payments.Ready(ctx, s.gateways[s.provider], tx); err != nil {
+		return Request{}, "", err
 	}
 	var attempt string
 	err = tx.QueryRowContext(ctx, `INSERT INTO payment_attempts(appointment_request_id,previous_id,provider,amount_toman)
@@ -145,8 +144,8 @@ func (s *Checkout) Redirect(ctx context.Context, session, id string) (string, st
 		return "", requestID, err
 	}
 	gateway := s.gateways[provider]
-	if gateway == nil {
-		return "", requestID, errGatewayDisabled
+	if err := payments.Ready(ctx, gateway, tx); err != nil {
+		return "", requestID, err
 	}
 	destination, err := gateway.PaymentURL(providerID)
 	if err != nil {

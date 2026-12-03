@@ -9,6 +9,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/payments"
 )
 
 func (s *Checkout) Callback(ctx context.Context, provider, providerID, session string) (string, error) {
@@ -66,7 +67,7 @@ func (s *Checkout) checkPayment(ctx context.Context, id string, onReturn bool) (
 	}
 	gateway := s.gateways[provider]
 	if gateway == nil {
-		return errGatewayDisabled
+		return payments.ErrGatewayUnavailable
 	}
 	defer func() {
 		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -82,13 +83,13 @@ func (s *Checkout) checkPayment(ctx context.Context, id string, onReturn bool) (
 			AND LEAST(p.redirected_at+interval '10 minutes',r.hold_expires_at) <= clock_timestamp()`, id)
 		return err
 	}
-	if state.BankReference == "" {
-		return errGatewayDisabled
+	if state.BankReference == "" && !state.Sandbox {
+		return payments.ErrGatewayUnavailable
 	}
-	return s.applyPayment(ctx, id, requestID, state.BankReference)
+	return s.applyPayment(ctx, id, requestID, state)
 }
 
-func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference string) error {
+func (s *Checkout) applyPayment(ctx context.Context, id, requestID string, state payments.Verification) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -123,8 +124,8 @@ func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference st
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE payment_attempts SET status=$2,verified_at=clock_timestamp(),bank_reference=$3
-		WHERE id=$1`, id, outcome, reference)
+	_, err = tx.ExecContext(ctx, `UPDATE payment_attempts SET status=$2,verified_at=clock_timestamp(),bank_reference=NULLIF($3,''),
+		sandbox_verified=$4 WHERE id=$1`, id, outcome, state.BankReference, state.Sandbox)
 	if err != nil {
 		return err
 	}

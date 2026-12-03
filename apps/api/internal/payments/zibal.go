@@ -40,22 +40,33 @@ type Zibal struct {
 	client      *http.Client
 }
 
-// NewZibal takes the merchant from server configuration. Non-production
-// processes can only use the sandbox merchant.
-func NewZibal(environment, merchant, callbackURL string) (*Zibal, error) {
-	if merchant == "" || strings.TrimSpace(merchant) != merchant {
-		return nil, ErrZibalInput
+// ZibalSettings registers Zibal's fixed endpoint and the only operational
+// adapter allowed in this release. A production credential can be stored
+// independently for later use.
+func ZibalSettings(callbackURL string) ProviderSettings {
+	return ProviderSettings{
+		ValidMerchant: validZibalMerchant,
+		PaymentURL:    zibalPaymentURL,
+		SandboxGateway: func(merchant string) (Gateway, error) {
+			return NewZibalSandbox(merchant, callbackURL)
+		},
 	}
+}
+
+func validZibalMerchant(environment, merchant string) bool {
 	switch environment {
-	case "development", "test", "staging":
-		if merchant != zibalSandboxMerchant {
-			return nil, ErrZibalInput
-		}
-	case "production":
-		if strings.EqualFold(merchant, zibalSandboxMerchant) {
-			return nil, ErrZibalInput
-		}
+	case sandbox:
+		return merchant == zibalSandboxMerchant
+	case production:
+		return len(merchant) > 0 && len(merchant) <= 256 && !strings.EqualFold(merchant, zibalSandboxMerchant) &&
+			!strings.ContainsFunc(merchant, func(r rune) bool { return r < '!' || r > '~' })
 	default:
+		return false
+	}
+}
+
+func NewZibalSandbox(merchant, callbackURL string) (*Zibal, error) {
+	if !validZibalMerchant(sandbox, merchant) {
 		return nil, ErrZibalInput
 	}
 	callback, err := url.Parse(callbackURL)
@@ -195,7 +206,7 @@ func verifiedZibalOrder(response zibalResponse, trackID int64, orderID string, a
 	if !response.matchesOrder(trackID, orderID, amount) {
 		return ZibalVerification{}, ErrZibalMismatch
 	}
-	if response.Status != 1 || response.Reference <= 0 || response.PaidAt == "" {
+	if response.Status != 1 || response.Reference < 0 || response.PaidAt == "" {
 		return ZibalVerification{}, ErrZibalUnavailable
 	}
 	return ZibalVerification{
@@ -251,6 +262,10 @@ func (z *Zibal) Create(ctx context.Context, orderID string, amountToman int64) (
 }
 
 func (z *Zibal) PaymentURL(providerID string) (string, error) {
+	return zibalPaymentURL(providerID)
+}
+
+func zibalPaymentURL(providerID string) (string, error) {
 	if trackID, err := strconv.ParseInt(providerID, 10, 64); err != nil || trackID <= 0 {
 		return "", ErrZibalInput
 	}
@@ -266,5 +281,9 @@ func (z *Zibal) Check(ctx context.Context, providerID, orderID string, amountTom
 	if err != nil || !verified.Verified {
 		return Verification{}, err
 	}
-	return Verification{Received: true, BankReference: strconv.FormatInt(verified.BankReference, 10)}, nil
+	result := Verification{Received: true, Sandbox: true}
+	if verified.BankReference > 0 {
+		result.BankReference = strconv.FormatInt(verified.BankReference, 10)
+	}
+	return result, nil
 }

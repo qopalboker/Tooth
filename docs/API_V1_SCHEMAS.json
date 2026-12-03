@@ -6,6 +6,40 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,128}$"
     },
+    "PaymentGatewaySettingsUpdate": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "enabled": { "type": "boolean" },
+        "sandbox_merchant": { "type": "string", "maxLength": 256, "writeOnly": true },
+        "production_merchant": { "type": "string", "maxLength": 256, "writeOnly": true }
+      },
+      "required": ["version"],
+      "anyOf": [
+        { "required": ["enabled"] },
+        { "required": ["sandbox_merchant"] },
+        { "required": ["production_merchant"] }
+      ],
+      "additionalProperties": false
+    },
+    "PaymentGatewaySettingsStatus": {
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+        "version": { "type": "integer", "minimum": 1 },
+        "active_environment": { "enum": ["sandbox", "production"] },
+        "enabled": { "type": "boolean" },
+        "sandbox_configured": { "type": "boolean" },
+        "production_configured": { "type": "boolean" },
+        "production_allowed": { "const": false },
+        "key_available": { "type": "boolean" }
+      },
+      "required": [
+        "provider", "version", "active_environment", "enabled", "sandbox_configured",
+        "production_configured", "production_allowed", "key_available"
+      ],
+      "additionalProperties": false
+    },
     "CaptchaInput": {
       "type": "object",
       "properties": {

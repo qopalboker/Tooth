@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func (transport zibalTransport) RoundTrip(request *http.Request) (*http.Response
 
 func mockZibal(t *testing.T, roundTrip zibalTransport) *Zibal {
 	t.Helper()
-	zibal, err := NewZibal("test", zibalSandboxMerchant, callbackFixture)
+	zibal, err := NewZibalSandbox(zibalSandboxMerchant, callbackFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,9 +55,13 @@ func TestZibalMerchantIsolation(t *testing.T) {
 		{"production", "", false},
 		{"unknown", "zibal", false},
 	} {
-		_, err := NewZibal(sample.environment, sample.merchant, callbackFixture)
-		if sample.allowed != (err == nil) {
-			t.Errorf("environment %s and allowed %t produced error %v", sample.environment, sample.allowed, err)
+		environment := sample.environment
+		if environment == "development" || environment == "test" || environment == "staging" {
+			environment = sandbox
+		}
+		allowed := validZibalMerchant(environment, sample.merchant)
+		if sample.allowed != allowed {
+			t.Errorf("environment %s expected allowed %t, observed %t", sample.environment, sample.allowed, allowed)
 		}
 	}
 }
@@ -179,7 +184,7 @@ func TestZibalVerifyRejectsMismatchedOrIncompleteResult(t *testing.T) {
 		{"order", strings.Replace(paidFixture, orderFixture, "another-order", 1), ErrZibalMismatch},
 		{"track", strings.Replace(paidFixture, `"result":100`, `"trackId":42,"result":100`, 1), ErrZibalMismatch},
 		{"unverified status", strings.Replace(paidFixture, `"status":1`, `"status":2`, 1), ErrZibalUnavailable},
-		{"missing bank reference", strings.Replace(paidFixture, "12312", "0", 1), ErrZibalUnavailable},
+		{"negative bank reference", strings.Replace(paidFixture, "12312", "-1", 1), ErrZibalUnavailable},
 		{"invalid JSON", paidFixture + " trailing data", ErrZibalUnavailable},
 	} {
 		t.Run(sample.name, func(t *testing.T) {
@@ -223,5 +228,18 @@ func TestZibalTransportErrorsLeavePaymentUnresolved(t *testing.T) {
 				t.Fatalf("received %+v, error %v, for %d calls", result, err, calls)
 			}
 		})
+	}
+}
+
+func TestZibalSandboxAcceptsVerifiedOrderWithoutBankReference(t *testing.T) {
+	z := mockZibal(t, func(*http.Request) (*http.Response, error) {
+		return zibalReply(http.StatusOK, strings.Replace(paidFixture, "12312", "null", 1)), nil
+	})
+	outcome, err := z.Check(context.Background(), strconv.FormatInt(trackFixture, 10), orderFixture, depositFixture)
+	if err != nil || !outcome.Received || !outcome.Sandbox || outcome.BankReference != "" {
+		t.Fatalf("unexpected sandbox outcome: %+v, %v", outcome, err)
+	}
+	if _, err := NewZibalSandbox("synthetic-live-credential", callbackFixture); !errors.Is(err, ErrZibalInput) {
+		t.Fatal("the sole runtime Zibal adapter accepted a non-sandbox merchant")
 	}
 }

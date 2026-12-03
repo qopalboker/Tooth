@@ -19,6 +19,7 @@ type PaymentReview = {
   provider: string;
   provider_id?: string;
   bank_reference?: string;
+  sandbox_verified?: boolean;
   amount_toman: number;
   refund?: Refund;
 };
@@ -34,7 +35,7 @@ const labels = {
     replacement_pending: "زمان جایگزین در انتظار تأیید", rejected: "عودت رد شد",
     attends: "بیمار حضور پیدا می‌کند", late: "لغو دیرتر از مهلت مجاز", replace: "نهایی کردن زمان جایگزین",
     confirm: "ثبت تصمیم عودت", back: "بازگشت",
-    track: "شناسه پیگیری", bank: "مرجع بانکی", amount: "مبلغ", currency: "تومان",
+    sandbox: "پرداخت آزمایشی", track: "شناسه پیگیری", bank: "مرجع بانکی", amount: "مبلغ", currency: "تومان",
     approve: "تأیید درخواست عودت", record: "ثبت انجام عودت", note: "پس از عودت خارج از سامانه، نتیجه را ثبت کنید.",
     date: "تاریخ عودت (میلادی)", time: "ساعت عودت به وقت تهران", comment: "یادداشت اختیاری",
     error: "ثبت عودت ممکن نشد. اگر وضعیت تغییر کرده، صفحه را تازه‌سازی کنید.",
@@ -47,7 +48,7 @@ const labels = {
     replacement_pending: "Replacement awaiting approval", rejected: "Refund declined",
     attends: "Patient will attend", late: "Cancelled after the deadline", replace: "Confirm replacement time",
     confirm: "Record refund decision", back: "Back",
-    track: "Tracking ID", bank: "Bank reference", amount: "Amount", currency: "toman",
+    sandbox: "Sandbox payment", track: "Tracking ID", bank: "Bank reference", amount: "Amount", currency: "toman",
     approve: "Approve refund request", record: "Record completed refund", note: "Record the refund after returning the funds outside BITA.",
     date: "Refund date (Gregorian)", time: "Refund time in Tehran", comment: "Optional comment",
     error: "The refund could not be updated. Refresh the page if its status has changed.",
@@ -103,6 +104,7 @@ function ReviewItem({ item, locale, csrf }: { item: PaymentReview; locale: Local
 
   return <li className="grid gap-2 rounded-lg border border-border p-3">
     <p className="font-semibold"><bdi>{item.patient_name}</bdi></p>
+    {item.sandbox_verified && <p>{copy.sandbox}</p>}
     <p role="status">{refund ? copy[refund.status] : copy.unknown}</p>
     <dl className="grid gap-1">
       <dt className="font-medium">{copy.amount}</dt>

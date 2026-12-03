@@ -65,10 +65,11 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	}
 	options.Calendar = schedule
 	options.Booking = booking.New(services.DB, service, schedule)
-	options.Checkout, err = makeCheckout(environment, options.Booking)
+	options.PaymentSettings, err = makePaymentSettings(services, service)
 	if err != nil {
 		return err
 	}
+	options.Checkout = makeCheckout(options.Booking, options.PaymentSettings)
 	transport.RegisterIdentity(router, service, options)
 	return nil
 }
@@ -92,18 +93,13 @@ func asciiDigits(value string) bool {
 	return true
 }
 
-func makeCheckout(environment string, bookings *booking.Service) (*booking.Checkout, error) {
-	var gateways map[string]payments.Gateway
-	if merchant := os.Getenv("BITA_ZIBAL_MERCHANT"); merchant != "" {
-		origin := os.Getenv("BITA_PATIENT_ORIGIN")
-		if err := validateOrigin(origin, environment); err != nil {
-			return nil, fmt.Errorf("invalid patient origin for Zibal")
-		}
-		zibal, err := payments.NewZibal(environment, merchant, origin+transport.ZibalCallbackPath)
-		if err != nil {
-			return nil, fmt.Errorf("invalid Zibal gateway configuration")
-		}
-		gateways = map[string]payments.Gateway{"zibal": zibal}
-	}
-	return booking.NewCheckout(bookings, "zibal", gateways), nil
+func makePaymentSettings(services *platform.Services, accounts *identity.Service) (*payments.Settings, error) {
+	return payments.NewSettings(services.DB, accounts, os.Getenv("BITA_PAYMENT_SETTINGS_KEY"),
+		map[string]payments.ProviderSettings{
+			"zibal": payments.ZibalSettings(os.Getenv("BITA_PATIENT_ORIGIN") + transport.ZibalCallbackPath),
+		})
+}
+
+func makeCheckout(bookings *booking.Service, settings *payments.Settings) *booking.Checkout {
+	return booking.NewCheckout(bookings, "zibal", map[string]payments.Gateway{"zibal": settings.Gateway("zibal")})
 }

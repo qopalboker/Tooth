@@ -70,10 +70,11 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 			if err != nil {
 				return err
 			}
-			checkout, err = makeCheckout(cfg.Environment, booking.New(services.DB, nil, schedule))
+			settings, err := makePaymentSettings(services, nil)
 			if err != nil {
 				return err
 			}
+			checkout = makeCheckout(booking.New(services.DB, nil, schedule), settings)
 		}
 	default:
 		return fmt.Errorf("unknown component")

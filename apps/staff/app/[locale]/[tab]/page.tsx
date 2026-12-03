@@ -4,6 +4,7 @@ import { BankDirectory, type Bank } from "../../bank-directory";
 import { ManualAppointment, StaffAppointmentWorkflow, type ManualDoctor, type StaffAppointment, type StaffAppointmentChange } from "../../appointment-workflow";
 import { BookingQueue, type BookingReview } from "../../booking-queue";
 import { ClinicScheduleForm, type ClinicSchedule } from "../../clinic-schedule";
+import { PaymentGatewaySettings, type GatewaySettings } from "../../payment-gateway-settings";
 import { PaymentReviews, type PaymentReviewPage } from "../../payment-reviews";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
@@ -30,6 +31,7 @@ export default async function PanelPage({ params, searchParams }: {
   const account = await requireStaff(locale);
   const fa = locale === "fa";
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
+  const canEditGateway = tab === "settings" && account.capabilities.includes("payment.settings.manage");
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
   const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
   const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
@@ -37,9 +39,10 @@ export default async function PanelPage({ params, searchParams }: {
   const cursor = query?.payment_before;
   const manualID = canReviewPayments && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
-  const [schedule, banks, queue, reviews, appointments, changes, manualPatient, doctors] = await Promise.all([
+  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
+    canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
     canManageAppointments ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
     canReviewPayments ? readStaffAPI<PaymentReviewPage>(locale, `/staff/payment-reviews${paymentPage}`) : null,
     canManageAppointments ? readStaffAPI<StaffAppointment[]>(locale, "/staff/appointments") : null,
@@ -96,6 +99,9 @@ export default async function PanelPage({ params, searchParams }: {
       {canEditBanks && (banks?.data
         ? <BankDirectory locale={locale} csrf={account.csrf_token} initial={banks.data} />
         : <p role="alert">{fa ? "بارگیری فهرست بانک‌ها ممکن نشد." : "The bank directory could not be loaded."}</p>)}
+      {canEditGateway && (gateway?.data
+        ? <PaymentGatewaySettings locale={locale} csrf={account.csrf_token} initial={gateway.data} />
+        : <p role="alert">{fa ? "بارگیری تنظیمات درگاه ممکن نشد." : "Gateway settings could not be loaded."}</p>)}
       <StaffLogout locale={locale} csrf={account.csrf_token} />
     </div>}
   </StaffScreen>;

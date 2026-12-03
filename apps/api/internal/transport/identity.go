@@ -19,6 +19,7 @@ import (
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/media"
+	"bita.invalid/clinic/api/internal/payments"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -34,6 +35,7 @@ type IdentityOptions struct {
 	Calendar           *calendar.Service
 	Booking            *booking.Service
 	Checkout           *booking.Checkout
+	PaymentSettings    *payments.Settings
 }
 
 type identityHTTP struct {
@@ -86,6 +88,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 	router.Route("/api/v1/staff", func(r chi.Router) {
 		r.Use(realmOrigin(options.StaffOrigin))
 		h.staffRoutes(r)
+		if options.PaymentSettings != nil {
+			h.paymentSettingsRoutes(r, options.PaymentSettings)
+		}
 		if options.Booking != nil {
 			h.staffBookingRoutes(r, options.Booking)
 		}

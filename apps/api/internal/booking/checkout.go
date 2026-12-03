@@ -104,8 +104,10 @@ func (s *Checkout) Finalize(ctx context.Context, session, summaryID string) (Req
 	if err != nil {
 		return Request{}, err
 	}
-	if !summary.HasBooklet && s.gateways[s.provider] == nil {
-		return Request{}, errGatewayDisabled
+	if !summary.HasBooklet {
+		if err := payments.Ready(ctx, s.gateways[s.provider], tx); err != nil {
+			return Request{}, err
+		}
 	}
 	doctor, err := s.eligibleDoctor(ctx, tx, patient.ID, summary.EligibilityID)
 	if err != nil {

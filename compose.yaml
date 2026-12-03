@@ -20,6 +20,7 @@ x-backend: &backend
     BITA_S3_REGION: us-east-1
     BITA_S3_ACCESS_KEY: bita-dev-fixture
     BITA_S3_SECRET_KEY: bita-development-fixture
+    BITA_PAYMENT_SETTINGS_KEY: "${BITA_PAYMENT_SETTINGS_KEY:-}"
     BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
     BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
     BITA_TEST_CAPTCHA: "${BITA_TEST_CAPTCHA:-}"

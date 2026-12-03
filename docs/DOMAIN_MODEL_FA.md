@@ -32,6 +32,8 @@ erDiagram
     PATIENT ||--o{ APPOINTMENT : owns
     CAPACITY_CLAIM o|--o| APPOINTMENT : protects
     PAYMENT ||--o{ REFUND_REQUEST : backs
+    PAYMENT_GATEWAY_SETTINGS ||--o{ PAYMENT_GATEWAY_SETTINGS_AUDIT : versions
+    STAFF_ACCOUNT ||--o{ PAYMENT_GATEWAY_SETTINGS_AUDIT : changes
     STAFF_ACCOUNT ||--o{ STAFF_AUDIT : acts
     STAFF_ACCOUNT ||--o{ INTERNAL_NOTE_AUDIT : acts
     DOMAIN_EVENT ||--o{ NOTIFICATION : triggers
@@ -52,6 +54,7 @@ erDiagram
 | CapacityClaim / SlotHold | پزشک، کد خدمت، بازه نیمه‌باز [start,end)، وضعیت و مهلت اختیاری دارند. طبق OD-27 سقف Hold پرداخت ۱۵ دقیقه از ایجاد درخواست و مهلت هدایت ۱۰ دقیقه از اولین Redirect داخلی و درون همان سقف است. انقضای ظرفیت مستقل از نتیجه درگاه است. رزرو در انتظار مانند یک claim پایدار است. |
 | BookingAttempt / AppointmentRequest / Appointment | Attempt شناسه و snapshot زمان/دفترچه/مبلغ؛ Request نوع booking/reschedule/cancel، وضعیت/نسخه، دلیل، شناسه‌های زمان قبلی و پیشنهادی و پیوند نوبت در صورت وجود؛ Appointment زمان فعلی/تاریخی و منبع. شناسه Attempt برای ساخت یک Request یکتا است. |
 | Payment / RefundRequest | Payment Attempt دارای UUID داخلی، درگاه و شناسه پیگیری یکتا در هر درگاه، مبلغ به تومان، مرجع Verify و وضعیت تطبیق است. هر درخواست می‌تواند چند تلاش مرتبط با ترتیب قبلی داشته باشد. RefundRequest به تلاش پرداخت Verifyشده متصل است. پرداخت دیرهنگام، پرداخت اضافی یا وجه دریافت‌شده در رزرو لغوشده بر اثر مسدودی حداکثر یک درخواست عودت برای همان تلاش می‌سازد. پرداخت بیرونی جدا از ثبت فرم دستی است. |
+| PaymentGatewaySettings / PaymentGatewaySettingsAudit | هر ارائه‌دهنده یک ردیف با وضعیت فعال، محیط جاری، نسخه و ciphertext جداگانه برای Merchant هر محیط دارد. Audit فقط شناسه ارائه‌دهنده، نسخه، شناسه کارمند و زمان را ثبت می‌کند. API و Worker با کلید مشترک Secret محیط اعتبار تنظیمات Sandbox را بررسی می‌کنند. Production در این نسخه قفل است. |
 | Notification / DomainEvent | event_id یکتا و داده حداقلی، Notification با recipient و مقصد مجاز و UNIQUE روی (event_id, recipient_id). خواندن اعلان مستقل از cursor چت. Outbox در PostgreSQL با تراکنش داده و تحویل تکرارپذیر. |
 | StaffAudit | actor_id، snapshot نقش، action، timestamp، subject مجاز. برای تصمیم نوبت، reason و status_before/after. تغییر وضعیت خود حساب در Audit و سابقه زمان/actor ایجاد نمی‌کند. برنامه، لاگ و outbox از کپی متن کامنت یا داده حساس خودداری می‌کنند. |
 | InternalNoteAudit | طبق OD-21 دقیقاً `operation` با مقدار `Edit` یا `Delete`، `actor_id` و `occurred_at`. تغییر کامنت و ثبت ممیزی در یک تراکنش انجام می‌شوند. |
@@ -112,6 +115,7 @@ erDiagram
 | مشاهده/ثبت همه کامنت‌های پرونده | — | ✓ | ✓ | ✓ | ✓ |
 | ویرایش/حذف کامنت | — | — | — | — | ✓ |
 | مشاهده درخواست‌ها و تصمیم‌گیری | ✓ مشاهده و درخواست برای خود در گردش مجاز | ✓ همه طبق OD-28 | ✓ همه طبق OD-28 | ✓ همه طبق OD-28 | ✓ همه طبق OD-28 |
+| مشاهده و تغییر تنظیمات عملیاتی درگاه (OD-29) | — | — | — | — | ✓ |
 | عودت دستی و مشاهده نتیجه | ✓ فقط مشاهده خود | ✓ با مجوز درخواست | مجوز مشاهده و تغییر درخواست | مجوز مشاهده و تغییر درخواست | مجوز مشاهده و تغییر درخواست |
 | تنظیم ساعات و نام بانک | — | باز طبق رجیستر | باز طبق رجیستر | باز طبق رجیستر | ✓ |
 | رزرو دستی یا ثبت نتیجه مراجعه | — | مجوز | مجوز | مجوز | مجوز |
