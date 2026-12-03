@@ -139,37 +139,67 @@ type ActivityItem struct {
 	OccurredAt    time.Time `json:"occurred_at"`
 }
 
-func (s *Service) PatientTimeline(ctx context.Context, session, id string) ([]ActivityItem, error) {
+type ActivityPage struct {
+	Items      []ActivityItem `json:"items"`
+	NextBefore string         `json:"next_before,omitempty"`
+}
+
+func (s *Service) PatientTimeline(ctx context.Context, session, id, section, before string) (ActivityPage, error) {
 	actor, err := s.AuthorizeStaff(ctx, session, PatientReadBase)
 	if err != nil {
-		return nil, err
+		return ActivityPage{}, err
 	}
 	if !ValidID(id) {
-		return nil, ErrNotFound
+		return ActivityPage{}, ErrNotFound
+	}
+	canReadConversation := actor.Allows(ConversationRead)
+	if section != "" && section != "patient" && section != "conversation" {
+		return ActivityPage{}, ErrInvalid
+	}
+	if section == "conversation" && !canReadConversation {
+		return ActivityPage{}, ErrForbidden
+	}
+	var anchor int64
+	if before != "" {
+		anchor, err = strconv.ParseInt(before, 10, 64)
+		if err != nil || anchor < 1 {
+			return ActivityPage{}, ErrInvalid
+		}
 	}
 	if _, err := readAccountState(ctx, s.db, id, false); err != nil {
-		return nil, err
+		return ActivityPage{}, err
 	}
+	const pageSize = 50
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id,e.actor_id,a.username,e.actor_role,e.action,e.occurred_at
 		FROM patient_staff_activity e JOIN staff_accounts a ON a.id=e.actor_id
 		WHERE e.patient_id=$1 AND (e.section='patient' OR ($2 AND e.section='conversation'))
-		ORDER BY e.occurred_at DESC,e.id DESC LIMIT 50`, id, actor.Allows(ConversationRead))
+		AND ($3='' OR e.section=$3)
+		AND ($4=0 OR (e.occurred_at,e.id) < (
+			SELECT x.occurred_at,x.id FROM patient_staff_activity x
+			WHERE x.id=$4 AND x.patient_id=$1 AND (x.section='patient' OR ($2 AND x.section='conversation'))
+			AND ($3='' OR x.section=$3)
+		))
+		ORDER BY e.occurred_at DESC,e.id DESC LIMIT $5`, id, canReadConversation, section, anchor, pageSize+1)
 	if err != nil {
-		return nil, err
+		return ActivityPage{}, err
 	}
 	defer rows.Close()
 	location, err := time.LoadLocation("Asia/Tehran")
 	if err != nil {
-		return nil, err
+		return ActivityPage{}, err
 	}
-	items := make([]ActivityItem, 0)
+	page := ActivityPage{Items: []ActivityItem{}}
 	for rows.Next() {
 		var item ActivityItem
 		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorUsername, &item.ActorRole, &item.Action, &item.OccurredAt); err != nil {
-			return nil, err
+			return ActivityPage{}, err
+		}
+		if len(page.Items) == pageSize {
+			page.NextBefore = strconv.FormatInt(page.Items[pageSize-1].ID, 10)
+			break
 		}
 		item.OccurredAt = item.OccurredAt.In(location)
-		items = append(items, item)
+		page.Items = append(page.Items, item)
 	}
-	return items, rows.Err()
+	return page, rows.Err()
 }

@@ -9,9 +9,11 @@ type Activity = {
   occurred_at: string;
 };
 
-export type PatientTimelineData = { items: Activity[] };
+export type PatientTimelineData = { items: Activity[]; next_before?: string };
 
-export function PatientTimeline({ locale, data }: { locale: Locale; data: PatientTimelineData }) {
+export function PatientTimeline({ locale, data, section, canChat, href }: {
+  locale: Locale; data: PatientTimelineData; section: string; canChat: boolean; href: string;
+}) {
   const fa = locale === "fa";
   const actionLabels: Record<string, string> = {
     record_viewed: fa ? "مشاهده پرونده" : "Record viewed",
@@ -25,6 +27,17 @@ export function PatientTimeline({ locale, data }: { locale: Locale; data: Patien
 
   return <section className="grid gap-2" aria-labelledby="patient-timeline-heading">
     <h2 className="font-semibold" id="patient-timeline-heading">{fa ? "سابقه اقدامات" : "Activity history"}</h2>
+    {canChat && <form className="flex flex-wrap items-end gap-2" action={href + "#patient-timeline-heading"}>
+      <label className="grid gap-1">
+        {fa ? "بخش سابقه" : "Activity section"}
+        <select className="control focus-ring" name="activity_section" defaultValue={section}>
+          <option value="">{fa ? "همه بخش‌های مجاز" : "All available sections"}</option>
+          <option value="patient">{fa ? "پرونده" : "Patient record"}</option>
+          <option value="conversation">{fa ? "گفتگو" : "Conversation"}</option>
+        </select>
+      </label>
+      <button className="control focus-ring">{fa ? "اعمال فیلتر" : "Apply filter"}</button>
+    </form>}
     {data.items.length === 0 && <p>{fa ? "هنوز اقدامی ثبت نشده است." : "No recorded activity yet."}</p>}
     <ul className="divide-y divide-border">
       {data.items.map((item) => <li className="grid gap-1 py-2 sm:grid-cols-3" key={item.id}>
@@ -33,5 +46,8 @@ export function PatientTimeline({ locale, data }: { locale: Locale; data: Patien
         <time dateTime={item.occurred_at}>{dateFormat.format(new Date(item.occurred_at))}</time>
       </li>)}
     </ul>
+    {data.next_before && <a className="focus-ring justify-self-start underline" href={`${href}?${new URLSearchParams({
+      activity_section: section, activity_before: data.next_before,
+    })}#patient-timeline-heading`}>{fa ? "رویدادهای قدیمی‌تر" : "Older activity"}</a>}
   </section>;
 }

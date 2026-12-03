@@ -8,7 +8,10 @@ import { StaffChat } from "../../../staff-chat";
 import { StaffScreen } from "../../../staff-screen";
 import { readStaffAPI, requireStaff, type StaffPatient } from "../../../staff-session";
 
-export default async function PatientRecord({ params }: { params: Promise<{ locale: string; id: string }> }) {
+export default async function PatientRecord({ params, searchParams }: {
+  params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<{ activity_section?: string; activity_before?: string }>;
+}) {
   const { locale, id } = await params;
   if (!isLocale(locale) || !/^[a-f0-9-]{36}$/.test(id)) notFound();
   const account = await requireStaff(locale);
@@ -17,8 +20,15 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
   if (state.status === 403 || state.status === 404) notFound();
   if (!state.data) throw new Error("Patient account state unavailable");
   const readBase = account.capabilities.includes("patient.read.base");
+  const canChat = account.capabilities.includes("conversation.read");
+  const filters = await searchParams;
+  const section = filters.activity_section === "patient" || (filters.activity_section === "conversation" && canChat)
+    ? filters.activity_section : "";
+  const before = typeof filters.activity_before === "string" && /^[1-9][0-9]{0,18}$/.test(filters.activity_before)
+    ? filters.activity_before : "";
+  const timelineQuery = new URLSearchParams({ section, before });
   const patient = readBase ? await readStaffAPI<StaffPatient>(locale, root) : null;
-  const timeline = readBase ? await readStaffAPI<PatientTimelineData>(locale, `${root}/timeline`) : null;
+  const timeline = readBase ? await readStaffAPI<PatientTimelineData>(locale, `${root}/timeline?${timelineQuery}`) : null;
   const notes = account.capabilities.includes("note.read")
     ? await readStaffAPI<PatientNotePage>(locale, `${root}/notes`) : null;
   const bookings = account.capabilities.includes("request.manage")
@@ -35,7 +45,7 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     {notes?.data && <PatientNotes locale={locale} id={id} csrf={account.csrf_token} initial={notes.data}
       canCreate={account.capabilities.includes("note.create")} canManage={account.capabilities.includes("note.manage")} />}
     {notes && !notes.data && <p role="alert">{fa ? "کامنت‌ها در دسترس نیستند." : "Internal notes are unavailable."}</p>}
-    {account.capabilities.includes("conversation.read") && <section className="grid gap-2">
+    {canChat && <section className="grid gap-2">
       <h2 className="font-semibold">{fa ? "گفتگوهای بیمار" : "Patient conversations"}</h2>
       <StaffChat locale={locale} csrf={account.csrf_token} canClose={false} patientID={id} />
     </section>}
@@ -45,7 +55,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     {bookings?.data && patient?.data && !state.data.blocked && <a className="control focus-ring"
       href={`/${locale}/requests?patient=${id}`}>{fa ? "رزرو دستی نوبت" : "Book an appointment"}</a>}
     {bookings && !bookings.data && <p role="alert">{fa ? "سوابق رزرو در دسترس نیستند." : "Booking history is unavailable."}</p>}
-    {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
+    {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} section={section} canChat={canChat}
+      href={`/${locale}/patients/${id}`} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}
   </StaffScreen>;
 }

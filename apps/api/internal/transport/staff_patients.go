@@ -81,10 +81,11 @@ func (h identityHTTP) staffPatientBlock(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h identityHTTP) staffPatientTimeline(w http.ResponseWriter, r *http.Request) {
-	items, err := h.service.PatientTimeline(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+	query := r.URL.Query()
+	page, err := h.service.PatientTimeline(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"), query.Get("section"), query.Get("before"))
 	if err != nil {
 		identityError(w, err)
 		return
 	}
-	respondIdentity(w, http.StatusOK, map[string]any{"items": items})
+	respondIdentity(w, http.StatusOK, page)
 }

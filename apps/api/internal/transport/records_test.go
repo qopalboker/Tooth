@@ -77,6 +77,20 @@ func TestPatientAccountStateAndAudit(t *testing.T) {
 	if entry.ActorID != admin.ID || entry.ActorRole != identity.Superadmin || entry.Action != "record_viewed" || offset != 12600 {
 		t.Fatalf("unexpected staff audit entry: %+v", entry)
 	}
+	c.do("GET", base+"/timeline?section=conversation", "", "", headers(identity.Superadmin), 403)
+	c.do("GET", base+"/timeline?before=0", "", "", headers(identity.Doctor), 422)
+	if _, err := db.ExecContext(ctx, `INSERT INTO patient_staff_activity(patient_id,actor_id,actor_role,section,action)
+		SELECT $1,$2,'superadmin','conversation','conversation_closed' FROM generate_series(1,51)`, id, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	first := readTestJSON[identity.ActivityPage](t, c.do("GET", base+"/timeline?section=conversation", "", "", headers(identity.Doctor), 200))
+	if len(first.Items) != 50 || first.NextBefore == "" {
+		t.Fatal("expected a full page of conversation activity with a cursor")
+	}
+	last := readTestJSON[identity.ActivityPage](t, c.do("GET", base+"/timeline?section=conversation&before="+first.NextBefore, "", "", headers(identity.Doctor), 200))
+	if len(last.Items) != 1 || last.Items[0].ID >= first.Items[49].ID || last.NextBefore != "" {
+		t.Fatal("activity page repeated an event or did not respect the section")
+	}
 	for table, query := range map[string]string{
 		"timeline": "SELECT count(*) FROM patient_staff_activity WHERE action LIKE '%block%'",
 		"security": "SELECT count(*) FROM staff_security_events WHERE action LIKE '%block%'",

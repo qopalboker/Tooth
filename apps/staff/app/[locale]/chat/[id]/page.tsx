@@ -15,7 +15,7 @@ export default async function StaffConversationPage({ params }: { params: Promis
       canAssign={account.capabilities.includes("conversation.assign")}
       canReply={account.capabilities.includes("message.send")}
       canUpload={account.capabilities.includes("attachment.upload")}
-      canReadRecord={account.capabilities.includes("patient.read.base")}
+      canReadRecord={account.capabilities.includes("patient.block")}
       canClose={account.capabilities.includes("conversation.close")} />
   </StaffScreen>;
 }
