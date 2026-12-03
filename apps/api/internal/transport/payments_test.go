@@ -402,6 +402,9 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		t.Fatalf("late, extra and cancelled paid attempts must have exactly one refund each: %+v", reviews)
 	}
 	refund := refunds["12001"]
+	staff.do("POST", "/staff/refund-requests/"+refund.ID+"/decisions",
+		`{"version":1,"reason":"patient_will_attend"}`, "late-track-cannot-reinstate", doctorHeaders, 409)
+
 	approvePath := "/staff/refund-requests/" + refund.ID + "/approve"
 	recordPath := "/staff/refund-requests/" + refund.ID + "/manual-completion"
 	const recordPayload = `{"date":"2026-12-03","time":"14:12","comment":"Synthetic manual record"}`

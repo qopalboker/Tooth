@@ -13,12 +13,15 @@ import (
 )
 
 const refundStatusSQL = `CASE WHEN f.refunded_at IS NOT NULL THEN 'completed'
-	WHEN f.approved_at IS NOT NULL THEN 'approved_awaiting_manual_record' ELSE 'pending_review' END`
+	WHEN f.approved_at IS NOT NULL THEN 'approved_awaiting_manual_record' ELSE f.review_status END`
 
 type Refund struct {
 	ID         string     `json:"id"`
 	Status     string     `json:"status"`
 	RefundedAt *time.Time `json:"refunded_at,omitempty"`
+	Version    int64      `json:"version"`
+	Reason     string     `json:"reason,omitempty"`
+	CanReject  bool       `json:"can_reject,omitempty"`
 }
 
 type PaymentReview struct {
@@ -47,7 +50,7 @@ func (s *Checkout) StaffPaymentReviews(ctx context.Context, session, before stri
 	const pageSize = 30
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.appointment_request_id,
 		concat_ws(' ',u.first_name,u.last_name),p.provider,COALESCE(p.provider_id,''),COALESCE(p.bank_reference,''),
-		p.amount_toman,f.id,CASE WHEN f.id IS NOT NULL THEN `+refundStatusSQL+` END,f.refunded_at
+		p.amount_toman,f.id,CASE WHEN f.id IS NOT NULL THEN `+refundStatusSQL+` END,f.refunded_at,COALESCE(f.review_version,0),COALESCE(f.decision_reason,''),COALESCE(f.reason<>'unallocated_payment',false)
 		FROM payment_attempts p JOIN appointment_requests r ON r.id=p.appointment_request_id
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients u ON u.id=b.patient_id
 		LEFT JOIN refund_requests f ON f.payment_attempt_id=p.id
@@ -65,14 +68,15 @@ func (s *Checkout) StaffPaymentReviews(ctx context.Context, session, before stri
 	for rows.Next() {
 		var item PaymentReview
 		var refundID, status *string
-		var refundedAt *time.Time
+		var refund Refund
 		err := rows.Scan(&item.ID, &item.RequestID, &item.PatientName, &item.Provider, &item.ProviderID,
-			&item.BankReference, &item.AmountToman, &refundID, &status, &refundedAt)
+			&item.BankReference, &item.AmountToman, &refundID, &status, &refund.RefundedAt, &refund.Version, &refund.Reason, &refund.CanReject)
 		if err != nil {
 			return PaymentReviewPage{}, err
 		}
 		if refundID != nil {
-			item.Refund = &Refund{ID: *refundID, Status: *status, RefundedAt: refundedAt}
+			refund.ID, refund.Status = *refundID, *status
+			item.Refund = &refund
 		}
 		if len(page.Items) == pageSize {
 			page.NextBefore = page.Items[pageSize-1].ID
@@ -143,7 +147,7 @@ func (s *Checkout) changeRefund(ctx context.Context, session, id, key string, oc
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Refund{}, err
 	}
-	if current.Status != expected {
+	if current.Status != expected && (occurred != nil || current.Status != "waiting_unblock" && current.Status != "needs_alternative") {
 		return Refund{}, identity.ErrConflict
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO refund_request_actions(refund_request_id,action,actor_id,actor_role,request_key)
@@ -156,9 +160,9 @@ func (s *Checkout) changeRefund(ctx context.Context, session, id, key string, oc
 		return Refund{}, err
 	}
 	if occurred == nil {
-		_, err = tx.ExecContext(ctx, `UPDATE refund_requests SET approved_at=clock_timestamp() WHERE id=$1`, id)
+		_, err = tx.ExecContext(ctx, `UPDATE refund_requests SET approved_at=clock_timestamp(),review_status='pending_review',decision_reason=NULL,review_version=review_version+1 WHERE id=$1`, id)
 	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE refund_requests SET refunded_at=$2,comment=NULLIF($3,'') WHERE id=$1`, id, occurred, comment)
+		_, err = tx.ExecContext(ctx, `UPDATE refund_requests SET refunded_at=$2,comment=NULLIF($3,''),review_version=review_version+1 WHERE id=$1`, id, occurred, comment)
 	}
 	if err != nil {
 		return Refund{}, err
@@ -173,9 +177,9 @@ func (s *Checkout) changeRefund(ctx context.Context, session, id, key string, oc
 func readRefund(ctx context.Context, tx *sql.Tx, id string) (Refund, string, error) {
 	var current Refund
 	var comment string
-	err := tx.QueryRowContext(ctx, `SELECT id,`+refundStatusSQL+`,refunded_at,COALESCE(comment,'')
+	err := tx.QueryRowContext(ctx, `SELECT id,`+refundStatusSQL+`,refunded_at,COALESCE(comment,''),review_version,COALESCE(decision_reason,''),reason<>'unallocated_payment'
 		FROM refund_requests f WHERE id=$1 FOR UPDATE`, id).
-		Scan(&current.ID, &current.Status, &current.RefundedAt, &comment)
+		Scan(&current.ID, &current.Status, &current.RefundedAt, &comment, &current.Version, &current.Reason, &current.CanReject)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = identity.ErrNotFound
 	}

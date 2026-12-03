@@ -3,6 +3,7 @@ package booking
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -37,6 +38,7 @@ type Request struct {
 	Paid           bool                 `json:"paid"`
 	Unresolved     bool                 `json:"unresolved"`
 	RefundStatus   string               `json:"refund_status,omitempty"`
+	Refund         *Refund              `json:"refund,omitempty"`
 }
 
 type Payment struct {
@@ -54,6 +56,8 @@ const readRequestSQL = `SELECT r.id,
 	CASE WHEN c.status IN ('payment_hold','pending_review') AND c.expires_at <= clock_timestamp()
 		THEN 'expired'
 		WHEN c.status='pending_review' AND EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
+		AND NOT EXISTS (SELECT 1 FROM refund_requests f JOIN payment_attempts fp ON fp.id=f.payment_attempt_id
+			WHERE fp.appointment_request_id=r.id AND f.review_status='replacement_pending')
 		THEN 'confirmed' ELSE c.status END,
 	r.version,COALESCE(r.decision_reason,''),c.doctor_id, COALESCE(d.doctor_display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
 	FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
@@ -185,6 +189,7 @@ func (s *Checkout) ownedRequest(ctx context.Context, db rowQueryer, patient, id 
 
 func (s *Checkout) requestState(ctx context.Context, db rowQueryer, item Request) (Request, error) {
 	var last Payment
+	var refundJSON []byte
 	err := db.QueryRowContext(ctx, `SELECT id, CASE WHEN status='creating'
 		AND created_at <= clock_timestamp() - interval '20 seconds' THEN 'creation_unknown'
 		WHEN status='started' AND redirected_at+interval '10 minutes' <= clock_timestamp()
@@ -194,12 +199,15 @@ func (s *Checkout) requestState(ctx context.Context, db rowQueryer, item Request
 		EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=$1 AND
 		  (status IN ('creation_unknown','started','unresolved')
 		   OR status='creating' AND created_at <= clock_timestamp()-interval '20 seconds')),
-		COALESCE((SELECT `+refundStatusSQL+` FROM refund_requests f JOIN payment_attempts fp ON fp.id=f.payment_attempt_id
+		(SELECT jsonb_build_object('id',f.id,'status',`+refundStatusSQL+`,
+			'version',f.review_version,'reason',COALESCE(f.decision_reason,''))
+			FROM refund_requests f JOIN payment_attempts fp ON fp.id=f.payment_attempt_id
 			WHERE fp.appointment_request_id=$1
-			ORDER BY (f.refunded_at IS NOT NULL),(f.approved_at IS NOT NULL),f.created_at LIMIT 1),'')
+			ORDER BY (f.refunded_at IS NOT NULL),
+				(f.review_status='rejected'),(f.approved_at IS NOT NULL),f.created_at LIMIT 1)
 		FROM payment_attempts p WHERE p.appointment_request_id=$1
 		AND NOT EXISTS (SELECT 1 FROM payment_attempts n WHERE n.appointment_request_id=$1 AND n.previous_id=p.id)`, item.ID, item.HoldUntil).
-		Scan(&last.ID, &last.Status, &last.RedirectUntil, &item.Paid, &item.Unresolved, &item.RefundStatus)
+		Scan(&last.ID, &last.Status, &last.RedirectUntil, &item.Paid, &item.Unresolved, &refundJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, nil
 	}
@@ -207,6 +215,14 @@ func (s *Checkout) requestState(ctx context.Context, db rowQueryer, item Request
 		return Request{}, err
 	}
 	item.Payment = &last
+	if len(refundJSON) != 0 {
+		var refund Refund
+		if err := json.Unmarshal(refundJSON, &refund); err != nil {
+			return Request{}, err
+		}
+		item.Refund = &refund
+		item.RefundStatus = refund.Status
+	}
 	item.CanRetry = item.Status == calendar.PaymentHold && !item.Paid &&
 		(last.Status == "unresolved" || last.Status == "creation_unknown")
 	return item, nil

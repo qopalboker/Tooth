@@ -3,6 +3,7 @@
 import { useChatLive, type Locale } from "@bita/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RefundReplacement, type RefundReview } from "./refund-replacement";
 import { requestStatus } from "./request-history";
 
 export type AppointmentRequest = {
@@ -16,7 +17,8 @@ export type AppointmentRequest = {
   paid: boolean;
   unresolved: boolean;
   decision_reason?: string;
-  refund_status?: "pending_review" | "approved_awaiting_manual_record" | "completed";
+  refund_status?: RefundReview["status"];
+  refund?: RefundReview;
 };
 
 export function appointmentPath(locale: Locale, id: string) {
@@ -51,8 +53,14 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const refundStatus = fa
-    ? { pending_review: "عودت در انتظار بررسی است.", approved_awaiting_manual_record: "درخواست عودت تأیید شد.", completed: "عودت وجه انجام شد." }
-    : { pending_review: "The refund is awaiting review.", approved_awaiting_manual_record: "The refund request was approved.", completed: "The refund is complete." };
+    ? { pending_review: "عودت در انتظار بررسی است.", approved_awaiting_manual_record: "درخواست عودت تأیید شد.",
+      completed: "عودت وجه انجام شد.", waiting_unblock: "بررسی عودت در انتظار رفع مسدودی است.",
+      needs_alternative: "برای ادامهٔ بررسی، زمان جایگزین انتخاب کنید.",
+      replacement_pending: "زمان جایگزین در انتظار تأیید کارکنان است.", rejected: "درخواست عودت رد شد." }
+    : { pending_review: "The refund is awaiting review.", approved_awaiting_manual_record: "The refund request was approved.",
+      completed: "The refund is complete.", waiting_unblock: "Refund review is waiting for the account to be unblocked.",
+      needs_alternative: "Choose another time to continue the review.",
+      replacement_pending: "The replacement time is awaiting staff approval.", rejected: "The refund request was declined." };
   const path = `/appointment-requests/${item.appointment_request_id}`;
   const selecting = item.status === "expired";
   const awaiting = item.status === "payment_hold" && !item.paid && !blocked;
@@ -108,6 +116,11 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
         : "Payment was verified and is with the clinic for review.")
       : (fa ? "پرداخت با موفقیت تأیید شد." : "Payment was verified successfully.")}</p>}
     {item.refund_status && <p role="status">{refundStatus[item.refund_status]}</p>}
+    {item.refund?.status === "rejected" && <p>{item.refund.reason === "late_cancellation"
+      ? (fa ? "لغو نوبت دیرتر از مهلت مجاز انجام شده است." : "The appointment was cancelled after the allowed deadline.")
+      : (fa ? "بیمار حضور پیدا می‌کند." : "The patient will attend.")}</p>}
+    {!blocked && item.refund?.status === "needs_alternative" && <RefundReplacement key={item.refund.version}
+      refund={item.refund} locale={locale} csrf={csrf} mutate={paymentMutation} />}
     {selecting && !item.paid && <p>{fa ? "مهلت این درخواست تمام شده است. زمان آزاد دیگری انتخاب کنید."
       : "This request has expired. Choose another available time."}</p>}
     {!item.paid && item.unresolved && <p role="status">{fa

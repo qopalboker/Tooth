@@ -70,6 +70,7 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		if h.checkout != nil {
 			h.patientCheckoutRoutes(r, h.checkout)
 			h.appointmentRoutes(r, h.checkout, "patient")
+			h.refundReviewRoutes(r, h.checkout, "patient")
 		}
 		if h.chat != nil {
 			r.Post("/consultations", h.createConsultation)
@@ -91,6 +92,7 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		if h.checkout != nil {
 			h.staffCheckoutRoutes(r, h.checkout)
 			h.appointmentRoutes(r, h.checkout, "staff")
+			h.refundReviewRoutes(r, h.checkout, "staff")
 		}
 		if options.Calendar != nil {
 			h.staffScheduleRoutes(r, options.Calendar)

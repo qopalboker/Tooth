@@ -180,3 +180,31 @@ func (s *Service) LockClaim(ctx context.Context, tx *sql.Tx, id, doctorID string
 		id, doctorID).Scan(&status)
 	return status, now, err
 }
+
+// Reinstate reuses the original claim. Schedule validation and exclusion
+// locking apply equally to the original slot and a replacement.
+func (s *Service) Reinstate(ctx context.Context, tx *sql.Tx, id, doctorID string, starts time.Time, status ClaimStatus) error {
+	if status != Confirmed && status != PendingReview {
+		return identity.ErrInvalid
+	}
+	now, err := s.lockDoctor(ctx, tx, doctorID, true)
+	if err != nil {
+		return err
+	}
+	var service string
+	err = tx.QueryRowContext(ctx, `SELECT service_code FROM calendar_claims
+		WHERE id=$1 AND doctor_id=$2 AND status='cancelled'`, id, doctorID).Scan(&service)
+	if errors.Is(err, sql.ErrNoRows) {
+		return identity.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	slot, err := s.checkSlot(ctx, tx, service, starts, now)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE calendar_claims SET starts_at=$2,ends_at=$3,status=$4,expires_at=NULL
+		WHERE id=$1`, id, slot.StartsAt, slot.EndsAt, status)
+	return claimError(err)
+}

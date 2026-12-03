@@ -83,6 +83,15 @@ func (s *Checkout) actOnAppointment(ctx context.Context, tx *sql.Tx, cmd appoint
 	if current.status != calendar.Confirmed && current.status != calendar.PendingReview {
 		return AppointmentResult{}, "", identity.ErrConflict
 	}
+	var refundOpen bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM appointment_changes x JOIN refund_requests f
+		ON f.replacement_change_id=x.id WHERE x.appointment_id=$1)`, current.id).Scan(&refundOpen)
+	if err != nil {
+		return AppointmentResult{}, "", err
+	}
+	if refundOpen {
+		return AppointmentResult{}, "", identity.ErrConflict
+	}
 	status := calendar.Confirmed
 	switch {
 	case cmd.Action == "reschedule" && cmd.Reason == "time_full" && cmd.Slot != nil:
@@ -125,7 +134,10 @@ func (s *Checkout) cancelAppointmentClaim(ctx context.Context, tx *sql.Tx, curre
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO refund_requests(payment_attempt_id,reason)
 		SELECT id,$2 FROM payment_attempts WHERE appointment_request_id=$1 AND status='applied'
-		ON CONFLICT(payment_attempt_id) DO NOTHING`, current.id, refundReason)
+		ON CONFLICT(payment_attempt_id) DO UPDATE SET reason=EXCLUDED.reason,review_status='pending_review',
+			decision_reason=NULL,original_starts_at=NULL,review_version=refund_requests.review_version+1
+		WHERE refund_requests.review_status='rejected' AND refund_requests.decision_reason='patient_will_attend'`,
+		current.id, refundReason)
 	return err
 }
 
@@ -195,25 +207,30 @@ func (s *Checkout) decideChange(ctx context.Context, tx *sql.Tx, cmd appointment
 	if change.Status != "pending_review" || cmd.Slot != nil || cmd.Reason != "" {
 		return AppointmentResult{}, "", identity.ErrConflict
 	}
+	if cmd.Action != "approve" && cmd.Action != "reject" {
+		return AppointmentResult{}, "", identity.ErrInvalid
+	}
 	status := "approved"
-	switch cmd.Action {
-	case "approve":
-		if change.Kind == "cancel" {
-			err = s.cancelAppointmentClaim(ctx, tx, current, "patient_cancelled")
-		} else {
-			err = s.calendar.Transition(ctx, tx, current.id, current.doctor, calendar.PendingReview, calendar.Confirmed)
-		}
-	case "reject":
+	if cmd.Action == "reject" {
 		status = "rejected"
-		if change.Kind == "reschedule" {
+	}
+	handled, err := s.decideRefundReplacement(ctx, tx, cmd, change, current)
+	if err != nil {
+		return AppointmentResult{}, "", err
+	}
+	if !handled {
+		switch {
+		case cmd.Action == "approve" && change.Kind == "cancel":
+			err = s.cancelAppointmentClaim(ctx, tx, current, "patient_cancelled")
+		case cmd.Action == "approve":
+			err = s.calendar.Transition(ctx, tx, current.id, current.doctor, calendar.PendingReview, calendar.Confirmed)
+		case change.Kind == "reschedule":
 			var restored bool
 			restored, err = s.restoreOriginal(ctx, tx, current, change.PreviousStart)
 			if !restored && err == nil {
 				status = "needs_alternative"
 			}
 		}
-	default:
-		return AppointmentResult{}, "", identity.ErrInvalid
 	}
 	if err != nil {
 		return AppointmentResult{}, "", err

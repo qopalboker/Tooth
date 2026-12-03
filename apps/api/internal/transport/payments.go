@@ -105,6 +105,37 @@ func (h identityHTTP) patientCheckoutRoutes(r chi.Router, service *booking.Check
 	})
 }
 
+func (h identityHTTP) refundReviewRoutes(r chi.Router, checkout *booking.Checkout, realm string) {
+	const path = "/refund-requests/{id}"
+	r.Get(path+"/slots", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		items, err := checkout.RefundSlots(r.Context(), realm, chatSession(r, realm), chi.URLParam(r, "id"), q.Get("from"), q.Get("to"))
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, items)
+	})
+	operation := "/replacement"
+	if realm == "staff" {
+		operation = "/decisions"
+	}
+	r.Post(path+operation, func(w http.ResponseWriter, r *http.Request) {
+		session := chatSession(r, realm)
+		key := h.bookingMutation(w, r, realm, session)
+		var input booking.RefundDecision
+		if key == "" || !readIdentityJSON(w, r, &input) {
+			return
+		}
+		outcome, err := checkout.DecideRefund(r.Context(), realm, session, chi.URLParam(r, "id"), key, input)
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, outcome)
+	})
+}
+
 func (h identityHTTP) staffCheckoutRoutes(r chi.Router, checkout *booking.Checkout) {
 	r.Get("/patients/{id}/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
 		items, err := checkout.PatientBookingRecord(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))

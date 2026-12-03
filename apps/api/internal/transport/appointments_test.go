@@ -271,6 +271,115 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatalf("cancelled paid booking produced %d refunds: %v", refunds, err)
 	}
 
+	// OD-28 starts from the paid cancellation above, whose original slot is already held by another patient.
+	var refundID string
+	if err := db.QueryRowContext(ctx, `SELECT f.id FROM refund_requests f JOIN payment_attempts p
+		ON p.id=f.payment_attempt_id WHERE p.appointment_request_id=$1`, book.ID).Scan(&refundID); err != nil {
+		t.Fatal(err)
+	}
+	staffRefund := "/staff/refund-requests/" + refundID
+	patientRefund := "/patient/refund-requests/" + refundID
+	refundPost := func(client identityTestClient, headers map[string]string, route string, version int64, reason, key string, slotHour int, code int) booking.Refund {
+		t.Helper()
+		payload := map[string]any{"version": version}
+		if reason != "" {
+			payload["reason"] = reason
+		}
+		if slotHour > 0 {
+			payload["slot_id"] = startAt(slotHour)
+		}
+		bytes, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := client.do("POST", route, string(bytes), key, headers, code)
+		if code == 200 {
+			return readTestJSON[booking.Refund](t, response)
+		}
+		return booking.Refund{}
+	}
+	ownerBlock := "/staff/patients/" + ownerID + "/block-state"
+	staff.do("PUT", ownerBlock, `{"blocked":true,"version":1}`, "block-paid-cancelled-patient", adminHeaders, 200)
+	waiting := refundPost(staff, doctorHeaders, staffRefund+"/decisions", 1, "patient_will_attend", "refund-waiting-after-block", 0, 200)
+	if waiting.Status != "waiting_unblock" {
+		t.Fatalf("blocked request was finalized: %+v", waiting)
+	}
+	assertSlot(book.ID, 14, calendar.Cancelled)
+	refundPost(patient, owner, patientRefund+"/replacement", waiting.Version, "", "blocked-refund-replacement", 11, 403)
+	staff.do("PUT", ownerBlock, `{"blocked":false,"version":2}`, "unblock-paid-cancelled-patient", adminHeaders, 200)
+	detail := readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	if detail.RefundStatus != "waiting_unblock" || detail.Status != calendar.Cancelled {
+		t.Fatalf("unblock made an automatic decision: %+v", detail)
+	}
+	alternative := refundPost(staff, doctorHeaders, staffRefund+"/decisions", waiting.Version, "patient_will_attend", "review-after-refund-unblock", 0, 200)
+	if alternative.Status != "needs_alternative" {
+		t.Fatalf("occupied former slot did not lead to replacement: %+v", alternative)
+	}
+	refundPost(patient, other, patientRefund+"/replacement", alternative.Version, "", "other-patient-tries-refund", 11, 404)
+	refundPost(patient, owner, patientRefund+"/replacement", alternative.Version, "", "overlapping-refund-replacement", 14, 409)
+	provisional := refundPost(patient, owner, patientRefund+"/replacement", alternative.Version, "", "select-refund-replacement", 11, 200)
+	if provisional.Status != "replacement_pending" {
+		t.Fatalf("patient selection finalized the refund: %+v", provisional)
+	}
+	assertSlot(book.ID, 11, calendar.PendingReview)
+	manual(11, "refund-replacement-provisional-hold", 409)
+	refundPost(patient, owner, patientRefund+"/replacement", alternative.Version, "", "select-refund-replacement", 11, 200)
+	staff.do("PUT", ownerBlock, `{"blocked":true,"version":3}`, "block-provisional-refund-replacement", adminHeaders, 200)
+	assertSlot(book.ID, 11, calendar.Cancelled)
+	detail = readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	if detail.Refund == nil || detail.Refund.Status != "waiting_unblock" {
+		t.Fatalf("blocking a provisional replacement did not preserve the open refund: %+v", detail)
+	}
+	staff.do("PUT", ownerBlock, `{"blocked":false,"version":4}`, "unblock-provisional-refund-replacement", adminHeaders, 200)
+	alternative = refundPost(staff, doctorHeaders, staffRefund+"/decisions", detail.Refund.Version,
+		"patient_will_attend", "review-again-after-second-unblock", 0, 200)
+	refundPost(patient, owner, patientRefund+"/replacement", alternative.Version, "", "select-fresh-refund-replacement", 11, 200)
+	var provisionalChange booking.AppointmentResult
+	if err := db.QueryRowContext(ctx, `SELECT x.id,x.version FROM refund_requests f JOIN appointment_changes x
+		ON x.id=f.replacement_change_id WHERE f.id=$1`, refundID).Scan(&provisionalChange.ID, &provisionalChange.Version); err != nil {
+		t.Fatal(err)
+	}
+	decideChange(&provisionalChange, "approve", "staff-finalizes-refund-replacement", 200)
+	assertSlot(book.ID, 11, calendar.Confirmed)
+	detail = readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	if detail.Refund == nil || detail.Refund.ID != refundID || detail.Refund.Status != "rejected" || detail.Refund.Reason != "patient_will_attend" {
+		t.Fatalf("staff decision did not close the same refund: %+v", detail)
+	}
+
+	post(staff, doctorHeaders, "/staff/appointments/"+book.ID+"/actions",
+		map[string]any{"version": current(book.ID).Version, "action": "cancel", "reason": "doctor_cancelled"}, "cancel-restored-paid-visit", 200)
+	detail = readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	if detail.Refund == nil || detail.Refund.ID != refundID || detail.Refund.Status != "pending_review" {
+		t.Fatalf("a new cancellation did not reopen the same refund: %+v", detail)
+	}
+	restored := refundPost(staff, doctorHeaders, staffRefund+"/decisions", detail.Refund.Version,
+		"patient_will_attend", "refund-original-slot-is-free", 0, 200)
+	if restored.Status != "rejected" {
+		t.Fatalf("free original slot was not restored by staff: %+v", restored)
+	}
+	assertSlot(book.ID, 11, calendar.Confirmed)
+	post(staff, doctorHeaders, "/staff/appointments/"+book.ID+"/actions",
+		map[string]any{"version": current(book.ID).Version, "action": "cancel", "reason": "doctor_cancelled"}, "third-cancel-restored-visit", 200)
+	manual(11, "fill-now-cancelled-refund-slot", 200)
+	detail = readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	alternative = refundPost(staff, doctorHeaders, staffRefund+"/decisions", detail.Refund.Version,
+		"patient_will_attend", "staff-must-find-alternative", 0, 200)
+	if alternative.Status != "needs_alternative" {
+		t.Fatalf("staff choice did not require a replacement: %+v", alternative)
+	}
+	refundPost(staff, doctorHeaders, staffRefund+"/decisions", alternative.Version, "patient_will_attend", "staff-chooses-alternative", 13, 200)
+	assertSlot(book.ID, 13, calendar.Confirmed)
+
+	post(staff, doctorHeaders, "/staff/appointments/"+book.ID+"/actions",
+		map[string]any{"version": current(book.ID).Version, "action": "cancel", "reason": "doctor_cancelled"}, "late-cancel-restored-visit", 200)
+	detail = readTestJSON[booking.Request](t, patient.do("GET", "/patient/appointment-requests/"+book.ID, "", "", owner, 200))
+	late := refundPost(staff, doctorHeaders, staffRefund+"/decisions", detail.Refund.Version,
+		"late_cancellation", "explicit-late-cancellation-refusal", 0, 200)
+	if late.Status != "rejected" || late.Reason != "late_cancellation" {
+		t.Fatalf("manual late cancellation was not visible: %+v", late)
+	}
+	assertSlot(book.ID, 13, calendar.Cancelled)
+
 	booklet := createBooking(other, 15, true, "second-booking-booklet")
 	post(staff, secretaryHeaders, "/staff/appointment-requests/"+booklet.ID+"/decisions",
 		map[string]any{"version": booklet.Version, "action": "reject_booking", "reason": "time_full", "slot_id": startAt(16)},
@@ -283,7 +392,7 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 	staff.do("PUT", "/staff/patients/"+otherID+"/block-state", `{"blocked":true,"version":1}`, "block-manual-bookings", adminHeaders, 200)
 	otherAppointments := readTestJSON[[]booking.Appointment](t, patient.do("GET", "/patient/appointments", "", "", other, 200))
-	if len(otherAppointments) != 4 {
+	if len(otherAppointments) != 5 {
 		t.Fatalf("manual and booklet history disappeared after blocking: %+v", otherAppointments)
 	}
 	for _, item := range otherAppointments {

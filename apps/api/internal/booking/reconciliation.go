@@ -211,7 +211,17 @@ func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID stri
 	), refunds AS (
 		INSERT INTO refund_requests(payment_attempt_id,reason)
 		SELECT p.id,'cancelled_while_blocked' FROM payment_attempts p JOIN cancelled c ON c.id=p.appointment_request_id
-		WHERE p.status='applied' ON CONFLICT(payment_attempt_id) DO NOTHING
+		WHERE p.status='applied' AND NOT EXISTS (
+			SELECT 1 FROM refund_requests f WHERE f.payment_attempt_id=p.id AND f.review_status='replacement_pending'
+		) ON CONFLICT(payment_attempt_id) DO UPDATE SET
+			reason=EXCLUDED.reason,review_status='pending_review',decision_reason=NULL,
+			original_starts_at=NULL,review_version=refund_requests.review_version+1
+		WHERE refund_requests.review_status='rejected' AND refund_requests.decision_reason='patient_will_attend'
+	), waiting_refunds AS (
+		UPDATE refund_requests f SET review_status='waiting_unblock',replacement_change_id=NULL,
+			review_version=review_version+1
+		FROM appointment_changes x JOIN cancelled c ON c.id=x.appointment_id
+		WHERE f.replacement_change_id=x.id
 	)
 	INSERT INTO outbox_events(dedupe_key,kind,payload)
 	SELECT 'appointment_request.changed:'||gen_random_uuid()::text,'appointment_request.changed',
