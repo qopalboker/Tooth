@@ -5,7 +5,44 @@
 - وضعیت **Pending Owner Approval**
 - مبنا [Gate مصوب فاز ۴](PHASE-04-REPORT.md)، [مرجع رسمی ۱.۲](../../reference/PRODUCT_REFERENCE_v1.2.md)، [مکمل جاری](../../docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.2.md) و [OD-27 در رجیستر مالک](../../docs/OPEN_DECISIONS_FA.md#od-27--سیاست-نهایی-درگاه-نگهداری-ظرفیت-و-پرداخت-دیرهنگام)
 
-## نتیجه بازبینی و اجرای OD-28
+## نتیجه اجرای OD-29 و وضعیت جاری
+
+| مورد | وضعیت | نتیجه |
+|---|---|---|
+| OD-29 | ثبت‌شده | `c93488c` تنظیمات عملیاتی، Sandbox و استفاده آزمایشی از آدرس رسمی مشترک زیبال را ثبت کرد. |
+| [PAY-003](../../docs/tasks/PAY-003.md) | **Done** | `205cb8d` پنل Superadmin، رمزنگاری Merchant هر محیط، Audit و کنترل سمت سرور پیش از هر تماس را تحویل داد. موجود بودن Merchant از API قابل مشاهده است. Production فقط با تأیید جداگانه مالک قابل فعال‌سازی است. |
+| [PAY-002](../../docs/tasks/PAY-002.md) | **Done** | `53f1bab` پذیرش واقعی Sandbox را ثبت کرد. گردش عودت OD-28 و پیش‌نیازهای APT-005 و SET-002 تکمیل‌اند. |
+| [PAY-001](../../docs/tasks/PAY-001.md) و APT-001 تا APT-005 | **Done** | مهلت‌ها و صف کارکنان طبق OD-25، OD-26 و OD-27 و مجوز نوبت طبق OD-28 بررسی شدند. APT-001 تا APT-003 تغییری ندارند. |
+| [NOTIF-001](../../docs/tasks/NOTIF-001.md) | **Blocked** | تصمیم OD-10 برای کانال اعلان نتیجه و زمان یادآوری بیمار باز است. اعلان‌های کارکنان برای هر سه نوع درخواست تحویل شده‌اند. |
+
+### شواهد واقعی Zibal Sandbox
+
+OD-29 تماس با آدرس HTTPS رسمی مشترک را برای Merchant عمومی آزمایشی `zibal` مجاز کرد. تمام داده‌ها ساختگی بودند. آزمون یکپارچه، پیوند Callback برگشتی واقعی زیبال را به handler واقعی BITA در فرآیند آزمون با PostgreSQL و Redis موقت رساند. هیچ پرداخت بانکی یا عودت واقعی انجام نشد. [مرجع رسمی API زیبال](https://github.com/zibalco/zibal-payment-skill/blob/main/references/api.md#basics) · [قرارداد رسمی Callback](https://github.com/zibalco/zibal-payment-skill/blob/main/references/callback.md#standard-callback)
+
+| عملیات یا سناریو | مشاهده |
+|---|---|
+| Request و Start | Request با HTTP 200 / `result=100` برای تلاش‌های مستقل TrackId جدا تولید کرد. Start با HTTP 200 گزینه‌های صریح پرداخت آزمایشی موفق و ناموفق را نشان داد. شناسه داخلی تلاش، سفارش ارسالی BITA بود. |
+| Callback | در اجرای مستقیم Sandbox، هر دو انتخاب HTTP 200 و هدایت در HTML دادند. مقصد کنترل‌شده، TrackId و شناسه سفارش تطبیق داشتند. پرداخت موفق `success=1/status=2` و ناموفق `success=0/status=3` برگشت. BITA هر Callback را دو بار پردازش کرد؛ اثر رزرو یا عودت تکراری ثبت نشد. |
+| Verify و Inquiry موفق | Inquiry با `result=100` وضعیت `-1 → 2 → 1` را گزارش کرد. Verify نخست `100/1` و Verify دوباره روی همان TrackId `201` برگشت. مبلغ و سفارش تطبیق داشتند و `refNumber` خالی بود. BITA تأیید آزمایشی را ذخیره کرد و درخواست وارد صف بررسی شد. |
+| ناموفق و نامشخص | قبل از پرداخت و پس از انتخاب ناموفق، Verify در اجرای مستقیم `202` برگشت. Inquiry قبل از انتخاب `-1` و پس از آن `3` بود. BITA تلاش را مبهم و قابل بررسی نگه داشت. نتیجه مشاهده‌شده مبنای ادعای انقضای قطعی TrackId نیست. |
+| پرداخت پس از آزادسازی ظرفیت | در آزمون یکپارچه مهلت ۱۵ دقیقه‌ای فقط در PostgreSQL محیط آزمون جلو برده شد. بیمار ساختگی دیگری ظرفیت را گرفت. Verify واقعیِ تلاش قدیمی موفق بود و BITA یک درخواست عودت ثبت کرد. نوبت درخواست منقضی بازسازی نشد. انقضای زمانی خود نشست زیبال در این آزمون اندازه‌گیری نشد. |
+
+### شواهد محلی و وضعیت توقف
+
+| آزمون | نتیجه |
+|---|---|
+| `TestPaymentGatewaySettings` | پاس با PostgreSQL و Redis موقت. به‌روزرسانی و حذف Merchant، رمزنگاری مستقل، محرمانگی پاسخ، Audit، CSRF، هر چهار نقش، قفل Production حتی با تحمیل مقدار در DB، Fail Closed و پیگیری TrackId قبلی هنگام توقف ایجاد پرداخت بررسی شدند. |
+| `BITA_TEST_REAL_ZIBAL_SANDBOX=1 go test -mod=readonly -run '^TestRealZibalSandboxCheckout$' -count=1 -v ./internal/transport` | پاس برای موفق، ناموفق و پرداخت پس از واگذاری ظرفیت. شواهد جدول بالا شامل اجرای مستقیم و این آزمون یکپارچه است. CI عادی به Zibal تماس نمی‌گیرد. |
+| `bash scripts/ci.sh backend`، `go build -mod=readonly ./cmd/...` و `CC=gcc CGO_ENABLED=1 go test -mod=readonly -race -count=1 -tags foundationdev ./...` | پاس با PostgreSQL، Redis و MinIO فقط روی loopback. رگرسیون گردش ظرفیت، پرداخت، عودت و مجوزهای نوبت در مجموعه Backend اجرا شد. |
+| `bita-db up/status` | ارتقای ۲۵→۲۶ روی داده ساختگی پاس شد. چهار تلاش پرداخت، دو درخواست عودت و یک نوبت حفظ شدند. اجرای دوباره صفر migration داشت. |
+| `npm run lint`، `npm run typecheck`، `npm test`، `npm run build` و Chromium 158 | پاس. در build واقعی Next.js با API ساختگی، رابط فارسی/انگلیسی در عرض ۳۲۰ پیکسل، عدم نمایش برای نقش فاقد مجوز، قفل Production و پاک شدن فیلدهای Merchant پس از ذخیره بررسی شدند. |
+
+- نصب تازه و ارتقا با درگاه غیرفعال شروع می‌شود. در محیط آزمایشی پیکربندی‌شده، API و Worker به کلید مشترک Secret و Callback بیمار به HTTPS نیاز دارند. فعال‌سازی با ثبت Merchant عمومی Sandbox در پنل Superadmin انجام می‌شود. [راهنمای Backend](../../apps/api/README.md#zibal-sandbox)
+- **Blocked** — تصمیم OD-10 برای NOTIF-001. CI میزبانی‌شده و Branch Protection در INF-003 پیش‌شرط اولین Merge هستند.
+- **Deferred** — Jibit طبق OD-27، و Production تا مجوز جداگانه مالک. تماس Production در این فاز انجام نشد.
+- **Pending Owner Approval** — Push و Merge انجام نشدند. فاز ۶ در Backlog است.
+
+## سابقه اجرای OD-28 پیش از مجوز OD-29
 
 | مورد | وضعیت | Commit و شواهد |
 |---|---|---|
