@@ -1,7 +1,8 @@
-"""Exercise the local staff visit requirement and both patient summary paths."""
+"""Exercise staff visit eligibility, both patient summaries, and booklet submission."""
 
 import argparse
 import os
+import secrets
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,14 +10,14 @@ from phase_02_browser import create_doctor, local_origin, login_patient, login_s
 from playwright.sync_api import expect, sync_playwright
 
 
-def exercise(browser, site_origin, staff_origin):
+def exercise(browser, site_origin, staff_origin, width):
     username = os.environ["BITA_BOOTSTRAP_STAFF_USERNAME"]
     password = os.environ["BITA_BOOTSTRAP_STAFF_PASSWORD"]
     date = (datetime.now(ZoneInfo("Asia/Tehran")).date() + timedelta(days=1)).isoformat()
 
     with (
-        browser.new_context(viewport={"width": 320, "height": 780}, timezone_id="Pacific/Honolulu") as staff_context,
-        browser.new_context(viewport={"width": 320, "height": 780}, timezone_id="Pacific/Honolulu") as patient_context,
+        browser.new_context(viewport={"width": width, "height": 780}, timezone_id="Pacific/Honolulu") as staff_context,
+        browser.new_context(viewport={"width": width, "height": 780}, timezone_id="Pacific/Honolulu") as patient_context,
     ):
         staff = staff_context.new_page()
         login_staff(staff, staff_origin, username, password)
@@ -40,9 +41,13 @@ def exercise(browser, site_origin, staff_origin):
             return response.status;
         }""", date) == 200
         staff.goto(f"{staff_origin}/en/settings")
-        staff.get_by_label("New bank name").fill("Synthetic browser bank")
+        bank = f"Synthetic browser bank {secrets.token_hex(4)}"
+        staff.get_by_label("New bank name").fill(bank)
         staff.get_by_role("button", name="Add bank").click()
-        expect(staff.get_by_label("Bank name", exact=True)).to_have_value("Synthetic browser bank")
+        expect(staff.get_by_role("button", name="Add bank")).to_be_enabled()
+        assert staff.get_by_label("Bank name", exact=True).evaluate_all(
+            "(inputs, bank) => inputs.some(input => input.value === bank)", bank,
+        )
 
         patient = patient_context.new_page()
         login_patient(patient, site_origin, os.environ["BITA_SMOKE_PATIENT_MOBILE"], os.environ["BITA_TEST_OTP"])
@@ -86,8 +91,19 @@ def exercise(browser, site_origin, staff_origin):
         patient.get_by_label("I am self-paying").check()
         patient.get_by_role("button", name="Review summary").click()
         expect(patient.get_by_text("Deposit: 200,000 toman", exact=True)).to_be_visible()
-        expect(patient.get_by_text("Synthetic browser bank", exact=True)).to_have_count(0)
-        assert patient.evaluate("document.documentElement.scrollWidth <= 320")
+        expect(patient.get_by_text(bank, exact=True)).to_have_count(0)
+        assert patient.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+        patient.get_by_role("button", name="Edit selection").click()
+        patient.get_by_label("I have a booklet", exact=True).check()
+        patient.get_by_role("button", name="Review summary").click()
+        patient.get_by_role("button", name="Submit request", exact=True).click()
+        patient.wait_for_function("""async () => {
+            const items = await fetch('/api/v1/patient/appointment-requests').then(r => r.json());
+            return Array.isArray(items) && items.some(item => item.status === 'pending_review' && item.has_booklet);
+        }""")
+        staff.goto(f"{staff_origin}/en/requests")
+        expect(staff.get_by_role("heading", name="Bookings awaiting approval")).to_be_visible()
 
         patient.goto(f"{site_origin}/fa/portal/requests")
         expect(patient.locator("html")).to_have_attribute("dir", "rtl")
@@ -99,15 +115,17 @@ def main():
     parser.add_argument("--site-origin", required=True)
     parser.add_argument("--staff-origin", required=True)
     parser.add_argument("--chromium", required=True)
+    parser.add_argument("--width", type=int, default=320, choices=(320, 1440))
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium)
         exercise(
             browser,
-            local_origin(args.site_origin, "localhost"),
-            local_origin(args.staff_origin, "127.0.0.1"),
+            local_origin(args.site_origin, "bita.localhost"),
+            local_origin(args.staff_origin, "panel.bita.localhost"),
+            args.width,
         )
-        print(f"Visit eligibility and booking summaries passed on Chromium {browser.version} (fa/en, 320px, Pacific/Honolulu).")
+        print(f"Visit eligibility and booking submission passed on Chromium {browser.version} (fa/en, {args.width}px, Pacific/Honolulu).")
 
 
 if __name__ == "__main__":
