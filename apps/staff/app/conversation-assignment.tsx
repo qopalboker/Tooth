@@ -80,8 +80,8 @@ export function ConversationAssignment({ locale, csrf, conversationID, assigneeI
       <input className="control focus-ring min-w-0" dir="ltr" required value={targetID} pattern={idPattern} disabled={busy}
         onChange={(event) => { setTargetID(event.target.value.trim()); setResult(undefined); }} />
     </label>}
-    <label className="grid min-w-0 gap-1">{text.assignee}
-      <select className="control focus-ring" value={selectedID} required disabled={busy || !items.length}
+    <label className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-1">{text.assignee}
+      <select className="control focus-ring w-full min-w-0" value={selectedID} required disabled={busy || !items.length}
         onChange={(event) => { setSelectedID(event.target.value); setResult(undefined); }}>
         <option value="">{text.choose}</option>
         {items.map((item) => <option key={item.id} value={item.id} disabled={item.id === assigneeID}>

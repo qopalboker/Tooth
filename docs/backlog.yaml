@@ -634,14 +634,14 @@ tasks:
   phase: ۶ — کیفیت و انتشار
   title: Responsive، دسترس‌پذیری و عملکرد
   goal: همه صفحات و چهار تب پنل‌ها را در نمایشگرهای مختلف بررسی کن.
-  deps: OPS-002, WEB-004, AUTH-004, AUTH-005, CHAT-005, NOTIF-001, PAY-002
+  deps: OPS-002, WEB-004, AUTH-004, AUTH-005, NOTIF-001, PAY-002
   scope: عرض‌های موبایل کوچک، تبلت و دسکتاپ، keyboard/focus/reduced motion، کپچا، ماندگاری
     زبان، تقویم تهران، علت لغو و وضعیت عودت، پیوند اعلان، پیوست، چت و Core Web Vitals.
-    تست بار انتشار با معیار مصوب در Staging.
+    تست بار k6 در محیط موجود طبق OD-31. Safari بومی پس از بالا آمدن روی سرور منتخب.
   accept: بدون overflow/interaction blocker؛ چت موبایل با keyboard/Safe Area درست کار
     کند؛ loading/error/empty states موجود باشند.
-  tests: visual regression/smoke، performance baseline و گزارش تست بار طبق معیار ثبت‌شده
-    پیش از Go-live.
+  tests: visual regression/smoke، baseline مرورگر، بار ۱۰۰ VU برای ۱۰ دقیقه، رقابت مستقل ۱۰۰ درخواست و تحلیل منابع.
+    آستانه‌های عملکردی با مالک تطبیق داده شوند.
   block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن
     و تصمیم لازم را در گزارش بنویس.
 - id: OPS-003
