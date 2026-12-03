@@ -64,3 +64,44 @@ func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewR
 	}
 	return items, rows.Err()
 }
+
+type BookingRecord struct {
+	Request
+	ConversationID string `json:"conversation_id,omitempty"`
+}
+
+func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID string) ([]BookingRecord, error) {
+	actor, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage)
+	if err != nil {
+		return nil, err
+	}
+	if !identity.ValidID(patientID) {
+		return nil, identity.ErrNotFound
+	}
+	const query = `SELECT r.id,
+		CASE WHEN c.status='pending_review' AND c.expires_at <= clock_timestamp()
+			THEN 'expired' ELSE c.status END,
+		COALESCE(d.doctor_display_name,''),c.starts_at,b.deposit_toman,
+		CASE WHEN $2 THEN e.conversation_id::text ELSE '' END
+		FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
+		JOIN booking_attempts b ON b.id=r.booking_attempt_id
+		JOIN visit_eligibilities e ON e.id=b.eligibility_id
+		JOIN staff_accounts d ON d.id=c.doctor_id
+		WHERE b.patient_id=$1 AND c.status<>'payment_hold'
+		AND (b.has_booklet OR EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=r.id AND status='applied'))
+		ORDER BY r.created_at DESC,r.id LIMIT 100`
+	rows, err := s.db.QueryContext(ctx, query, patientID, actor.Allows(identity.ConversationRead))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookingRecord{}
+	for rows.Next() {
+		var item BookingRecord
+		if err := rows.Scan(&item.ID, &item.Status, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.ConversationID); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

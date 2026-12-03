@@ -106,6 +106,15 @@ func (h identityHTTP) patientCheckoutRoutes(r chi.Router, service *booking.Check
 }
 
 func (h identityHTTP) staffCheckoutRoutes(r chi.Router, checkout *booking.Checkout) {
+	r.Get("/patients/{id}/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
+		items, err := checkout.PatientBookingRecord(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, items)
+	})
+
 	r.Get("/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
 		items, err := checkout.StaffRequests(r.Context(), identityCookie(r, staffCookie))
 		if err != nil {

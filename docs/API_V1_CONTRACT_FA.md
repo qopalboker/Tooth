@@ -100,6 +100,7 @@
 | GET /patient/payments/zibal/callback | TrackId زیبال → `303` به Requests، با جزئیات فقط برای بیمار دارای نشست معتبر | status، مبلغ و نتیجه از پارامتر بازگشت پذیرفته نمی‌شود. Verify از Backend و با مبلغ و سفارش ذخیره‌شده انجام می‌شود. |
 | POST /patient/appointment-requests/{id}/cancel-payment | P مالک؛ `confirmed: true` → وضعیت لغو | K و CSRF. فقط Hold پرداخت لغو می‌شود. پرداخت دیررس پیگیری مالی همان تلاش را دارد. |
 | GET /staff/appointment-requests | پزشک، دستیار یا منشی دارای مجوز مربوط → صف رزرو در انتظار | مسیر مشترک دفترچه و پرداخت Verifyشده. گردش تصمیم و تغییر/لغو پس از ثبت نهایی در APT-005 است. |
+| GET /staff/patients/{id}/appointment-requests | S با `request.manage` → سوابق رزرو در پرونده | رزروهای دفترچه‌دار و Verifyشده، از جمله انقضای بدون پیگیری. پیوند گفتگو نیازمند مجوز جداگانه `conversation.read` است. |
 | GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S با scope → نوبت و زمان/وضعیت | پاسخ کارکنان وابسته به scope و بیمار محدود به خود. |
 | POST /patient/appointments/{id}/reschedule-requests | P+ مالک در گردش مجاز؛ slot_id، نسخه نوبت → درخواست جدید و زمان جاری | K,V؛ قفل زمان جدید و آزادسازی فوری قبلی اتمیک. appointment/appointment_request changed. |
 | POST /patient/appointments/{id}/cancellation-requests | P مالک در گردش مجاز؛ نسخه و دلیل در صورت نیاز → درخواست | K,V؛ لغو قطعی تابع تصمیم. در مسدودی، نوبت‌های مرتبط لغو شده‌اند و حالت ناسازگار `invalid_transition`. |

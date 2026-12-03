@@ -1,5 +1,6 @@
 import { isLocale, PrivateAttachments } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { PatientBookingRecord, type BookingRecord } from "../../../patient-booking-record";
 import { PatientAccountState, type AccountState } from "../../../patient-account-state";
 import { PatientNotes, type PatientNotePage } from "../../../patient-notes";
 import { PatientTimeline, type PatientTimelineData } from "../../../patient-timeline";
@@ -20,6 +21,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
   const timeline = readBase ? await readStaffAPI<PatientTimelineData>(locale, `${root}/timeline`) : null;
   const notes = account.capabilities.includes("note.read")
     ? await readStaffAPI<PatientNotePage>(locale, `${root}/notes`) : null;
+  const bookings = account.capabilities.includes("request.manage")
+    ? await readStaffAPI<BookingRecord[]>(locale, `${root}/appointment-requests`) : null;
   const fa = locale === "fa";
 
   return <StaffScreen locale={locale} account={account} tab="dashboard">
@@ -38,6 +41,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     </section>}
     {account.capabilities.includes("attachment.read") && <PrivateAttachments locale={locale}
       realm="staff" scope={{ patientID: id }} />}
+    {bookings?.data && <PatientBookingRecord locale={locale} items={bookings.data} />}
+    {bookings && !bookings.data && <p role="alert">{fa ? "سوابق رزرو در دسترس نیستند." : "Booking history is unavailable."}</p>}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}
   </StaffScreen>;

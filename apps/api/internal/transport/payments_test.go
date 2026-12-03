@@ -361,6 +361,23 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	if len(items) != 2 || items[0].ID != b.ID || items[1].ID != d.ID {
 		t.Fatalf("staff queue did not include both eligible booking types: %+v", items)
 	}
+	extra := reserve(other, summary(other, eligibility(other, 22), 12, true))
+	exec(`UPDATE calendar_claims SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1`, extra.ID)
+	if expired := read(extra.ID, other); expired.Status != calendar.Expired {
+		t.Fatal("an unreviewed booklet booking did not expire")
+	}
+	recordPathForPatient := "/staff/patients/" + otherID + "/appointment-requests"
+	staff.do("GET", recordPathForPatient, "", "", helperHeaders, 403)
+	history := readTestJSON[[]booking.BookingRecord](t, staff.do("GET", recordPathForPatient, "", "", doctorHeaders, 200))
+	if len(history) != 2 || history[0].ID != extra.ID || history[0].Status != calendar.Expired ||
+		history[0].ConversationID == "" || history[1].ID != b.ID {
+		t.Fatalf("record did not preserve the expired request and its conversation: %+v", history)
+	}
+	active := readTestJSON[[]booking.ReviewRequest](t, staff.do("GET", "/staff/appointment-requests", "", "", doctorHeaders, 200))
+	if len(active) != 2 {
+		t.Fatalf("expired booking remained in the active queue: %+v", active)
+	}
+
 	staff.do("GET", "/staff/appointment-requests", "", "", adminHeaders, 403)
 	staff.do("PUT", "/staff/patients/"+otherID+"/block-state", `{"blocked":true,"version":1}`, "block-payment-fixture", adminHeaders, 200)
 	if blocked := read(b.ID, other); blocked.Status != calendar.Cancelled {
