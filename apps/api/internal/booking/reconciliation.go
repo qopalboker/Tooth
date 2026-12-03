@@ -127,6 +127,12 @@ func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference st
 	if err != nil {
 		return err
 	}
+	if outcome == "needs_refund" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO refund_requests(payment_attempt_id,reason)
+			VALUES($1,'unallocated_payment') ON CONFLICT(payment_attempt_id) DO NOTHING`, id); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -181,9 +187,14 @@ func (s *Checkout) Run(ctx context.Context, logger *slog.Logger) {
 // CancelOnBlock runs under the same patient lock as payment application. The
 // caller handles associated conversation history in the same transaction.
 func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE calendar_claims c SET status='cancelled',expires_at=NULL
+	_, err := tx.ExecContext(ctx, `WITH cancelled AS (
+		UPDATE calendar_claims c SET status='cancelled',expires_at=NULL
 		FROM appointment_requests r JOIN booking_attempts b ON b.id=r.booking_attempt_id
 		WHERE c.id=r.id AND b.patient_id=$1 AND c.status IN ('payment_hold','pending_review','confirmed')
-		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())`, patientID)
+		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) RETURNING c.id
+	)
+	INSERT INTO refund_requests(payment_attempt_id,reason)
+	SELECT p.id,'cancelled_while_blocked' FROM payment_attempts p JOIN cancelled c ON c.id=p.appointment_request_id
+	WHERE p.status='applied' ON CONFLICT(payment_attempt_id) DO NOTHING`, patientID)
 	return err
 }

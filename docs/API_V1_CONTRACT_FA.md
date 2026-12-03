@@ -106,9 +106,11 @@
 | POST /staff/appointment-requests/{id}/decisions | پزشک یا S دارای مدیریت درخواست؛ `AppointmentDecision` → درخواست/نوبت جدید | K,V و CAS. برای رد رزرو سه شاخه مصوب، جایگزین برای time_full. دو تصمیم رقابتی فقط یک اثر دارند. |
 | POST /staff/appointments/{id}/actions | S دارای مجوز، `AppointmentAction` → نوبت و وضعیت | K,V؛ سه علت مصوب، ثبت actor/role/reason/time/قبل‌بعد، ظرفیت و عودت اتمیک. |
 | POST /staff/appointments | S دارای رزرو دستی؛ patient_id، slot_id، source → appointment | K؛ همان capacity claim و ثبت actor. حدود مجوزهای اضافی تابع ماتریس. |
-| GET /{realm}/refund-requests و GET /{realm}/refund-requests/{id} | P فقط خود یا S دارای مشاهده و تغییر درخواست → مبلغ snapshot، وضعیت، دلیل مجاز | کامنت اختیاری عملیاتی فیلد پاسخ عمومی نیست. |
-| POST /staff/refund-requests/{id}/decisions | S با مجوز عودت؛ `RefundDecision` → وضعیت یا خطای ظرفیت | K,V؛ approve فرم ثبت را باز می‌کند. قصد حضور با slot پر خطا و جست‌وجوی مجاز جایگزین دارد. حساب مسدود OD-03. |
-| POST /staff/refund-requests/{id}/manual-completion | S با مجوز عودت؛ `ManualRefund` → completed | K,V؛ یک ثبت ماندگار، بدون ورودی مبلغ و بدون صدا زدن API انتقال وجه. |
+| GET /staff/payment-reviews | S با `request.manage`؛ `before` اختیاری → تلاش‌های مبهم و پرداخت‌های نیازمند عودت | شناسه درگاه و مرجع بانک فقط در پنل کارکنان مجاز، صفحه‌بندی با `next_before`. |
+| GET /patient/appointment-requests/{id} | P مالک → در صورت عودت، وضعیت قابل مشاهده در `refund_status` | مرجع بانک، شناسه بیرونی یا یادداشت عملیات داخلی در پاسخ بیمار قرار نمی‌گیرد. |
+| POST /staff/refund-requests/{id}/approve | S با `request.manage` → `approved_awaiting_manual_record` | K و CSRF. رقابت با قفل ردیف حل می‌شود. |
+| POST /staff/refund-requests/{id}/manual-completion | S با `request.manage`؛ `date` میلادی، `time` به وقت تهران و `comment` اختیاری → `completed` | K و CSRF. مبلغ در تلاش پرداخت ذخیره شده است. عملیات انتقال وجه خارج از سامانه انجام می‌شود. |
+| POST /staff/refund-requests/{id}/decisions | قرارداد پیش‌بینی‌شده برای رد و انتخاب شاخه بازگشت زمان | به گردش تصمیم APT-005 و شاخه OD-03 وابسته است. |
 | POST /{realm}/appointment-replacements/{id}/selection | P+ مالک مسیر یا S دارای اقدام؛ slot_id، نسخه مورد → نتیجه | K,V؛ کارمند نهایی می‌کند. بیمار درخواست بررسی تازه با زمان محفوظ می‌سازد. |
 
 ### تنظیم برنامه کاری در APT-001

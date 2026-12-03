@@ -114,4 +114,39 @@ func (h identityHTTP) staffCheckoutRoutes(r chi.Router, checkout *booking.Checko
 		}
 		respondIdentity(w, http.StatusOK, items)
 	})
+	r.Get("/payment-reviews", func(w http.ResponseWriter, r *http.Request) {
+		page, err := checkout.StaffPaymentReviews(r.Context(), identityCookie(r, staffCookie), r.URL.Query().Get("before"))
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, page)
+	})
+	r.Post("/refund-requests/{id}/approve", func(w http.ResponseWriter, r *http.Request) {
+		session := identityCookie(r, staffCookie)
+		key := h.bookingMutation(w, r, "staff", session)
+		if key == "" {
+			return
+		}
+		item, err := checkout.ApproveRefund(r.Context(), session, chi.URLParam(r, "id"), key)
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, item)
+	})
+	r.Post("/refund-requests/{id}/manual-completion", func(w http.ResponseWriter, r *http.Request) {
+		session := identityCookie(r, staffCookie)
+		key := h.bookingMutation(w, r, "staff", session)
+		var input booking.ManualRefund
+		if key == "" || !readIdentityJSON(w, r, &input) {
+			return
+		}
+		item, err := checkout.RecordRefund(r.Context(), session, chi.URLParam(r, "id"), key, input)
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, item)
+	})
 }

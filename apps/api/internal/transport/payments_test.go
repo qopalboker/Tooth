@@ -95,7 +95,7 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, doctorHeaders := login(doctor.Username)
+	doctorSession, doctorHeaders := login(doctor.Username)
 	helper, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
 		Username: "payments-assistant", Password: password, Role: identity.Assistant,
 	})
@@ -115,7 +115,7 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, owner := chatPatientFixture(t, accounts, "09000000321", "payments-owner")
+	ownerID, owner := chatPatientFixture(t, accounts, "09000000321", "payments-owner")
 	otherID, other := chatPatientFixture(t, accounts, "09000000322", "payments-other")
 	const summaries = "/patient/booking-attempts"
 	const requests = "/patient/appointment-requests/"
@@ -212,6 +212,12 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		t.Fatalf("uncertain callback result changed capacity or blocked retry: %+v", pending)
 	}
 
+	ambiguous := readTestJSON[booking.PaymentReviewPage](t, staff.do("GET", "/staff/payment-reviews", "", "", doctorHeaders, 200))
+	if len(ambiguous.Items) != 1 || ambiguous.Items[0].ProviderID != "12001" || ambiguous.Items[0].Refund != nil {
+		t.Fatalf("ambiguous payment was not visible for staff review: %+v", ambiguous)
+	}
+	staff.do("GET", "/staff/payment-reviews", "", "", helperHeaders, 403)
+
 	holdLeft(a.ID, time.Minute)
 	paymentResults := make(chan booking.Request, 2)
 	failures := make(chan error, 2)
@@ -307,14 +313,25 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	if pending := read(d.ID, owner); !pending.CanRetry || pending.Status != calendar.PaymentHold {
 		t.Fatalf("ending the gateway window released the 15 minute hold: %+v", pending)
 	}
+	dpRetry := post(owner, requests+d.ID+"/payment-attempts", `{"previous_payment_attempt_id":"`+dp.Payment.ID+`"}`, 200)
+	redirect(owner, dpRetry.Payment.ID)
 	fake.pay("12004")
-	exec(`UPDATE payment_attempts SET check_after=clock_timestamp() WHERE id=$1`, dp.Payment.ID)
+	fake.pay("12005")
+	exec(`UPDATE payment_attempts SET check_after=clock_timestamp() WHERE id IN ($1,$2)`, dp.Payment.ID, dpRetry.Payment.ID)
 	if err := checkout.Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
 	patient.do("GET", callback+"?trackId=12004", "", "", owner, 303)
-	if paid := read(d.ID, owner); !paid.Paid || paid.Status != calendar.PendingReview || paid.CanRetry {
-		t.Fatalf("valid payment did not enter the staff queue: %+v", paid)
+	patient.do("GET", callback+"?trackId=12005", "", "", owner, 303)
+	if paid := read(d.ID, owner); !paid.Paid || paid.Status != calendar.PendingReview || paid.CanRetry ||
+		paid.RefundStatus != "pending_review" {
+		t.Fatalf("valid payments did not produce one booking and one review: %+v", paid)
+	}
+	var applied, unapplied int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE status='applied'),
+		count(*) FILTER (WHERE status='needs_refund') FROM payment_attempts WHERE appointment_request_id=$1`, d.ID).
+		Scan(&applied, &unapplied); err != nil || applied != 1 || unapplied != 1 {
+		t.Fatalf("double payment handling: applied=%d unapplied=%d err=%v", applied, unapplied, err)
 	}
 	items := readTestJSON[[]booking.ReviewRequest](t, staff.do("GET", "/staff/appointment-requests", "", "", helperHeaders, 200))
 	if len(items) != 2 || items[0].ID != b.ID || items[1].ID != d.ID {
@@ -325,4 +342,72 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	if blocked := read(b.ID, other); blocked.Status != calendar.Cancelled {
 		t.Fatalf("account block did not release the pending booklet request: %+v", blocked)
 	}
+	staff.do("PUT", "/staff/patients/"+ownerID+"/block-state", `{"blocked":true,"version":1}`, "block-paid-request-fixture", adminHeaders, 200)
+	if blocked := read(d.ID, owner); blocked.Status != calendar.Cancelled || blocked.RefundStatus != "pending_review" {
+		t.Fatalf("account block did not record the paid request for refund: %+v", blocked)
+	}
+	reviews := readTestJSON[booking.PaymentReviewPage](t, staff.do("GET", "/staff/payment-reviews", "", "", doctorHeaders, 200))
+	refunds := make(map[string]*booking.Refund)
+	for _, item := range reviews.Items {
+		if item.Refund == nil {
+			continue
+		}
+		if item.AmountToman != 200000 || item.RequestID == b.ID || item.BankReference == "" {
+			t.Fatalf("incorrect source for refund: %+v", item)
+		}
+		refunds[item.ProviderID] = item.Refund
+	}
+	if len(refunds) != 4 || refunds["12001"] == nil || refunds["12003"] == nil || refunds["12004"] == nil || refunds["12005"] == nil {
+		t.Fatalf("late, extra and cancelled paid attempts must have exactly one refund each: %+v", reviews)
+	}
+	refund := refunds["12001"]
+	approvePath := "/staff/refund-requests/" + refund.ID + "/approve"
+	recordPath := "/staff/refund-requests/" + refund.ID + "/manual-completion"
+	const recordPayload = `{"date":"2026-12-03","time":"14:12","comment":"Synthetic manual record"}`
+	staff.do("POST", approvePath, "{}", "refund-assistant-approval", helperHeaders, 403)
+	staff.do("POST", recordPath, recordPayload, "refund-record-too-early", doctorHeaders, 409)
+	staff.do("POST", approvePath, "{}", "refund-missing-csrf", map[string]string{"Cookie": doctorHeaders["Cookie"]}, 403)
+	approved := readTestJSON[booking.Refund](t, staff.do("POST", approvePath, "{}", "refund-approve-test", doctorHeaders, 200))
+	if approved.Status != "approved_awaiting_manual_record" {
+		t.Fatalf("refund was not approved: %+v", approved)
+	}
+	staff.do("POST", approvePath, "{}", "refund-approve-test", doctorHeaders, 200)
+	staff.do("POST", recordPath, `{"date":"2026-12-03","time":"14:12","amount_toman":100}`, "refund-forged-amount", doctorHeaders, 400)
+	staff.do("POST", recordPath, `{"date":"2026-12-03","time":"29:00"}`, "refund-invalid-time", doctorHeaders, 422)
+	for _, key := range []string{"refund-manual-action-first", "refund-manual-action-second"} {
+		retries.Go(func() {
+			_, err := checkout.RecordRefund(ctx, doctorSession, refund.ID, key,
+				booking.ManualRefund{Date: "2026-12-03", Time: "14:12", Comment: "Synthetic manual record"})
+			failures <- err
+		})
+	}
+	retries.Wait()
+	var wrote, conflicted int
+	for range 2 {
+		switch err := <-failures; err {
+		case nil:
+			wrote++
+		case identity.ErrConflict:
+			conflicted++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if wrote != 1 || conflicted != 1 {
+		t.Fatalf("manual record was not serialized: wrote %d conflict %d", wrote, conflicted)
+	}
+	var persistedKey string
+	if err := db.QueryRowContext(ctx, `SELECT request_key FROM refund_request_actions
+		WHERE refund_request_id=$1 AND action='manual_completion'`, refund.ID).Scan(&persistedKey); err != nil {
+		t.Fatal(err)
+	}
+	completed := readTestJSON[booking.Refund](t, staff.do("POST", recordPath, recordPayload, persistedKey, doctorHeaders, 200))
+	if completed.Status != "completed" || completed.RefundedAt == nil ||
+		completed.RefundedAt.UTC().Format(time.RFC3339) != "2026-12-03T10:42:00Z" {
+		t.Fatalf("manual report did not preserve the edited Tehran time: %+v", completed)
+	}
+	if disposed := read(a.ID, owner); disposed.Status != calendar.Expired || disposed.RefundStatus != "completed" {
+		t.Fatalf("refund completion changed the booking or stayed hidden from the patient: %+v", disposed)
+	}
+
 }

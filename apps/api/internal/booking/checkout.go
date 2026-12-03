@@ -34,6 +34,7 @@ type Request struct {
 	CanRetry     bool                 `json:"can_retry"`
 	Paid         bool                 `json:"paid"`
 	Unresolved   bool                 `json:"unresolved"`
+	RefundStatus string               `json:"refund_status,omitempty"`
 }
 
 type Payment struct {
@@ -183,10 +184,13 @@ func (s *Checkout) requestState(ctx context.Context, db rowQueryer, item Request
 		EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=$1 AND verified_at IS NOT NULL),
 		EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=$1 AND
 		  (status IN ('creation_unknown','started','unresolved')
-		   OR status='creating' AND created_at <= clock_timestamp()-interval '20 seconds'))
+		   OR status='creating' AND created_at <= clock_timestamp()-interval '20 seconds')),
+		COALESCE((SELECT `+refundStatusSQL+` FROM refund_requests f JOIN payment_attempts fp ON fp.id=f.payment_attempt_id
+			WHERE fp.appointment_request_id=$1
+			ORDER BY (f.refunded_at IS NOT NULL),(f.approved_at IS NOT NULL),f.created_at LIMIT 1),'')
 		FROM payment_attempts p WHERE p.appointment_request_id=$1
 		AND NOT EXISTS (SELECT 1 FROM payment_attempts n WHERE n.appointment_request_id=$1 AND n.previous_id=p.id)`, item.ID, item.HoldUntil).
-		Scan(&last.ID, &last.Status, &last.RedirectUntil, &item.Paid, &item.Unresolved)
+		Scan(&last.ID, &last.Status, &last.RedirectUntil, &item.Paid, &item.Unresolved, &item.RefundStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, nil
 	}

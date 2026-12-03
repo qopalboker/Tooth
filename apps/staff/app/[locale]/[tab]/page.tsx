@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BankDirectory, type Bank } from "../../bank-directory";
 import { BookingQueue, type BookingReview } from "../../booking-queue";
 import { ClinicScheduleForm, type ClinicSchedule } from "../../clinic-schedule";
+import { PaymentReviews, type PaymentReviewPage } from "../../payment-reviews";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
 import { StaffLogout } from "../../staff-logout";
@@ -19,7 +20,10 @@ export function generateStaticParams() {
   return subpages.map((tab) => ({ tab }));
 }
 
-export default async function PanelPage({ params }: { params: Promise<{ locale: string; tab: string }> }) {
+export default async function PanelPage({ params, searchParams }: {
+  params: Promise<{ locale: string; tab: string }>;
+  searchParams: Promise<{ payment_before?: string }>;
+}) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
   const account = await requireStaff(locale);
@@ -28,10 +32,14 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
   const canReadQueue = tab === "requests" &&
     (account.capabilities.includes("visit.mark") || account.capabilities.includes("request.manage"));
-  const [schedule, banks, queue] = await Promise.all([
+  const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
+  const cursor = canReviewPayments ? (await searchParams).payment_before : undefined;
+  const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
+  const [schedule, banks, queue, reviews] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canReadQueue ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
+    canReviewPayments ? readStaffAPI<PaymentReviewPage>(locale, `/staff/payment-reviews${paymentPage}`) : null,
   ]);
 
   return <StaffScreen locale={locale} account={account} tab={tab}>
@@ -45,6 +53,9 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
       : <p>{canReadQueue
         ? (fa ? "بارگیری درخواست‌ها ممکن نشد." : "Requests could not be loaded.")
         : (fa ? "صف درخواست‌ها برای حساب شما در دسترس نیست." : "The request queue is unavailable for your account.")}</p>)}
+    {canReviewPayments && (reviews?.data
+      ? <PaymentReviews locale={locale} page={reviews.data} csrf={account.csrf_token} />
+      : <p role="alert">{fa ? "بارگیری پرداخت‌ها ممکن نشد." : "Payments could not be loaded."}</p>)}
     {tab === "settings" && <div className="grid gap-6">
       {canEditSchedule && (schedule?.data
         ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />

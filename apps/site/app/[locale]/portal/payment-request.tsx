@@ -14,6 +14,7 @@ export type AppointmentRequest = {
   can_retry: boolean;
   paid: boolean;
   unresolved: boolean;
+  refund_status?: "pending_review" | "approved_awaiting_manual_record" | "completed";
 };
 
 export function appointmentPath(locale: Locale, id: string) {
@@ -40,6 +41,9 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
   const [stage, setStage] = useState<"status" | "review" | "cancel">("status");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const refundStatus = fa
+    ? { pending_review: "عودت در انتظار بررسی است.", approved_awaiting_manual_record: "درخواست عودت تأیید شد.", completed: "عودت وجه انجام شد." }
+    : { pending_review: "The refund is awaiting review.", approved_awaiting_manual_record: "The refund request was approved.", completed: "The refund is complete." };
   const path = `/appointment-requests/${item.appointment_request_id}`;
   const selecting = item.status === "expired";
   const awaiting = item.status === "payment_hold" && !item.paid && !blocked;
@@ -94,6 +98,7 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
       ? (fa ? "پرداخت تأیید شد و مطب آن را برای تعیین تکلیف بررسی می‌کند."
         : "Payment was verified and is with the clinic for review.")
       : (fa ? "پرداخت با موفقیت تأیید شد." : "Payment was verified successfully.")}</p>}
+    {item.refund_status && <p role="status">{refundStatus[item.refund_status]}</p>}
     {selecting && !item.paid && <p>{fa ? "مهلت این درخواست تمام شده است. زمان آزاد دیگری انتخاب کنید."
       : "This request has expired. Choose another available time."}</p>}
     {!item.paid && item.unresolved && <p role="status">{fa
