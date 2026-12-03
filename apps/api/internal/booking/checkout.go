@@ -24,17 +24,19 @@ func NewCheckout(booking *Service, provider string, gateways map[string]payments
 }
 
 type Request struct {
-	ID           string               `json:"appointment_request_id"`
-	Status       calendar.ClaimStatus `json:"status"`
-	Doctor       string               `json:"doctor,omitempty"`
-	StartsAt     time.Time            `json:"starts_at"`
-	DepositToman int                  `json:"deposit_toman"`
-	HoldUntil    *time.Time           `json:"hold_expires_at,omitempty"`
-	Payment      *Payment             `json:"payment,omitempty"`
-	CanRetry     bool                 `json:"can_retry"`
-	Paid         bool                 `json:"paid"`
-	Unresolved   bool                 `json:"unresolved"`
-	RefundStatus string               `json:"refund_status,omitempty"`
+	ID             string               `json:"appointment_request_id"`
+	Status         calendar.ClaimStatus `json:"status"`
+	Version        int64                `json:"version"`
+	DecisionReason string               `json:"decision_reason,omitempty"`
+	Doctor         string               `json:"doctor,omitempty"`
+	StartsAt       time.Time            `json:"starts_at"`
+	DepositToman   int                  `json:"deposit_toman"`
+	HoldUntil      *time.Time           `json:"hold_expires_at,omitempty"`
+	Payment        *Payment             `json:"payment,omitempty"`
+	CanRetry       bool                 `json:"can_retry"`
+	Paid           bool                 `json:"paid"`
+	Unresolved     bool                 `json:"unresolved"`
+	RefundStatus   string               `json:"refund_status,omitempty"`
 }
 
 type Payment struct {
@@ -50,14 +52,16 @@ type checkoutRequest struct {
 
 const readRequestSQL = `SELECT r.id,
 	CASE WHEN c.status IN ('payment_hold','pending_review') AND c.expires_at <= clock_timestamp()
-		THEN 'expired' ELSE c.status END,
-	c.doctor_id, COALESCE(d.doctor_display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
+		THEN 'expired'
+		WHEN c.status='pending_review' AND EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
+		THEN 'confirmed' ELSE c.status END,
+	r.version,COALESCE(r.decision_reason,''),c.doctor_id, COALESCE(d.doctor_display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
 	FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
 	JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN staff_accounts d ON d.id=c.doctor_id`
 
 func readRequest(row *sql.Row) (checkoutRequest, error) {
 	var item checkoutRequest
-	err := row.Scan(&item.ID, &item.Status, &item.doctorID, &item.Doctor, &item.StartsAt,
+	err := row.Scan(&item.ID, &item.Status, &item.Version, &item.DecisionReason, &item.doctorID, &item.Doctor, &item.StartsAt,
 		&item.DepositToman, &item.HoldUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = identity.ErrNotFound
@@ -150,6 +154,11 @@ func (s *Checkout) Finalize(ctx context.Context, session, summaryID string) (Req
 	item, err = readRequest(tx.QueryRowContext(ctx, readRequestSQL+" WHERE r.id=$1", id))
 	if err != nil {
 		return Request{}, err
+	}
+	if summary.HasBooklet {
+		if err := emitAppointmentChange(ctx, tx, patient.ID, AppointmentResult{id, string(status), item.Version}); err != nil {
+			return Request{}, err
+		}
 	}
 	return item.Request, tx.Commit()
 }

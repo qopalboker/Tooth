@@ -344,47 +344,58 @@
       ]
     },
     "AppointmentAction": {
-      "type": "object",
-      "properties": {
-        "version": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "reason": {
-          "enum": [
-            "time_full",
-            "patient_cancelled",
-            "doctor_cancelled"
-          ]
-        },
-        "replacement_slot_id": {
-          "$ref": "#/$defs/Id"
-        }
-      },
-      "required": [
-        "version",
-        "reason"
-      ],
-      "additionalProperties": false,
-      "if": {
-        "properties": {
-          "reason": {
-            "const": "time_full"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "replacement_slot_id"
-        ]
-      },
-      "else": {
-        "not": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reschedule"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "time_full"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
           "required": [
-            "replacement_slot_id"
-          ]
+            "action",
+            "version",
+            "reason",
+            "slot_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "cancel"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "enum": [
+                "patient_cancelled",
+                "doctor_cancelled"
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason"
+          ],
+          "additionalProperties": false
         }
-      }
+      ]
     },
     "RefundDecision": {
       "oneOf": [
@@ -623,84 +634,67 @@
         {
           "type": "object",
           "properties": {
+            "action": {
+              "const": "approve"
+            },
             "version": {
               "type": "integer",
               "minimum": 1
-            },
-            "decision": {
-              "const": "approve"
             }
           },
           "required": [
-            "version",
-            "decision"
+            "action",
+            "version"
           ],
           "additionalProperties": false
         },
         {
           "type": "object",
           "properties": {
+            "action": {
+              "const": "reject_booking"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "time_full"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason",
+            "slot_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reject_booking"
+            },
             "version": {
               "type": "integer",
               "minimum": 1
             },
             "reason": {
               "enum": [
-                "time_full",
                 "patient_cancelled",
                 "doctor_cancelled"
               ]
-            },
-            "replacement_slot_id": {
-              "$ref": "#/$defs/Id"
-            },
-            "decision": {
-              "const": "reject_booking"
             }
           },
           "required": [
+            "action",
             "version",
-            "decision",
             "reason"
-          ],
-          "additionalProperties": false,
-          "if": {
-            "properties": {
-              "reason": {
-                "const": "time_full"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "replacement_slot_id"
-            ]
-          },
-          "else": {
-            "not": {
-              "required": [
-                "replacement_slot_id"
-              ]
-            }
-          }
-        },
-        {
-          "type": "object",
-          "properties": {
-            "version": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "decision": {
-              "enum": [
-                "reject_reschedule",
-                "reject_cancellation"
-              ]
-            }
-          },
-          "required": [
-            "version",
-            "decision"
           ],
           "additionalProperties": false
         }

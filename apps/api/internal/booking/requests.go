@@ -20,7 +20,7 @@ func (s *Checkout) PatientRequests(ctx context.Context, session string) ([]Reque
 	items := []Request{}
 	for rows.Next() {
 		var item checkoutRequest
-		if err := rows.Scan(&item.ID, &item.Status, &item.doctorID, &item.Doctor, &item.StartsAt,
+		if err := rows.Scan(&item.ID, &item.Status, &item.Version, &item.DecisionReason, &item.doctorID, &item.Doctor, &item.StartsAt,
 			&item.DepositToman, &item.HoldUntil); err != nil {
 			return nil, err
 		}
@@ -32,6 +32,7 @@ func (s *Checkout) PatientRequests(ctx context.Context, session string) ([]Reque
 type ReviewRequest struct {
 	Request
 	PatientName string `json:"patient_name"`
+	DoctorID    string `json:"doctor_id"`
 }
 
 func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewRequest, error) {
@@ -43,11 +44,12 @@ func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewR
 	if !actor.Allows(identity.VisitMark) && !actor.Allows(identity.RequestManage) {
 		return nil, identity.ErrForbidden
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id,d.username,c.starts_at,b.deposit_toman,
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.version,c.doctor_id,COALESCE(d.doctor_display_name,d.username),c.starts_at,b.deposit_toman,
 		concat_ws(' ',p.first_name,p.last_name) FROM appointment_requests r
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients p ON p.id=b.patient_id
 		JOIN calendar_claims c ON c.id=r.id JOIN staff_accounts d ON d.id=c.doctor_id
 		WHERE c.status='pending_review' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+		AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
 		ORDER BY c.starts_at,r.id LIMIT 100`)
 	if err != nil {
 		return nil, err
@@ -56,7 +58,7 @@ func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewR
 	items := []ReviewRequest{}
 	for rows.Next() {
 		var item ReviewRequest
-		if err := rows.Scan(&item.ID, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.PatientName); err != nil {
+		if err := rows.Scan(&item.ID, &item.Version, &item.DoctorID, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.PatientName); err != nil {
 			return nil, err
 		}
 		item.Status = "pending_review"
@@ -80,7 +82,9 @@ func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID 
 	}
 	const query = `SELECT r.id,
 		CASE WHEN c.status='pending_review' AND c.expires_at <= clock_timestamp()
-			THEN 'expired' ELSE c.status END,
+			THEN 'expired'
+			WHEN c.status='pending_review' AND EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
+			THEN 'confirmed' ELSE c.status END,
 		COALESCE(d.doctor_display_name,''),c.starts_at,b.deposit_toman,
 		CASE WHEN $2 THEN e.conversation_id::text ELSE '' END
 		FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id

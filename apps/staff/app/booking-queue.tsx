@@ -1,14 +1,17 @@
+import { BookingDecisionForm } from "./appointment-workflow";
 import type { Locale } from "@bita/ui";
 
 export type BookingReview = {
   appointment_request_id: string;
   patient_name: string;
   doctor: string;
+  doctor_id: string;
+  version: number;
   starts_at: string;
   deposit_toman: number;
 };
 
-export function BookingQueue({ locale, items }: { locale: Locale; items: BookingReview[] }) {
+export function BookingQueue({ locale, items, csrf }: { locale: Locale; items: BookingReview[]; csrf?: string }) {
   const fa = locale === "fa";
   const visit = new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", {
     dateStyle: "long", timeStyle: "short", timeZone: "Asia/Tehran",
@@ -24,6 +27,8 @@ export function BookingQueue({ locale, items }: { locale: Locale; items: Booking
         <p>{item.deposit_toman > 0
           ? (fa ? "بیعانه تأیید شد" : "Deposit verified")
           : (fa ? "دارای دفترچه" : "Booklet")}</p>
+        {csrf && <BookingDecisionForm key={item.version} locale={locale} csrf={csrf} version={item.version}
+          id={item.appointment_request_id} doctorID={item.doctor_id} />}
       </li>)}</ul>}
   </section>;
 }

@@ -42,6 +42,8 @@ export default async function PatientRecord({ params }: { params: Promise<{ loca
     {account.capabilities.includes("attachment.read") && <PrivateAttachments locale={locale}
       realm="staff" scope={{ patientID: id }} />}
     {bookings?.data && <PatientBookingRecord locale={locale} items={bookings.data} />}
+    {bookings?.data && patient?.data && !state.data.blocked && <a className="control focus-ring"
+      href={`/${locale}/requests?patient=${id}`}>{fa ? "رزرو دستی نوبت" : "Book an appointment"}</a>}
     {bookings && !bookings.data && <p role="alert">{fa ? "سوابق رزرو در دسترس نیستند." : "Booking history is unavailable."}</p>}
     {timeline?.data && <PatientTimeline locale={locale} data={timeline.data} />}
     {timeline && !timeline.data && <p role="alert">{fa ? "سابقه اقدامات در دسترس نیست." : "Activity history is unavailable."}</p>}

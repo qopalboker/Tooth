@@ -95,8 +95,9 @@ func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference st
 	}
 	defer tx.Rollback()
 	var blocked bool
-	err = tx.QueryRowContext(ctx, `SELECT p.blocked FROM patients p JOIN booking_attempts b ON b.patient_id=p.id
-		JOIN appointment_requests r ON r.booking_attempt_id=b.id WHERE r.id=$1 FOR UPDATE OF p`, requestID).Scan(&blocked)
+	var patientID string
+	err = tx.QueryRowContext(ctx, `SELECT p.blocked,p.id FROM patients p JOIN booking_attempts b ON b.patient_id=p.id
+		JOIN appointment_requests r ON r.booking_attempt_id=b.id WHERE r.id=$1 FOR UPDATE OF p`, requestID).Scan(&blocked, &patientID)
 	if err != nil {
 		return err
 	}
@@ -130,6 +131,11 @@ func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference st
 	if outcome == "needs_refund" {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO refund_requests(payment_attempt_id,reason)
 			VALUES($1,'unallocated_payment') ON CONFLICT(payment_attempt_id) DO NOTHING`, id); err != nil {
+			return err
+		}
+	}
+	if outcome == "applied" {
+		if err := emitAppointmentChange(ctx, tx, patientID, AppointmentResult{requestID, "pending_review", item.Version}); err != nil {
 			return err
 		}
 	}
@@ -187,14 +193,29 @@ func (s *Checkout) Run(ctx context.Context, logger *slog.Logger) {
 // CancelOnBlock runs under the same patient lock as payment application. The
 // caller handles associated conversation history in the same transaction.
 func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID string) error {
-	_, err := tx.ExecContext(ctx, `WITH cancelled AS (
-		UPDATE calendar_claims c SET status='cancelled',expires_at=NULL
-		FROM appointment_requests r JOIN booking_attempts b ON b.id=r.booking_attempt_id
-		WHERE c.id=r.id AND b.patient_id=$1 AND c.status IN ('payment_hold','pending_review','confirmed')
+	_, err := tx.ExecContext(ctx, `WITH owned AS (
+		SELECT r.id FROM appointment_requests r JOIN booking_attempts b ON b.id=r.booking_attempt_id WHERE b.patient_id=$1
+		UNION SELECT id FROM appointments WHERE patient_id=$1
+	), cancelled AS (
+		UPDATE calendar_claims c SET status='cancelled',expires_at=NULL FROM owned
+		WHERE c.id=owned.id AND c.status IN ('payment_hold','pending_review','confirmed')
 		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) RETURNING c.id
+	), booking_updates AS (
+		UPDATE appointment_requests r SET version=version+1,decision_reason='account_blocked'
+		FROM cancelled c WHERE r.id=c.id
+	), appointment_updates AS (
+		UPDATE appointments a SET version=version+1 FROM cancelled c WHERE a.id=c.id
+	), change_updates AS (
+		UPDATE appointment_changes x SET status='cancelled',version=version+1,reason='account_blocked'
+		FROM cancelled c WHERE x.appointment_id=c.id AND x.status IN ('pending_review','needs_alternative')
+	), refunds AS (
+		INSERT INTO refund_requests(payment_attempt_id,reason)
+		SELECT p.id,'cancelled_while_blocked' FROM payment_attempts p JOIN cancelled c ON c.id=p.appointment_request_id
+		WHERE p.status='applied' ON CONFLICT(payment_attempt_id) DO NOTHING
 	)
-	INSERT INTO refund_requests(payment_attempt_id,reason)
-	SELECT p.id,'cancelled_while_blocked' FROM payment_attempts p JOIN cancelled c ON c.id=p.appointment_request_id
-	WHERE p.status='applied' ON CONFLICT(payment_attempt_id) DO NOTHING`, patientID)
+	INSERT INTO outbox_events(dedupe_key,kind,payload)
+	SELECT 'appointment_request.changed:'||gen_random_uuid()::text,'appointment_request.changed',
+		jsonb_build_object('patient_id',$1::uuid,'request_id',c.id,'status','cancelled')
+	FROM cancelled c`, patientID)
 	return err
 }

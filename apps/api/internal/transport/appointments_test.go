@@ -1,0 +1,283 @@
+package transport
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"bita.invalid/clinic/api/internal/booking"
+	"bita.invalid/clinic/api/internal/calendar"
+	"bita.invalid/clinic/api/internal/chat"
+	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/payments"
+)
+
+func TestAppointmentChangesAndCancellation(t *testing.T) {
+	db, redis := identityTestStores(t)
+	ctx := t.Context()
+	accounts := identity.NewFixture(db, redis, t.Name()+time.Now().String(), testOTPCode, "synthetic-captcha")
+	schedule, err := calendar.New(db, accounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain := booking.New(db, accounts, schedule)
+	fake := &fakePaymentGateway{orders: map[string]string{}, received: map[string]bool{}, checks: map[string]int{}}
+	checkout := booking.NewCheckout(domain, "zibal", map[string]payments.Gateway{"zibal": fake})
+	router := API(nil)
+	RegisterIdentity(router, accounts, IdentityOptions{
+		PatientOrigin: testPatientOrigin, StaffOrigin: testStaffOrigin, Chat: chat.New(db, accounts),
+		Calendar: schedule, Booking: domain, Checkout: checkout,
+	})
+	staff := identityTestClient{t, router, testStaffOrigin}
+	patient := identityTestClient{t, router, testPatientOrigin}
+	const password = "synthetic-appointment-password"
+	if err := identity.BootstrapStaff(ctx, db, "schedule-admin", password); err != nil {
+		t.Fatal(err)
+	}
+	login := func(username string) (string, map[string]string) {
+		t.Helper()
+		_, session, err := accounts.StaffLogin(ctx, username, password, "", "192.0.2.31")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session, map[string]string{"Cookie": staffCookie + "=" + session, "X-CSRF-Token": accounts.CSRF("staff", session)}
+	}
+	admin, adminHeaders := login("schedule-admin")
+	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		Username: "schedule-doctor", Password: password, Role: identity.Doctor,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doctorSession, doctorHeaders := login(doctor.Username)
+	assistant, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		Username: "schedule-assistant", Password: password, Role: identity.Assistant,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, assistantHeaders := login(assistant.Username)
+	tehran, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := time.Now().In(tehran).AddDate(0, 0, 1)
+	_, err = schedule.Save(ctx, admin, "appointment-change-schedule", calendar.Update{
+		Version: 1, DefaultDurationMinutes: 60, Rules: []calendar.Rule{},
+		Exceptions: []calendar.Exception{{Date: date.Format(time.DateOnly), Windows: []calendar.Window{{Start: "09:00", End: "18:00"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerID, owner := chatPatientFixture(t, accounts, "09000000323", "appointment-owner")
+	otherID, other := chatPatientFixture(t, accounts, "09000000324", "appointment-other")
+	startAt := func(hour int) string {
+		return time.Date(date.Year(), date.Month(), date.Day(), hour, 0, 0, 0, tehran).Format(time.RFC3339)
+	}
+	post := func(client identityTestClient, headers map[string]string, route string, body any, key string, code int) *booking.AppointmentResult {
+		t.Helper()
+		bytes, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply := client.do("POST", route, string(bytes), key, headers, code)
+		if code != 200 {
+			return nil
+		}
+		result := readTestJSON[booking.AppointmentResult](t, reply)
+		return &result
+	}
+	createBooking := func(headers map[string]string, hour int, booklet bool, key string) booking.Request {
+		t.Helper()
+		thread := readTestJSON[chat.ConsultationOutcome](t, patient.do("POST", "/patient/consultations",
+			`{"tooth_selection":"unknown","tooth_ids":[],"issue_type":"tooth_pain",
+				"description":"","consent_version":"consultation-v1","consent_locale":"en","consented":true}`, key, headers, 201))
+		eligible := readTestJSON[booking.Eligibility](t, staff.do("PUT", "/staff/conversations/"+thread.ConversationID+"/visit-eligibility",
+			fmt.Sprintf(`{"version":1,"doctor_id":%q}`, doctor.ID), key, doctorHeaders, 200))
+		summary := readTestJSON[booking.Attempt](t, patient.do("POST", "/patient/booking-attempts",
+			fmt.Sprintf(`{"eligibility_id":%q,"slot_id":%q,"has_booklet":%t}`, eligible.ID, startAt(hour), booklet), key, headers, 200))
+		result := readTestJSON[booking.Request](t, patient.do("POST", "/patient/booking-attempts/"+summary.ID+"/finalize", "{}", key, headers, 200))
+		if !booklet {
+			path := "/patient/appointment-requests/" + result.ID
+			payment := readTestJSON[booking.Request](t, patient.do("POST", path+"/payment-attempts", "{}", key, headers, 200))
+			patient.do("GET", "/patient/payment-attempts/"+payment.Payment.ID+"/redirect", "", "", headers, 303)
+			fake.pay("12001")
+			patient.do("GET", "/patient/payments/zibal/callback?trackId=12001", "", "", headers, 303)
+			result = readTestJSON[booking.Request](t, patient.do("GET", path, "", "", headers, 200))
+		}
+		return result
+	}
+	manual := func(hour int, key string, code int) *booking.AppointmentResult {
+		t.Helper()
+		return post(staff, doctorHeaders, "/staff/patients/"+otherID+"/manual-appointments",
+			map[string]any{"doctor_id": doctor.ID, "slot_id": startAt(hour)}, key, code)
+	}
+	current := func(id string) booking.Appointment {
+		t.Helper()
+		items := readTestJSON[[]booking.Appointment](t, patient.do("GET", "/patient/appointments", "", "", owner, 200))
+		for _, item := range items {
+			if item.ID == id {
+				return item
+			}
+		}
+		t.Fatalf("appointment %s is missing", id)
+		return booking.Appointment{}
+	}
+	assertSlot := func(id string, hour int, status calendar.ClaimStatus) {
+		t.Helper()
+		item := current(id)
+		if item.StartsAt.In(tehran).Format(time.RFC3339) != startAt(hour) || item.Status != status ||
+			item.DoctorID != "" || item.PatientName != "" {
+			t.Fatalf("unexpected appointment projection: %+v", item)
+		}
+	}
+	change := func(id, key string, hour int, code int) *booking.AppointmentResult {
+		t.Helper()
+		return post(patient, owner, "/patient/appointments/"+id+"/reschedule-requests",
+			map[string]any{"version": current(id).Version, "slot_id": startAt(hour)}, key, code)
+	}
+	decideChange := func(change *booking.AppointmentResult, action, key string, code int) *booking.AppointmentResult {
+		t.Helper()
+		return post(staff, doctorHeaders, "/staff/appointment-changes/"+change.ID+"/decisions",
+			map[string]any{"version": change.Version, "action": action}, key, code)
+	}
+
+	ownerFeed := readTestJSON[chat.EventPage](t, patient.do("GET", "/patient/sync?topic=requests", "", "", owner, 200))
+	otherFeed := readTestJSON[chat.EventPage](t, patient.do("GET", "/patient/sync?topic=requests", "", "", other, 200))
+	staffFeed := readTestJSON[chat.EventPage](t, staff.do("GET", "/staff/sync?topic=requests", "", "", doctorHeaders, 200))
+	book := createBooking(owner, 9, false, "owner-payment-booking")
+	if book.Status != calendar.PendingReview || !book.Paid {
+		t.Fatalf("paid booking was not ready for staff review: %+v", book)
+	}
+	path := "/staff/appointment-requests/" + book.ID + "/decisions"
+	post(staff, assistantHeaders, path, map[string]any{"action": "approve", "version": book.Version}, "assistant-ungranted-approval", 403)
+	post(staff, adminHeaders, path, map[string]any{"action": "approve", "version": book.Version}, "admin-ungranted-approval", 403)
+	failures := make(chan error, 2)
+	var group sync.WaitGroup
+	input := booking.AppointmentAction{Action: "approve", Version: book.Version}
+	for _, key := range []string{"booking-approval-first", "booking-approval-second"} {
+		group.Go(func() {
+			_, err := checkout.ApplyAppointmentAction(ctx, "staff", doctorSession, key, "booking", book.ID, input)
+			failures <- err
+		})
+	}
+	group.Wait()
+	var approved, stale int
+	for range 2 {
+		err := <-failures
+		if err == nil {
+			approved++
+		} else if errors.Is(err, identity.ErrStaleVersion) {
+			stale++
+		} else {
+			t.Fatal(err)
+		}
+	}
+	if approved != 1 || stale != 1 {
+		t.Fatalf("appointment decision was duplicated: approved=%d stale=%d", approved, stale)
+	}
+	var savedKey string
+	if err := db.QueryRowContext(ctx, `SELECT request_key FROM appointment_operations
+		WHERE target_id=$1 AND actor_role='doctor' AND status_before='pending_review' AND status_after='confirmed'`,
+		book.ID).Scan(&savedKey); err != nil {
+		t.Fatal(err)
+	}
+	post(staff, doctorHeaders, path, input, savedKey, 200)
+	assertSlot(book.ID, 9, calendar.Confirmed)
+	patient.do("GET", "/patient/appointments/"+book.ID+"/slots?from="+date.Format(time.DateOnly)+
+		"&to="+date.AddDate(0, 0, 1).Format(time.DateOnly), "", "", other, 404)
+	ownerEvents := readTestJSON[chat.EventPage](t, patient.do("GET", "/patient/sync?topic=requests&cursor="+ownerFeed.Cursor, "", "", owner, 200))
+	otherEvents := readTestJSON[chat.EventPage](t, patient.do("GET", "/patient/sync?topic=requests&cursor="+otherFeed.Cursor, "", "", other, 200))
+	staffEvents := readTestJSON[chat.EventPage](t, staff.do("GET", "/staff/sync?topic=requests&cursor="+staffFeed.Cursor, "", "", doctorHeaders, 200))
+	if len(ownerEvents.Items) != 2 || len(otherEvents.Items) != 0 || len(staffEvents.Items) != 2 ||
+		strings.Contains(string(staffEvents.Items[0].Data), ownerID) {
+		t.Fatalf("incorrect real-time request scope: %+v %+v %+v", ownerEvents, otherEvents, staffEvents)
+	}
+
+	first := change(book.ID, "first-time-change", 10, 200)
+	assertSlot(book.ID, 10, calendar.PendingReview)
+	manual(10, "new-time-must-remain-held", 409)
+	if result := decideChange(first, "reject", "reject-original-is-free", 200); result.Status != "rejected" {
+		t.Fatalf("did not reject change back to the original slot: %+v", result)
+	}
+	assertSlot(book.ID, 9, calendar.Confirmed)
+
+	second := change(book.ID, "second-time-change", 11, 200)
+	manual(9, "manual-takes-original-slot", 200)
+	needed := decideChange(second, "reject", "reject-original-is-occupied", 200)
+	if needed.Status != "needs_alternative" {
+		t.Fatalf("occupied original slot did not require a replacement: %+v", needed)
+	}
+	assertSlot(book.ID, 11, calendar.PendingReview)
+	replacementPath := "/patient/appointment-replacements/" + needed.ID + "/selection"
+	post(patient, owner, replacementPath,
+		map[string]any{"version": needed.Version, "slot_id": startAt(9)}, "conflicting-patient-replacement", 409)
+	assertSlot(book.ID, 11, calendar.PendingReview)
+	replacement := post(patient, owner, replacementPath,
+		map[string]any{"version": needed.Version, "slot_id": startAt(12)}, "valid-patient-replacement", 200)
+	if replacement.ID == second.ID || replacement.Status != "pending_review" {
+		t.Fatalf("patient replacement skipped a new review: %+v", replacement)
+	}
+	assertSlot(book.ID, 12, calendar.PendingReview)
+	decideChange(replacement, "approve", "approve-new-patient-slot", 200)
+	assertSlot(book.ID, 12, calendar.Confirmed)
+
+	third := change(book.ID, "third-time-change", 13, 200)
+	manual(12, "second-original-slot-occupied", 200)
+	pick := decideChange(third, "reject", "need-staff-slot-instead", 200)
+	post(staff, doctorHeaders, "/staff/appointment-replacements/"+pick.ID+"/selection",
+		map[string]any{"version": pick.Version, "slot_id": startAt(14)}, "staff-confirms-replacement", 200)
+	assertSlot(book.ID, 14, calendar.Confirmed)
+
+	cancelPath := "/patient/appointments/" + book.ID + "/cancellation-requests"
+	requestCancellation := func(key string) *booking.AppointmentResult {
+		return post(patient, owner, cancelPath, map[string]any{"version": current(book.ID).Version}, key, 200)
+	}
+	request := requestCancellation("patient-cancellation-request")
+	decideChange(request, "reject", "declined-cancellation-request", 200)
+	assertSlot(book.ID, 14, calendar.Confirmed)
+	request = requestCancellation("renewed-cancellation-request")
+	cancelled := decideChange(request, "approve", "approved-cancellation-request", 200)
+	decideChange(request, "approve", "approved-cancellation-request", 200)
+	decideChange(request, "approve", "stale-cancellation-request", 409)
+	if cancelled.Status != "approved" {
+		t.Fatalf("cancellation was not approved: %+v", cancelled)
+	}
+	assertSlot(book.ID, 14, calendar.Cancelled)
+	manual(14, "reuse-released-cancelled-slot", 200)
+	var refunds int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM refund_requests f JOIN payment_attempts p
+		ON p.id=f.payment_attempt_id WHERE p.appointment_request_id=$1 AND f.reason='cancelled_by_patient'`, book.ID).Scan(&refunds); err != nil || refunds != 1 {
+		t.Fatalf("cancelled paid booking produced %d refunds: %v", refunds, err)
+	}
+
+	booklet := createBooking(other, 15, true, "second-booking-booklet")
+	post(staff, doctorHeaders, "/staff/appointment-requests/"+booklet.ID+"/decisions",
+		map[string]any{"version": booklet.Version, "action": "reject_booking", "reason": "time_full", "slot_id": startAt(16)},
+		"replace-booking-and-confirm", 200)
+	post(staff, doctorHeaders, "/staff/appointments/"+booklet.ID+"/actions",
+		map[string]any{"version": 1, "action": "cancel", "reason": "doctor_cancelled"}, "doctor-cancels-booklet", 200)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM refund_requests f JOIN payment_attempts p
+		ON p.id=f.payment_attempt_id WHERE p.appointment_request_id=$1`, booklet.ID).Scan(&refunds); err != nil || refunds != 0 {
+		t.Fatalf("booklet cancellation produced %d refunds: %v", refunds, err)
+	}
+	staff.do("PUT", "/staff/patients/"+otherID+"/block-state", `{"blocked":true,"version":1}`, "block-manual-bookings", adminHeaders, 200)
+	otherAppointments := readTestJSON[[]booking.Appointment](t, patient.do("GET", "/patient/appointments", "", "", other, 200))
+	if len(otherAppointments) != 4 {
+		t.Fatalf("manual and booklet history disappeared after blocking: %+v", otherAppointments)
+	}
+	for _, item := range otherAppointments {
+		if item.Status != calendar.Cancelled {
+			t.Fatalf("an appointment stayed active after blocking: %+v", item)
+		}
+	}
+	otherSession := strings.TrimPrefix(other["Cookie"], patientCookie+"=")
+	if _, err := checkout.ApplyAppointmentAction(ctx, "patient", otherSession, "blocked-schedule-action",
+		"appointment", booklet.ID, booking.AppointmentAction{Action: "cancel", Version: 1}); !errors.Is(err, identity.ErrAccountBlocked) {
+		t.Fatalf("blocked patient can mutate appointments: %v", err)
+	}
+}

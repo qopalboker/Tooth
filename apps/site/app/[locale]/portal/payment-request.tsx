@@ -1,6 +1,7 @@
 "use client";
 
-import type { Locale } from "@bita/ui";
+import { useChatLive, type Locale } from "@bita/ui";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { requestStatus } from "./request-history";
 
@@ -14,6 +15,7 @@ export type AppointmentRequest = {
   can_retry: boolean;
   paid: boolean;
   unresolved: boolean;
+  decision_reason?: string;
   refund_status?: "pending_review" | "approved_awaiting_manual_record" | "completed";
 };
 
@@ -21,10 +23,10 @@ export function appointmentPath(locale: Locale, id: string) {
   return `/${locale}/portal/requests?request=${id}`;
 }
 
-export async function paymentMutation(path: string, csrf: string, payload: object) {
+export async function paymentMutation(path: string, csrf: string, payload: object, key = crypto.randomUUID()) {
   return fetch(`/api/v1/patient${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf, "Idempotency-Key": key },
     body: JSON.stringify(payload),
   });
 }
@@ -37,7 +39,14 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
   initial: AppointmentRequest; locale: Locale; csrf: string; blocked: boolean;
 }) {
   const fa = locale === "fa";
-  const [item, setItem] = useState(initial);
+  const router = useRouter();
+  const [local, setLocal] = useState<{ source: AppointmentRequest; value: AppointmentRequest }>();
+  const item = local?.source === initial ? local.value : initial;
+  const setItem = (value: AppointmentRequest) => setLocal({ source: initial, value });
+  useChatLive({ realm: "patient", topic: "requests",
+    onEvent: (event) => { if (event.data.request_id === initial.appointment_request_id) router.refresh(); },
+    onReady: () => router.refresh(),
+  });
   const [stage, setStage] = useState<"status" | "review" | "cancel">("status");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");

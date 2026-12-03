@@ -86,3 +86,4 @@ export function PanelShell({ locale, realm, active, children, headerExtras, chat
     </div>
   );
 }
+export { VisitSlotPicker } from "./visit-slot-picker";

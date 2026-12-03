@@ -1,0 +1,70 @@
+package transport
+
+import (
+	"net/http"
+
+	"bita.invalid/clinic/api/internal/booking"
+	"bita.invalid/clinic/api/internal/identity"
+	"github.com/go-chi/chi/v5"
+)
+
+func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout, realm string) {
+	reply := func(w http.ResponseWriter, result any, err error) {
+		if err != nil {
+			identityError(w, err)
+			return
+		}
+		respondIdentity(w, http.StatusOK, result)
+	}
+	r.Get("/appointments", func(w http.ResponseWriter, r *http.Request) {
+		result, err := checkout.Appointments(r.Context(), realm, chatSession(r, realm))
+		reply(w, result, err)
+	})
+	r.Get("/appointments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		result, err := checkout.Appointment(r.Context(), realm, chatSession(r, realm), chi.URLParam(r, "id"))
+		reply(w, result, err)
+	})
+	r.Get("/appointment-changes", func(w http.ResponseWriter, r *http.Request) {
+		result, err := checkout.AppointmentChanges(r.Context(), realm, chatSession(r, realm))
+		reply(w, result, err)
+	})
+	r.Get("/appointments/{id}/slots", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		result, err := checkout.AppointmentSlots(r.Context(), realm, chatSession(r, realm), chi.URLParam(r, "id"),
+			query.Get("from"), query.Get("to"))
+		reply(w, result, err)
+	})
+	mutate := func(target, mandatedAction string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			session := chatSession(r, realm)
+			key := h.bookingMutation(w, r, realm, session)
+			var input booking.AppointmentAction
+			if key == "" || !readIdentityJSON(w, r, &input) {
+				return
+			}
+			if mandatedAction != "" {
+				if input.Action != "" {
+					identityError(w, identity.ErrInvalid)
+					return
+				}
+				input.Action = mandatedAction
+			}
+			result, err := checkout.ApplyAppointmentAction(r.Context(), realm, session, key, target, chi.URLParam(r, "id"), input)
+			reply(w, result, err)
+		}
+	}
+	r.Post("/appointment-replacements/{id}/selection", mutate("change", "select_replacement"))
+	if realm == "patient" {
+		r.Post("/appointments/{id}/reschedule-requests", mutate("appointment", "reschedule"))
+		r.Post("/appointments/{id}/cancellation-requests", mutate("appointment", "cancel"))
+		return
+	}
+	r.Get("/appointment-doctors", func(w http.ResponseWriter, r *http.Request) {
+		items, err := checkout.AppointmentDoctors(r.Context(), chatSession(r, realm))
+		reply(w, items, err)
+	})
+	r.Post("/appointment-requests/{id}/decisions", mutate("booking", ""))
+	r.Post("/appointments/{id}/actions", mutate("appointment", ""))
+	r.Post("/appointment-changes/{id}/decisions", mutate("change", ""))
+	r.Post("/patients/{id}/manual-appointments", mutate("manual", "create"))
+}

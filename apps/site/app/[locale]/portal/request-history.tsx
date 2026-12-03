@@ -18,6 +18,7 @@ export type RequestHistoryItem = {
   type: typeof requestTypes[number];
   status: string;
   href?: string;
+  time?: string;
   cancel_reason?: string;
   refund_status?: "pending_review" | "approved_awaiting_manual_record" | "completed" | "rejected";
 };
@@ -47,6 +48,7 @@ export function RequestHistory({ locale, items }: { locale: Locale; items: reado
         {group.length === 0 ? <p>{copy.empty}</p> : <ul className="mt-2 grid gap-2">
           {group.map((item) => <li className="rounded-lg bg-sage p-3" key={item.id}>
             <p>{item.href ? <a className="focus-ring underline" href={item.href}>{item.status}</a> : item.status}</p>
+            {item.time && <p>{item.time}</p>}
             {(item.cancel_reason || item.refund_status) && <dl className="grid gap-1">
               {item.cancel_reason && <><dt className="font-medium">{copy.reason}</dt><dd>{item.cancel_reason}</dd></>}
               {item.refund_status && <><dt className="font-medium">{copy.refund}</dt><dd>{copy[item.refund_status]}</dd></>}
