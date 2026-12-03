@@ -210,6 +210,44 @@ type StaffAccountUpdate struct {
 	DoctorDisplayName *string `json:"doctor_display_name"`
 }
 
+type StaffAccountPage struct {
+	Items     []Staff `json:"items"`
+	NextAfter string  `json:"next_after,omitempty"`
+}
+
+func (s *Service) StaffAccounts(ctx context.Context, session, search, after string) (StaffAccountPage, error) {
+	if _, err := s.AuthorizeStaff(ctx, session, StaffManage); err != nil {
+		return StaffAccountPage{}, err
+	}
+	search = strings.TrimSpace(search)
+	if utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) ||
+		(after != "" && !usernamePattern.MatchString(after)) {
+		return StaffAccountPage{}, ErrInvalid
+	}
+	const pageSize = 25
+	rows, err := s.db.QueryContext(ctx, `SELECT id,username,role,enabled,COALESCE(doctor_display_name,'')
+		FROM staff_accounts WHERE username>$2
+		AND ($1='' OR position(lower($1) in username)>0 OR position(lower($1) in lower(doctor_display_name))>0)
+		ORDER BY username LIMIT $3`, search, after, pageSize+1)
+	if err != nil {
+		return StaffAccountPage{}, err
+	}
+	defer rows.Close()
+	page := StaffAccountPage{Items: []Staff{}}
+	for rows.Next() {
+		var member Staff
+		if err := rows.Scan(&member.ID, &member.Username, &member.Role, &member.Enabled, &member.DoctorDisplayName); err != nil {
+			return StaffAccountPage{}, err
+		}
+		if len(page.Items) == pageSize {
+			page.NextAfter = page.Items[pageSize-1].Username
+			break
+		}
+		page.Items = append(page.Items, member)
+	}
+	return page, rows.Err()
+}
+
 func (s *Service) staffAdministration(ctx context.Context, session string) (*sql.Tx, string, error) {
 	if !ValidToken(session) {
 		return nil, "", ErrUnauthenticated

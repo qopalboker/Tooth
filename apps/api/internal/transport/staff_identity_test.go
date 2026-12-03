@@ -67,10 +67,21 @@ func TestStaffIdentity(t *testing.T) {
 	}
 	x := c.do("POST", "/staff/session", body("fixture-doctor", "synthetic-doctor-password"), "", nil, 200).Result().Cookies()[0]
 	doctorHeaders := me(x)
+	c.do("GET", "/staff/accounts", "", "", nil, 401)
+	c.do("GET", "/staff/accounts?q=doctor", "", "", doctorHeaders, 403)
+	directory := c.do("GET", "/staff/accounts?q=DOCTOR", "", "", admin, 200)
+	found := readTestJSON[identity.StaffAccountPage](t, directory)
+	if len(found.Items) != 1 || found.Items[0].ID != doctor.ID || bytes.Contains(directory.Body.Bytes(), []byte("password")) {
+		t.Fatal("account search returned an unexpected or unsafe projection")
+	}
 	c.do("POST", "/staff/accounts", newAccount, "", doctorHeaders, 403)
-	c.do("PATCH", "/staff/accounts/"+doctor.ID, `{"enabled":false}`, "", admin, 200)
+	c.do("PATCH", "/staff/accounts/"+doctor.ID, `{"password":"synthetic-replacement-password"}`, "", admin, 200)
 	c.do("GET", "/staff/me", "", "", doctorHeaders, 401)
 	c.do("POST", "/staff/session", body("fixture-doctor", "synthetic-doctor-password"), "", nil, 401)
+	y := c.do("POST", "/staff/session", body("fixture-doctor", "synthetic-replacement-password"), "", nil, 200).Result().Cookies()[0]
+	c.do("PATCH", "/staff/accounts/"+doctor.ID, `{"enabled":false}`, "", admin, 200)
+	c.do("GET", "/staff/me", "", "", map[string]string{"Cookie": y.String()}, 401)
+	c.do("POST", "/staff/session", body("fixture-doctor", "synthetic-replacement-password"), "", nil, 401)
 	c.do("DELETE", "/staff/session", "", "", admin, 204)
 	c.do("GET", "/staff/me", "", "", admin, 401)
 	for range 5 {

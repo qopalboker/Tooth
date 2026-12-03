@@ -8,6 +8,7 @@ import { PaymentGatewaySettings, type GatewaySettings } from "../../payment-gate
 import { PaymentReviews, type PaymentReviewPage } from "../../payment-reviews";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
+import { StaffAccounts, type StaffAccountPage } from "../../staff-accounts";
 import { StaffLogout } from "../../staff-logout";
 import { StaffScreen } from "../../staff-screen";
 import { readStaffAPI, requireStaff, type StaffPatient } from "../../staff-session";
@@ -24,7 +25,7 @@ export function generateStaticParams() {
 
 export default async function PanelPage({ params, searchParams }: {
   params: Promise<{ locale: string; tab: string }>;
-  searchParams: Promise<{ payment_before?: string; patient?: string; focus?: string; type?: string }>;
+  searchParams: Promise<{ payment_before?: string; patient?: string; focus?: string; type?: string; staff_q?: string; staff_after?: string }>;
 }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
@@ -33,13 +34,17 @@ export default async function PanelPage({ params, searchParams }: {
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
   const canEditGateway = tab === "settings" && account.capabilities.includes("payment.settings.manage");
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
+  const canEditAccounts = tab === "settings" && account.capabilities.includes("staff.manage");
   const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
   const canReviewPayments = tab === "requests" && account.capabilities.includes("request.manage");
-  const query = canManageAppointments ? await searchParams : null;
+  const filters = await searchParams;
+  const query = canManageAppointments ? filters : null;
+  const staffQuery = typeof filters.staff_q === "string" ? filters.staff_q.trim().slice(0, 120) : "";
+  const staffAfter = typeof filters.staff_after === "string" ? filters.staff_after : "";
   const cursor = query?.payment_before;
   const manualID = canReviewPayments && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
-  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors] = await Promise.all([
+  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors, accounts] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
@@ -49,6 +54,7 @@ export default async function PanelPage({ params, searchParams }: {
     canManageAppointments ? readStaffAPI<StaffAppointmentChange[]>(locale, "/staff/appointment-changes") : null,
     manualID ? readStaffAPI<StaffPatient>(locale, `/staff/patients/${manualID}`) : null,
     manualID ? readStaffAPI<ManualDoctor[]>(locale, "/staff/appointment-doctors") : null,
+    canEditAccounts ? readStaffAPI<StaffAccountPage>(locale, `/staff/accounts?${new URLSearchParams({ q: staffQuery, after: staffAfter })}`) : null,
   ]);
 
   const focus = typeof query?.focus === "string" && /^[a-f0-9-]{36}$/.test(query.focus) ? query.focus : "";
@@ -93,6 +99,9 @@ export default async function PanelPage({ params, searchParams }: {
       ? <PaymentReviews locale={locale} page={reviews.data} csrf={account.csrf_token} />
       : <p role="alert">{fa ? "بارگیری پرداخت‌ها ممکن نشد." : "Payments could not be loaded."}</p>)}
     {tab === "settings" && <div className="grid gap-6">
+      {canEditAccounts && (accounts?.data
+        ? <StaffAccounts locale={locale} page={accounts.data} actor={account.id} csrf={account.csrf_token} query={staffQuery} />
+        : <p role="alert">{fa ? "بارگیری حساب کارکنان ممکن نشد." : "Staff accounts could not be loaded."}</p>)}
       {canEditSchedule && (schedule?.data
         ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />
         : <p role="alert">{fa ? "بارگیری برنامه کاری ممکن نشد." : "The clinic schedule could not be loaded."}</p>)}

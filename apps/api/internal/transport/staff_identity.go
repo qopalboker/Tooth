@@ -13,6 +13,7 @@ func (h identityHTTP) staffRoutes(r chi.Router) {
 	r.Post("/session", h.staffLogin)
 	r.Delete("/session", h.staffLogout)
 	r.Get("/me", h.staffMe)
+	r.Get("/accounts", h.staffAccounts)
 	r.Post("/accounts", h.createStaff)
 	r.Patch("/accounts/{id}", h.updateStaff)
 	r.Get("/patients", h.staffPatientDirectory)
@@ -97,6 +98,16 @@ func (h identityHTTP) createStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondIdentity(w, http.StatusCreated, account)
+}
+
+func (h identityHTTP) staffAccounts(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	page, err := h.service.StaffAccounts(r.Context(), identityCookie(r, staffCookie), query.Get("q"), query.Get("after"))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, page)
 }
 
 func (h identityHTTP) updateStaff(w http.ResponseWriter, r *http.Request) {
