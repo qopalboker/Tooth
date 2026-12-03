@@ -167,3 +167,16 @@ func claimError(err error) error {
 	}
 	return err
 }
+
+// LockClaim serializes the owning request's decision with any competing
+// allocation and evaluates expiry using the database clock after locking.
+func (s *Service) LockClaim(ctx context.Context, tx *sql.Tx, id, doctorID string, requireEnabled bool) (ClaimStatus, time.Time, error) {
+	now, err := s.lockDoctor(ctx, tx, doctorID, requireEnabled)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	var status ClaimStatus
+	err = tx.QueryRowContext(ctx, `SELECT status FROM calendar_claims WHERE id=$1 AND doctor_id=$2`,
+		id, doctorID).Scan(&status)
+	return status, now, err
+}

@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 	"strconv"
 
@@ -59,9 +61,16 @@ func (h identityHTTP) staffPatientBlock(w http.ResponseWriter, r *http.Request) 
 	if key == "" || !readIdentityJSON(w, r, &input) {
 		return
 	}
-	var effect identity.PatientBlockEffect
-	if h.chat != nil {
-		effect = h.chat.CloseForBlock
+	effect := func(ctx context.Context, tx *sql.Tx, patientID string) error {
+		if h.chat != nil {
+			if err := h.chat.CloseForBlock(ctx, tx, patientID); err != nil {
+				return err
+			}
+		}
+		if h.checkout != nil {
+			return h.checkout.CancelOnBlock(ctx, tx, patientID)
+		}
+		return nil
 	}
 	state, err := h.service.UpdatePatientBlock(r.Context(), session, chi.URLParam(r, "id"), key, input, effect)
 	if err != nil {

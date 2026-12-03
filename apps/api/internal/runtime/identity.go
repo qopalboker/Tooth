@@ -11,6 +11,7 @@ import (
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/media"
+	"bita.invalid/clinic/api/internal/payments"
 	"bita.invalid/clinic/api/internal/platform"
 	"bita.invalid/clinic/api/internal/transport"
 	"github.com/go-chi/chi/v5"
@@ -64,6 +65,10 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	}
 	options.Calendar = schedule
 	options.Booking = booking.New(services.DB, service, schedule)
+	options.Checkout, err = makeCheckout(environment, options.Booking)
+	if err != nil {
+		return err
+	}
 	transport.RegisterIdentity(router, service, options)
 	return nil
 }
@@ -85,4 +90,20 @@ func asciiDigits(value string) bool {
 		}
 	}
 	return true
+}
+
+func makeCheckout(environment string, bookings *booking.Service) (*booking.Checkout, error) {
+	var gateways map[string]payments.Gateway
+	if merchant := os.Getenv("BITA_ZIBAL_MERCHANT"); merchant != "" {
+		origin := os.Getenv("BITA_PATIENT_ORIGIN")
+		if err := validateOrigin(origin, environment); err != nil {
+			return nil, fmt.Errorf("invalid patient origin for Zibal")
+		}
+		zibal, err := payments.NewZibal(environment, merchant, origin+transport.ZibalCallbackPath)
+		if err != nil {
+			return nil, fmt.Errorf("invalid Zibal gateway configuration")
+		}
+		gateways = map[string]payments.Gateway{"zibal": zibal}
+	}
+	return booking.NewCheckout(bookings, "zibal", gateways), nil
 }

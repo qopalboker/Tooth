@@ -1,6 +1,7 @@
 import { isLocale, tabs, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
 import { BankDirectory, type Bank } from "../../bank-directory";
+import { BookingQueue, type BookingReview } from "../../booking-queue";
 import { ClinicScheduleForm, type ClinicSchedule } from "../../clinic-schedule";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
@@ -25,9 +26,12 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
   const fa = locale === "fa";
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
-  const [schedule, banks] = await Promise.all([
+  const canReadQueue = tab === "requests" &&
+    (account.capabilities.includes("visit.mark") || account.capabilities.includes("request.manage"));
+  const [schedule, banks, queue] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
+    canReadQueue ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
   ]);
 
   return <StaffScreen locale={locale} account={account} tab={tab}>
@@ -37,7 +41,10 @@ export default async function PanelPage({ params }: { params: Promise<{ locale: 
         <StaffChatUnavailable locale={locale} />
         {account.capabilities.includes("conversation.assign") && <ConversationAssignment locale={locale} csrf={account.csrf_token} />}
       </div>)}
-    {tab === "requests" && <p>{fa ? "درخواستی برای نمایش وجود ندارد." : "There are no requests to display."}</p>}
+    {tab === "requests" && (queue?.data ? <BookingQueue locale={locale} items={queue.data} />
+      : <p>{canReadQueue
+        ? (fa ? "بارگیری درخواست‌ها ممکن نشد." : "Requests could not be loaded.")
+        : (fa ? "صف درخواست‌ها برای حساب شما در دسترس نیست." : "The request queue is unavailable for your account.")}</p>)}
     {tab === "settings" && <div className="grid gap-6">
       {canEditSchedule && (schedule?.data
         ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />

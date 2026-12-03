@@ -3,9 +3,11 @@
 import type { Locale } from "@bita/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { appointmentPath, enterGateway, paymentMutation, type AppointmentRequest } from "./payment-request";
+
 export type Eligibility = { id: string; conversation_id: string; title: string };
 type Slot = { starts_at: string; ends_at: string };
-type Summary = Slot & { has_booklet: boolean; deposit_toman: number };
+type Summary = Slot & { id: string; has_booklet: boolean; deposit_toman: number };
 
 function nextDate(date: string) {
   const civil = new Date(`${date}T00:00:00Z`);
@@ -75,6 +77,45 @@ export function BookingSelection({ locale, eligibility, csrf, initialDay }: {
     }
   }
 
+  async function finalize() {
+    if (!summary || saving) return;
+    setSaving(true);
+    setError("");
+    let request: AppointmentRequest | undefined;
+    try {
+      const response = await paymentMutation(`/booking-attempts/${summary.id}/finalize`, csrf, {});
+      if (response.status === 409) {
+        setSummary(undefined);
+        setStart("");
+        setLoad((value) => value + 1);
+        setError(fa ? "این انتخاب دیگر قابل ثبت نیست. درخواست‌های خود را بررسی کنید یا زمان دیگری انتخاب کنید."
+          : "This selection is no longer available. Check your requests or choose another time.");
+        return;
+      }
+      if (!response.ok) throw new Error("Could not finalize");
+      request = await response.json() as AppointmentRequest;
+      if (!summary.has_booklet && request.status === "payment_hold" && !request.payment) {
+        const payment = await paymentMutation(`/appointment-requests/${request.appointment_request_id}/payment-attempts`, csrf, {});
+        if (payment.ok) {
+          const next = await payment.json() as AppointmentRequest;
+          if (!next.paid && next.payment?.status === "ready") {
+            enterGateway(next.payment.payment_attempt_id);
+            return;
+          }
+        }
+      }
+      window.location.assign(appointmentPath(locale, request.appointment_request_id));
+    } catch {
+      if (request) {
+        window.location.assign(appointmentPath(locale, request.appointment_request_id));
+      } else {
+        setError(fa ? "ثبت نهایی ممکن نشد. دوباره تلاش کنید." : "The request could not be finalized. Try again.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return <section className="rounded-lg border border-border p-3">
     <h3 className="font-semibold"><bdi>{eligibility.title}</bdi></h3>
     {summary ? <div className="mt-3 grid gap-2">
@@ -88,9 +129,14 @@ export function BookingSelection({ locale, eligibility, csrf, initialDay }: {
       {summary.has_booklet && <p>{fa ? "بدون پرداخت آنلاین" : "No online payment"}</p>}
       <p>{fa ? "زمان انتخابی در خلاصه ثبت شده است و هنوز محفوظ نیست."
         : "Your selected time is saved in this summary and is still open to booking."}</p>
-      <button className="control focus-ring justify-self-start" type="button" onClick={() => setSummary(undefined)}>
-        {fa ? "ویرایش انتخاب" : "Edit selection"}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button className="control focus-ring" type="button" disabled={saving} onClick={() => void finalize()}>
+          {summary.has_booklet ? (fa ? "ثبت درخواست" : "Submit request") : (fa ? "تأیید و پرداخت" : "Confirm and pay")}
+        </button>
+        <button className="control focus-ring" type="button" disabled={saving} onClick={() => setSummary(undefined)}>
+          {fa ? "ویرایش انتخاب" : "Edit selection"}
+        </button>
+      </div>
     </div> : <form className="mt-3 grid gap-3" onSubmit={(event) => void review(event)}>
       <label className="grid gap-1">
         {fa ? "تاریخ مراجعه (میلادی)" : "Visit date (Gregorian)"}

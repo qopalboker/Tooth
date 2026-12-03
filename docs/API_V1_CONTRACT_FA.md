@@ -92,10 +92,14 @@
 | GET، PUT /staff/calendar/schedule | نشست کارمند با `calendar.manage` (سوپرادمین)؛ rules، exceptions، default_duration_minutes → تنظیم | K,V و CSRF در PUT. فاصله شروع، ظرفیت هر پزشک، افق و فهرست مدت‌ها مقادیر فقط‌خواندنی OD-05 هستند. |
 | GET، POST /staff/settings/banks و PATCH، DELETE /staff/settings/banks/{id} | فقط سوپرادمین؛ `name` در فهرست مستقل مدیریت | K و CSRF در نوشتن. `version` در PATCH و DELETE. حذف آیتم را از فهرست فعال برمی‌دارد. نام بانک هرگز به بیمار یا درخواست وصل نمی‌شود. |
 | POST /patient/booking-attempts | بیمار فعال و مالک؛ `eligibility_id`، `slot_id` (زمان شروع RFC 3339)، `has_booklet` → `id`، `version`، زمان، وضعیت دفترچه و مبلغ خلاصه | K و CSRF. مبلغ از سرور است. خلاصه ظرفیت را اشغال نمی‌کند. |
-| POST /patient/booking-attempts/{id}/finalize | P+ مالک و همچنان eligible؛ snapshot_version → `BookingOutcome` | K,V؛ دفترچه‌دار claim فوری و request.pending_review؛ آزاد Hold + Payment و redirect مجاز درگاه. پرداخت فقط مبلغ ثابت سرور. مسیر نهایی‌سازی در APT-004 باز است. |
-| GET /patient/booking-attempts/{id} | بیمار مالک → خلاصه ثبت‌شده. وضعیت پرداخت و request_id در APT-004 اضافه می‌شوند. | مالکیت برای هر خواندن بررسی می‌شود. |
-| POST /integrations/zibal/callback | I؛ trackId/پارامترهای بازگشت → 202 یا هدایت محدود به status view | dedup trackId و reconciliation؛ callback status و مبلغ از کلاینت پذیرفته نمی‌شود. Verify داخلی با provider؛ بررسی amount، order و mode. |
-| GET /{realm}/appointment-requests و GET /{realm}/appointment-requests/{id} | P مالک یا S با درخواست.read → نوع booking/reschedule/cancel، وضعیت/نسخه و projection | بیمار مسدود سوابق را می‌بیند. تاریخچه داخلی و فیلد نامجاز پالایش می‌شوند. |
+| POST /patient/booking-attempts/{id}/finalize | P+ مالک خلاصه ثبت‌شده → شناسه درخواست و وضعیت | K و CSRF. دفترچه‌دار با claim فوری در `pending_review` و آزاد در `payment_hold`. همان خلاصه نتیجه همان درخواست را برمی‌گرداند. |
+| GET /patient/booking-attempts/{id} | بیمار مالک → خلاصه ثبت‌شده | خلاصه پیش از نهایی‌سازی ظرفیت اشغال نمی‌کند. |
+| GET /patient/appointment-requests و GET /patient/appointment-requests/{id} | P مالک، شامل حساب مسدود → درخواست‌های رزرو؛ جزئیات با آخرین تلاش، نتیجه و مجوز retry | `appointment_request_id` و `payment_attempt_id` هر دو UUID داخلی‌اند. TrackId عمومی نمی‌شود. |
+| POST /patient/appointment-requests/{id}/payment-attempts | P+ مالک؛ `previous_payment_attempt_id` در تلاش مجدد → وضعیت و آخرین تلاش | K و CSRF. پیش‌نیاز معتبر، ظرفیت محفوظ و مهلت برقرار لازم‌اند. برای هر تلاش قبلی حداکثر یک تلاش جدید. پایان ظرفیت `410`. |
+| GET /patient/payment-attempts/{id}/redirect | P+ مالک آخرین تلاش قابل‌هدایت → `303` به درگاه یا صفحه وضعیت | اولین خروج زمان ثبت‌شده را می‌سازد. درخواست‌های بعدی همان تاریخ را حفظ می‌کنند. Referrer فقط مبدأ سایت است. |
+| GET /patient/payments/zibal/callback | TrackId زیبال → `303` به Requests، با جزئیات فقط برای بیمار دارای نشست معتبر | status، مبلغ و نتیجه از پارامتر بازگشت پذیرفته نمی‌شود. Verify از Backend و با مبلغ و سفارش ذخیره‌شده انجام می‌شود. |
+| POST /patient/appointment-requests/{id}/cancel-payment | P مالک؛ `confirmed: true` → وضعیت لغو | K و CSRF. فقط Hold پرداخت لغو می‌شود. پرداخت دیررس پیگیری مالی همان تلاش را دارد. |
+| GET /staff/appointment-requests | پزشک، دستیار یا منشی دارای مجوز مربوط → صف رزرو در انتظار | مسیر مشترک دفترچه و پرداخت Verifyشده. گردش تصمیم و تغییر/لغو پس از ثبت نهایی در APT-005 است. |
 | GET /{realm}/appointments و GET /{realm}/appointments/{id} | P مالک یا S با scope → نوبت و زمان/وضعیت | پاسخ کارکنان وابسته به scope و بیمار محدود به خود. |
 | POST /patient/appointments/{id}/reschedule-requests | P+ مالک در گردش مجاز؛ slot_id، نسخه نوبت → درخواست جدید و زمان جاری | K,V؛ قفل زمان جدید و آزادسازی فوری قبلی اتمیک. appointment/appointment_request changed. |
 | POST /patient/appointments/{id}/cancellation-requests | P مالک در گردش مجاز؛ نسخه و دلیل در صورت نیاز → درخواست | K,V؛ لغو قطعی تابع تصمیم. در مسدودی، نوبت‌های مرتبط لغو شده‌اند و حالت ناسازگار `invalid_transition`. |
@@ -115,7 +119,7 @@
 
 ### Slot و کنترل ظرفیت در APT-002
 
-شروع‌ها روی دقیقهٔ ۰۰ و ۳۰ ساعت محلی تهران قرار می‌گیرند. کل مدت از تنظیم خدمت `clinic_service_durations` و در نبود آن از مدت پیش‌فرض مرکز به‌دست می‌آید و در ساعات کاری پیوسته جا می‌شود. بازه‌ها نیمه‌بازند. شروع باید پس از اکنون و پیش از همان ساعت محلی در ۳۰ روز تقویمی آینده باشد. تعطیلی یا استثنای تاریخ بر قاعده هفتگی مقدم است. قید PostgreSQL بازه‌های فعال هم‌پوشان برای همان پزشک را رد می‌کند. OD-26، مهلت ۱۵ دقیقه‌ای لینک و Hold اولیه و مهلت ۱۰ دقیقه‌ای از ورود به درگاه را تعیین کرده است. آزادسازی Hold پس از پایان مهلت به تعیین نتیجه نهایی پرداخت وابسته است. فعال‌سازی این گردش در PAY-001 باز است.
+شروع‌ها روی دقیقهٔ ۰۰ و ۳۰ ساعت محلی تهران قرار می‌گیرند. کل مدت از تنظیم خدمت `clinic_service_durations` و در نبود آن از مدت پیش‌فرض مرکز به‌دست می‌آید و در ساعات کاری پیوسته جا می‌شود. بازه‌ها نیمه‌بازند. شروع باید پس از اکنون و پیش از همان ساعت محلی در ۳۰ روز تقویمی آینده باشد. تعطیلی یا استثنای تاریخ بر قاعده هفتگی مقدم است. قید PostgreSQL بازه‌های فعال هم‌پوشان برای همان پزشک را رد می‌کند. OD-27 از ساعت PostgreSQL برای سقف ۱۵ دقیقه ظرفیت و نخستین هدایت درگاه استفاده می‌کند. مهلت هر Redirect زودترین پایان بازه ۱۰ دقیقه‌ای و سقف درخواست است. ظرفیت با گذر زمان یا لغو تأییدشده آزاد می‌شود و پیگیری TrackId متعلق به همان تلاش ادامه دارد.
 
 ## REST — اعلان و تحلیل
 

@@ -14,9 +14,12 @@ export function generateStaticParams() {
 
 export default async function PanelPage({ params, searchParams }: {
   params: Promise<{ locale: string; tab: string }>;
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; request?: string }>;
 }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
-  return <PortalScreen locale={locale} tab={tab} start={tab === "chat" && (await searchParams).new === "1"} />;
+  const query = await searchParams;
+  return <PortalScreen locale={locale} tab={tab} start={tab === "chat" && query.new === "1"}
+    requestID={tab === "requests" && typeof query.request === "string" && /^[a-f0-9-]{36}$/.test(query.request)
+      ? query.request : undefined} />;
 }

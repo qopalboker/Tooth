@@ -1,0 +1,189 @@
+package booking
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"time"
+
+	"bita.invalid/clinic/api/internal/calendar"
+	"bita.invalid/clinic/api/internal/identity"
+)
+
+func (s *Checkout) Callback(ctx context.Context, provider, providerID, session string) (string, error) {
+	var attempt, requestID, patientID string
+	err := s.db.QueryRowContext(ctx, `SELECT p.id,p.appointment_request_id,b.patient_id FROM payment_attempts p
+		JOIN appointment_requests r ON r.id=p.appointment_request_id JOIN booking_attempts b ON b.id=r.booking_attempt_id
+		WHERE p.provider=$1 AND p.provider_id=$2 AND p.redirected_at IS NOT NULL`, provider, providerID).
+		Scan(&attempt, &requestID, &patientID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", identity.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	// The provider parameters can trigger a read from the gateway. Only
+	// the returning patient can end their browser's local attempt early.
+	owner := false
+	if patient, err := s.identity.PatientSession(ctx, session); err == nil && patient.ID == patientID {
+		owner = true
+		if _, err := s.db.ExecContext(ctx, `UPDATE payment_attempts SET status='unresolved',
+			check_after=LEAST(check_after,clock_timestamp()),returned_at=clock_timestamp()
+			WHERE id=$1 AND status IN ('started','unresolved') AND returned_at IS NULL`, attempt); err != nil {
+			return requestID, err
+		}
+	}
+	if !owner {
+		requestID = ""
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	return requestID, s.checkPayment(ctx, attempt, true)
+}
+
+func (s *Checkout) checkPayment(ctx context.Context, id string, onReturn bool) (resultErr error) {
+	var provider, providerID, requestID string
+	var amount int64
+	var lease time.Time
+	// The short lease survives process restarts and prevents parallel Verify
+	// calls. A returning browser can expedite a scheduled check only once.
+	err := s.db.QueryRowContext(ctx, `UPDATE payment_attempts SET
+		check_lease_until=clock_timestamp()+interval '30 seconds',
+		check_after=clock_timestamp()+CASE
+			WHEN redirected_at < clock_timestamp()-interval '1 day' THEN interval '6 hours'
+			WHEN redirected_at < clock_timestamp()-interval '20 minutes' THEN interval '15 minutes'
+			ELSE interval '1 minute' END
+		WHERE id=$1 AND status IN ('started','unresolved') AND check_lease_until <= clock_timestamp()
+		AND (check_after <= clock_timestamp() OR ($2 AND status='started' AND check_after <= redirected_at+interval '31 seconds'))
+		RETURNING provider,provider_id,appointment_request_id,amount_toman,check_lease_until`, id, onReturn).
+		Scan(&provider, &providerID, &requestID, &amount, &lease)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	gateway := s.gateways[provider]
+	if gateway == nil {
+		return errGatewayDisabled
+	}
+	defer func() {
+		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		_, err := s.db.ExecContext(release, `UPDATE payment_attempts SET check_lease_until='-infinity'
+			WHERE id=$1 AND check_lease_until=$2`, id, lease)
+		resultErr = errors.Join(resultErr, err)
+	}()
+	state, gatewayErr := gateway.Check(ctx, providerID, id, amount)
+	if gatewayErr != nil || !state.Received {
+		_, err := s.db.ExecContext(ctx, `UPDATE payment_attempts p SET status='unresolved' FROM appointment_requests r
+			WHERE r.id=p.appointment_request_id AND p.id=$1 AND p.status='started'
+			AND LEAST(p.redirected_at+interval '10 minutes',r.hold_expires_at) <= clock_timestamp()`, id)
+		return err
+	}
+	if state.BankReference == "" {
+		return errGatewayDisabled
+	}
+	return s.applyPayment(ctx, id, requestID, state.BankReference)
+}
+
+func (s *Checkout) applyPayment(ctx context.Context, id, requestID, reference string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var blocked bool
+	err = tx.QueryRowContext(ctx, `SELECT p.blocked FROM patients p JOIN booking_attempts b ON b.patient_id=p.id
+		JOIN appointment_requests r ON r.booking_attempt_id=b.id WHERE r.id=$1 FOR UPDATE OF p`, requestID).Scan(&blocked)
+	if err != nil {
+		return err
+	}
+	item, err := readRequest(tx.QueryRowContext(ctx, readRequestSQL+" WHERE r.id=$1", requestID))
+	if err != nil {
+		return err
+	}
+	var processed bool
+	err = tx.QueryRowContext(ctx, `SELECT verified_at IS NOT NULL FROM payment_attempts WHERE id=$1`, id).Scan(&processed)
+	if err != nil || processed {
+		return err
+	}
+	status, _, err := s.calendar.LockClaim(ctx, tx, requestID, item.doctorID, false)
+	if err != nil {
+		return err
+	}
+	outcome := "needs_refund"
+	if !blocked && status == calendar.PaymentHold {
+		err = s.calendar.Transition(ctx, tx, requestID, item.doctorID, status, calendar.PendingReview)
+		if err == nil {
+			outcome = "applied"
+		} else if !errors.Is(err, identity.ErrConflict) && !errors.Is(err, identity.ErrNotFound) {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE payment_attempts SET status=$2,verified_at=clock_timestamp(),bank_reference=$3
+		WHERE id=$1`, id, outcome, reference)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Checkout) Reconcile(ctx context.Context) error {
+	// Capacity reads already treat elapsed claims as expired. Materialize
+	// expiry without waiting for a payment response or a new allocation.
+	_, err := s.db.ExecContext(ctx, `UPDATE calendar_claims SET status='expired'
+		WHERE expires_at <= clock_timestamp() AND status IN ('payment_hold','pending_review')`)
+	if err != nil || len(s.gateways) == 0 {
+		return err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM payment_attempts WHERE status IN ('started','unresolved')
+		AND check_after <= clock_timestamp() AND check_lease_until <= clock_timestamp() ORDER BY check_after LIMIT 10`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var checkErr error
+	for _, id := range ids {
+		checkErr = errors.Join(checkErr, s.checkPayment(ctx, id, false))
+	}
+	return checkErr
+}
+
+func (s *Checkout) Run(ctx context.Context, logger *slog.Logger) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		if err := s.Reconcile(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("appointment payment reconciliation failed")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// CancelOnBlock runs under the same patient lock as payment application. The
+// caller handles associated conversation history in the same transaction.
+func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE calendar_claims c SET status='cancelled',expires_at=NULL
+		FROM appointment_requests r JOIN booking_attempts b ON b.id=r.booking_attempt_id
+		WHERE c.id=r.id AND b.patient_id=$1 AND c.status IN ('payment_hold','pending_review','confirmed')
+		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())`, patientID)
+	return err
+}

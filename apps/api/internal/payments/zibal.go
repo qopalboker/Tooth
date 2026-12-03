@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -239,4 +240,31 @@ func (z *Zibal) post(ctx context.Context, path string, input any) (zibalResponse
 		return zibalResponse{}, ErrZibalUnavailable
 	}
 	return result, nil
+}
+
+func (z *Zibal) Create(ctx context.Context, orderID string, amountToman int64) (string, error) {
+	trackID, err := z.Request(ctx, orderID, amountToman)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(trackID, 10), nil
+}
+
+func (z *Zibal) PaymentURL(providerID string) (string, error) {
+	if trackID, err := strconv.ParseInt(providerID, 10, 64); err != nil || trackID <= 0 {
+		return "", ErrZibalInput
+	}
+	return zibalOrigin + "/start/" + providerID, nil
+}
+
+func (z *Zibal) Check(ctx context.Context, providerID, orderID string, amountToman int64) (Verification, error) {
+	trackID, err := strconv.ParseInt(providerID, 10, 64)
+	if err != nil {
+		return Verification{}, ErrZibalInput
+	}
+	verified, err := z.Verify(ctx, trackID, orderID, amountToman)
+	if err != nil || !verified.Verified {
+		return Verification{}, err
+	}
+	return Verification{Received: true, BankReference: strconv.FormatInt(verified.BankReference, 10)}, nil
 }

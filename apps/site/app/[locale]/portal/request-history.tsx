@@ -1,11 +1,23 @@
 import type { Locale } from "@bita/ui";
 
+export const requestStatus = {
+  fa: {
+    payment_hold: "در انتظار پرداخت", pending_review: "در انتظار تأیید کارکنان",
+    confirmed: "تأییدشده", rejected: "ردشده", cancelled: "لغوشده", expired: "منقضی‌شده",
+  },
+  en: {
+    payment_hold: "Awaiting payment", pending_review: "Awaiting staff approval",
+    confirmed: "Confirmed", rejected: "Declined", cancelled: "Cancelled", expired: "Expired",
+  },
+};
+
 const requestTypes = ["booking", "reschedule", "cancel"] as const;
 
 export type RequestHistoryItem = {
   id: string;
   type: typeof requestTypes[number];
   status: string;
+  href?: string;
   cancel_reason?: string;
   refund_status?: "pending_review" | "approved_awaiting_manual_record" | "completed" | "rejected";
 };
@@ -34,7 +46,7 @@ export function RequestHistory({ locale, items }: { locale: Locale; items: reado
         <h2 className="font-semibold">{copy[type]}</h2>
         {group.length === 0 ? <p>{copy.empty}</p> : <ul className="mt-2 grid gap-2">
           {group.map((item) => <li className="rounded-lg bg-sage p-3" key={item.id}>
-            <p>{item.status}</p>
+            <p>{item.href ? <a className="focus-ring underline" href={item.href}>{item.status}</a> : item.status}</p>
             {(item.cancel_reason || item.refund_status) && <dl className="grid gap-1">
               {item.cancel_reason && <><dt className="font-medium">{copy.reason}</dt><dd>{item.cancel_reason}</dd></>}
               {item.refund_status && <><dt className="font-medium">{copy.refund}</dt><dd>{copy[item.refund_status]}</dd></>}

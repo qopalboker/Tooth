@@ -33,17 +33,19 @@ type IdentityOptions struct {
 	Media              *media.Service
 	Calendar           *calendar.Service
 	Booking            *booking.Service
+	Checkout           *booking.Checkout
 }
 
 type identityHTTP struct {
 	service    *identity.Service
 	chat       *chat.Service
+	checkout   *booking.Checkout
 	media      *media.Service
 	trustProxy bool
 }
 
 func RegisterIdentity(router chi.Router, service *identity.Service, options IdentityOptions) {
-	h := identityHTTP{service: service, chat: options.Chat, media: options.Media, trustProxy: options.TrustProxy}
+	h := identityHTTP{service: service, chat: options.Chat, checkout: options.Checkout, media: options.Media, trustProxy: options.TrustProxy}
 	patientHost := realmOrigin(options.PatientOrigin)
 	router.Route("/api/v1/public", func(r chi.Router) {
 		r.Use(patientHost)
@@ -65,6 +67,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		if options.Booking != nil {
 			h.patientBookingRoutes(r, options.Booking)
 		}
+		if h.checkout != nil {
+			h.patientCheckoutRoutes(r, h.checkout)
+		}
 		if h.chat != nil {
 			r.Post("/consultations", h.createConsultation)
 			r.Get("/conversations", h.patientConversations)
@@ -81,6 +86,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		h.staffRoutes(r)
 		if options.Booking != nil {
 			h.staffBookingRoutes(r, options.Booking)
+		}
+		if h.checkout != nil {
+			h.staffCheckoutRoutes(r, h.checkout)
 		}
 		if options.Calendar != nil {
 			h.staffScheduleRoutes(r, options.Calendar)

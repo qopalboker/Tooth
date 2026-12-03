@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"bita.invalid/clinic/api/internal/booking"
+	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/config"
 	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/platform"
@@ -51,6 +54,7 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		check = services.Check
 	}
 	var handler http.Handler
+	var checkout *booking.Checkout
 	switch component {
 	case config.API:
 		router := transport.API(check)
@@ -61,6 +65,16 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		handler = router
 	case config.Worker:
 		handler = transport.Worker(check)
+		if services != nil {
+			schedule, err := calendar.New(services.DB, nil)
+			if err != nil {
+				return err
+			}
+			checkout, err = makeCheckout(cfg.Environment, booking.New(services.DB, nil, schedule))
+			if err != nil {
+				return err
+			}
+		}
 	default:
 		return fmt.Errorf("unknown component")
 	}
@@ -77,14 +91,16 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 	}
 	if component == config.Worker && services != nil {
 		workerCtx, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
+		var jobs sync.WaitGroup
+		jobs.Go(func() {
 			media.NewVoiceWorker(services.DB, services.S3, services.Bucket()).Run(workerCtx, logger)
-		}()
+		})
+		jobs.Go(func() {
+			checkout.Run(workerCtx, logger)
+		})
 		defer func() {
 			cancel()
-			<-done
+			jobs.Wait()
 		}()
 	}
 	logger.Info("started", "address", listener.Addr().String(), "environment", cfg.Environment)
