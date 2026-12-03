@@ -4,5 +4,5 @@
 
 - رفتار مصوب و موارد باز را از [AGENTS.md](../../AGENTS.md) و [رجیستر](../../docs/OPEN_DECISIONS_FA.md) بگیر.
 - در فاز مرتبط، کپچای فقط لندینگ، دسترسی مراجعه سه نقش، حساب مسدود و استثنای Audit، یکتایی و هدایت گفتگو، کامنت خصوصی، ظرفیت و عودت دستی را بررسی کن. Ledger فقط در صورت دامنه مصوب قابل پذیرش است.
-- برای انتشار شواهد Staging، QA، Restore، UAT، نسخه Image و Rollback را کنترل کن. Go-live تأیید صریح مالک می‌خواهد.
+- برای انتشار شواهد محیط اجرا، QA، Restore، UAT، نسخه Image و Rollback را کنترل کن. Go-live تأیید صریح مالک می‌خواهد.
 - شدت و شواهد هر یافته، نتیجه PASS / PASS WITH CONDITIONS / FAIL و اثر موارد Blocked را در [قالب Gate](../../harness/phase-gates/PHASE_GATE_TEMPLATE_FA.md) گزارش کن. کار را متوقف کن و منتظر مالک بمان.

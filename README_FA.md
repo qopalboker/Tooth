@@ -20,7 +20,7 @@
 2. [Prompt 00](prompts/codex/00-repository-audit.md) را برای ممیزی خواندنی اجرا کنید. نتیجه آن ورودی SET-001 است.
 3. مالک، شروع فاز اجرایی ۰ را جداگانه تأیید کند. [Prompt 01](prompts/codex/01-phase-start.md) برای Preflight و [Prompt 02](prompts/codex/02-phase-execute.md) پس از اجازه اجرا استفاده می‌شوند. Backlog → Ready در Preflight ثبت‌شدنی است. وضعیت جاری در Roadmap است و WEB-003 خارج از دامنه است.
 4. برای Codex هر فاز یک شاخه و هر تسک یک commit محلی دارد. شاخه bootstrap محل آماده‌سازی است. بعد از گزارش و تأیید [Phase Gate](harness/phase-gates/README.md)، شروع فاز بعد مجوز جداگانه می‌خواهد.
-5. ترتیب انتشار Staging → QA و Restore → UAT → اجازه صریح مالک → Production است.
+5. QA و Restore در محیط اجرای موجود انجام می‌شوند. بررسی نهایی و UAT روی سرور منتخب مالک و Go-live پس از اجازه صریح انجام می‌شوند. [راهنمای انتشار](docs/RELEASE_PHASE_06_FA.md)
 
 ## Workspace توسعه
 

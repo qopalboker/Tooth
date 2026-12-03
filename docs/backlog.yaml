@@ -580,20 +580,14 @@ tasks:
     و تصمیم لازم را در گزارش بنویس.
 - id: OPS-002
   phase: ۶ — کیفیت و انتشار
-  title: آماده‌سازی Staging و طرح انتشار با Docker
-  goal: Staging قابل تکرار را برای QA، Restore و UAT آماده کن و طرح Production را مستند
-    کن.
-  deps: INF-002, INF-003, CHAT-005, CHAT-006, WEB-004, PAY-002, NOTIF-001
-  scope: Image نسخه‌دار و تغییرناپذیر، Compose، Nginx/TLS، env secrets، healthchecks،
-    شبکه خصوصی، migration gate و rollback. Staging با داده ساختگی و Merchant تست بالا
-    بیاید. طرح ارتقای همان Image پس از QA/Restore/UAT و مجوز مستقل مالک.
-  accept: Staging قبل از QA و Restore قابل استفاده باشد. تنها Nginx ورودی منتشرشده،
-    API/Worker جدا و secret خارج از repo/image باشد. Go-live تنها پس از شواهد ثبت‌شده،
-    UAT و اجازه صریح در Gate انتشار انجام می‌شود.
-  tests: deploy از نسخه پاک در Staging، smoke، مسیر واقعی WebSocket/آپلود، healthcheck،
-    migration و rollback آزمایشی.
-  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن
-    و تصمیم لازم را در گزارش بنویس.
+  title: آماده‌سازی محیط محلی و طرح انتشار با Docker
+  goal: محیط تست محلی با Compose موجود و نسخه قابل اجرای QA آماده کن.
+  deps: INF-002, CHAT-006, WEB-004, PAY-002, NOTIF-001
+  scope: Compose موجود، نسخه، healthchecks، شبکه خصوصی، Secret محیط، migration و طرح بازگشت.
+    بررسی نهایی همان نسخه روی سرور منتخب مالک.
+  accept: نسخه محلی با داده ساختگی برای QA و Restore قابل استفاده باشد.
+  tests: پیکربندی Compose، smoke، healthcheck و اجرای مجدد migration.
+  block: محدودیت محیط اجرا و آزمون‌های باقی‌مانده سرور را ثبت کن.
 - id: OPS-001
   phase: ۶ — کیفیت و انتشار
   title: مانیتورینگ، بکاپ و بازیابی
