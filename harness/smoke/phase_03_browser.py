@@ -13,9 +13,9 @@ from foundation_browser import launch
 
 COPY = {
     "fa": ("rtl", "بیتا اندودنتیکس", "شروع مشاوره اولیه رایگان", "مشاوره اولیه رایگان",
-           "فرم مشاوره هنوز در دسترس نیست.", "پنل بیمار"),
+           "بازبینی فرم", "پنل بیمار"),
     "en": ("ltr", "BITA Endodontics", "Start a free initial consultation", "Free initial consultation",
-           "The consultation form is not available yet.", "Patient portal"),
+           "Review form", "Patient portal"),
 }
 SECTIONS = {
     "services": ("خدمات", "Services"),
@@ -62,7 +62,7 @@ def check_crawler_routes(context, origin):
 
 
 def exercise(context, origin, locale, width):
-    direction, brand, call_to_action, title, status, portal = COPY[locale]
+    direction, brand, call_to_action, title, review, portal = COPY[locale]
     page = context.new_page()
     errors = []
     outside = []
@@ -113,10 +113,10 @@ def exercise(context, origin, locale, width):
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{origin}/{locale}/consultation")
     expect(page.get_by_role("heading", level=1)).to_have_text(title)
-    expect(page.get_by_text(status)).to_be_visible()
+    expect(page.get_by_role("button", name=review)).to_be_visible()
     expect(page.locator('meta[name="robots"]')).to_have_attribute("content", "noindex, nofollow")
     assert page.locator('link[rel="canonical"], link[hreflang]').count() == 0
-    assert page.locator("form, input, textarea, select").count() == 0
+    expect(page.locator("form")).to_have_count(1)
     assert page.evaluate("document.documentElement.scrollWidth") == width
 
     other, label = ("en", "English") if locale == "fa" else ("fa", "فارسی")

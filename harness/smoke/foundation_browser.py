@@ -15,12 +15,13 @@ from urllib.request import build_opener, ProxyHandler
 from playwright.sync_api import expect, sync_playwright
 
 
-def launch(root, app, host, port, node, cleanup):
+def launch(root, app, host, port, node, cleanup, runtime_env=None):
     out = root / "apps" / app / ".next"
     standalone = out / "standalone" / "apps" / app
     shutil.copytree(out / "static", standalone / ".next" / "static", dirs_exist_ok=True)
     env = {"HOSTNAME": host, "PORT": str(port), "NODE_ENV": "production",
            "NEXT_TELEMETRY_DISABLED": "1"}
+    env.update(runtime_env or {})
     process = subprocess.Popen([node, standalone / "server.js"], cwd=standalone, env=env)
 
     def stop():

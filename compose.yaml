@@ -24,6 +24,11 @@ x-backend: &backend
     BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
     BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
     BITA_TEST_CAPTCHA: "${BITA_TEST_CAPTCHA:-}"
+    BITA_ENABLE_LIVE_IDENTITY_PROVIDERS: "${BITA_ENABLE_LIVE_IDENTITY_PROVIDERS:-false}"
+    BITA_ARCAPTCHA_SITE_KEY: "${BITA_ARCAPTCHA_SITE_KEY:-}"
+    BITA_ARCAPTCHA_SECRET_KEY: "${BITA_ARCAPTCHA_SECRET_KEY:-}"
+    BITA_KAVENEGAR_API_KEY: "${BITA_KAVENEGAR_API_KEY:-}"
+    BITA_KAVENEGAR_TEMPLATE: "${BITA_KAVENEGAR_TEMPLATE:-}"
     BITA_PATIENT_ORIGIN: "http://bita.localhost:${BITA_DEV_PORT:-8080}"
     BITA_STAFF_ORIGIN: "http://panel.bita.localhost:${BITA_DEV_PORT:-8080}"
     BITA_IDENTITY_TRUST_PROXY: "true"
@@ -39,6 +44,7 @@ services:
     environment:
       BITA_INTERNAL_API: http://api:8080
       BITA_PATIENT_ORIGIN: "http://bita.localhost:${BITA_DEV_PORT:-8080}"
+      BITA_ARCAPTCHA_SITE_KEY: "${BITA_ARCAPTCHA_SITE_KEY:-}"
     healthcheck:
       <<: *health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/fa').then(r=>process.exit(r.ok?0:1))"]

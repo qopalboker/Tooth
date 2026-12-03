@@ -1,5 +1,6 @@
 import { isLocale, LanguagePicker, PageHeading } from "@bita/ui";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ConsultationForm } from "./consultation-form";
 
@@ -11,13 +12,11 @@ export const metadata: Metadata = {
 const copy = {
   fa: {
     title: "مشاوره اولیه رایگان",
-    status: "فرم مشاوره هنوز در دسترس نیست.",
     home: "بازگشت به خانه",
     portal: "پنل بیمار",
   },
   en: {
     title: "Free initial consultation",
-    status: "The consultation form is not available yet.",
     home: "Back to home",
     portal: "Patient portal",
   },
@@ -26,6 +25,7 @@ const copy = {
 export default async function Consultation({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  await connection();
   const text = copy[locale];
 
   return (
@@ -36,9 +36,7 @@ export default async function Consultation({ params }: { params: Promise<{ local
       </header>
       <main className="surface space-y-4">
         <PageHeading>{text.title}</PageHeading>
-        {process.env.BITA_CONSULTATION_FIXTURE === "true"
-          ? <ConsultationForm locale={locale} />
-          : <p>{text.status}</p>}
+        <ConsultationForm locale={locale} captchaSiteKey={process.env.BITA_ARCAPTCHA_SITE_KEY} />
         <a className="focus-ring control" href={`/${locale}/portal`}>{text.portal}</a>
       </main>
     </div>

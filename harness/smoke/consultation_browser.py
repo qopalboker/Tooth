@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the fixture-only form, local file previews, and request boundaries."""
+"""Exercise the standard build with controlled ArCaptcha and API responses."""
 import argparse
 from base64 import b64decode
 from contextlib import ExitStack
@@ -13,12 +13,13 @@ from foundation_browser import launch
 
 
 API = "/api/v1/public/consultation-drafts"
+WIDGET = "https://nwidget.arcaptcha.ir/1/api.js"
 COPY = {
     "en": ("First name", "Last name", "Mobile number", "Concern type", "Review form",
-           "Confirm and continue to CAPTCHA", "Test CAPTCHA token", "Request test code", "Test verification code",
+           "Confirm and continue to CAPTCHA", "Solve CAPTCHA", "Send verification code", "SMS verification code",
            "Verify code", "Remove", "Cancel", "Start again", "Your entries and attachments were cleared"),
-    "fa": ("نام", "نام خانوادگی", "شماره موبایل", "نوع مشکل", "بازبینی فرم", "تأیید و ادامه به کپچا", "توکن آزمایشی کپچا",
-           "درخواست کد آزمایشی", "کد ورود آزمایشی", "تأیید کد", "حذف", "انصراف", "شروع دوباره", "اطلاعات و پیوست‌ها پاک شدند"),
+    "fa": ("نام", "نام خانوادگی", "شماره موبایل", "نوع مشکل", "بازبینی فرم", "تأیید و ادامه به کپچا", "Solve CAPTCHA",
+           "ارسال کد تأیید", "کد تأیید پیامکی", "تأیید کد", "حذف", "انصراف", "شروع دوباره", "اطلاعات و پیوست‌ها پاک شدند"),
 }
 TOOTH_COPY = {
     "en": ("Permanent teeth", "I don't know which tooth is causing the problem", "Edit form"),
@@ -33,6 +34,8 @@ def exercise(context, origin, locale, folder):
     page = context.new_page()
     calls = []
     submissions = []
+    linked = []
+    widget_requests = []
     conversation = "10000000-0000-4000-8000-000000000001"
     external = []
     errors = []
@@ -40,7 +43,22 @@ def exercise(context, origin, locale, folder):
 
     def intercept(route):
         url = route.request.url
-        if not url.startswith(origin + "/"):
+        if url == WIDGET:
+            widget_requests.append(url)
+            route.fulfill(content_type="application/javascript", body="""
+                window.arcaptcha = { render(container, options) {
+                    if (options.site_key !== "synthetic-public-site-key" ||
+                        options.lang !== document.documentElement.lang) throw new Error("widget options");
+                    window.widgetRenders = (window.widgetRenders ?? 0) + 1;
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = "Solve CAPTCHA";
+                    button.onclick = () => options.callback(window.widgetRenders === 1 ? "rejected" : "fixture");
+                    container.append(button);
+                    return window.widgetRenders;
+                }};
+            """)
+        elif not url.startswith(origin + "/"):
             external.append(url)
             route.abort()
         elif url.startswith(origin + API):
@@ -55,8 +73,13 @@ def exercise(context, origin, locale, folder):
                 assert body == {}
                 route.fulfill(status=201, json={"draft_id": "fixture", "draft_credential": "fixture-credential", "version": 1})
             elif action == "/fixture/captcha":
-                assert body == {"confirmed": True, "version": 1, "mobile": "09000000016", "captcha_token": "fixture"}
-                route.fulfill(json={})
+                previous_attempts = sum(step == action for step, _ in calls)
+                expected_token = "rejected" if previous_attempts == 1 else "fixture"
+                assert body == {"confirmed": True, "version": 1, "mobile": "09000000016", "captcha_token": expected_token}
+                if expected_token == "rejected":
+                    route.fulfill(status=422, json={"error": {"code": "captcha_invalid"}})
+                else:
+                    route.fulfill(json={})
             elif action == "/fixture/otp":
                 assert body == {"mobile": "09000000016"}
                 expires = datetime.now(timezone.utc) + timedelta(minutes=2)
@@ -97,6 +120,12 @@ def exercise(context, origin, locale, folder):
             assert route.request.method == "PUT"
             assert route.request.post_data_buffer == PNG
             route.fulfill(status=202, json={"state": "ready"})
+        elif url == f"{origin}/api/v1/patient/conversations/{conversation}/initial-attachments":
+            assert calls[-1][0] == "/fixture/complete"
+            assert route.request.headers["idempotency-key"] == submissions[-1]
+            assert route.request.post_data_json == {"attachment_ids": ["synthetic-png-id"]}
+            linked.append(True)
+            route.fulfill(json={"attachments": []})
         elif url == f"{origin}/{locale}/portal/chat/{conversation}":
             route.fulfill(content_type="text/html", body="<h1>Synthetic conversation destination</h1>")
         else:
@@ -178,17 +207,24 @@ def exercise(context, origin, locale, folder):
     expect(page.locator("dd").filter(has_text="11, 21" if locale == "fa" else unknown_tooth)).to_be_visible()
     expect(consent).not_to_be_checked()
     page.get_by_role("button", name=confirm).click()
-    expect(page.get_by_label(captcha)).to_have_count(0)
-    assert calls == []
+    expect(page.get_by_role("button", name=captcha)).to_have_count(0)
+    assert calls == widget_requests == []
     assert context.cookies() == []
     assert page.evaluate("localStorage.length + sessionStorage.length") == 0
     assert page.evaluate("indexedDB.databases().then((items) => items.length)") == 0
     consent.check()
     page.get_by_role("button", name=confirm).click()
-    page.get_by_label(captcha).fill("fixture")
+    send_button = page.get_by_role("button", name=send)
+    expect(send_button).to_be_disabled()
+    page.get_by_role("button", name=captcha).click()
+    send_button.click()
+    expect(alert).to_be_visible()
+    expect(send_button).to_be_disabled()
+    assert [action for action, _ in calls] == ["", "/fixture/captcha"]
+    page.get_by_role("button", name=captcha).click()
     page.get_by_role("button", name=send).click()
     page.get_by_label(otp).fill("428031")
-    assert [action for action, _ in calls] == ["", "/fixture/captcha", "/fixture/otp"]
+    assert [action for action, _ in calls] == ["", "/fixture/captcha", "", "/fixture/captcha", "/fixture/otp"]
     if locale == "en":
         page.get_by_role("button", name=verify).click()
         expect(alert).to_contain_text("The attachment type, contents or size were rejected")
@@ -199,7 +235,7 @@ def exercise(context, origin, locale, folder):
     else:
         page.clock.fast_forward(121_000)
         expect(page.get_by_role("status")).to_contain_text(cleared)
-        assert len(calls) == 3
+        assert len(calls) == 5
     assert page.evaluate("window.releasedPreviews.length") == 2
 
     page.get_by_role("button", name=restart).click()
@@ -218,6 +254,7 @@ def exercise(context, origin, locale, folder):
     if locale == "en":
         page.clock.set_system_time(datetime.now(timezone.utc))
         page.get_by_role("button", name=restart).click()
+        files.set_input_files({**image, "name": "replacement.png"})
         page.get_by_label(first, exact=True).fill("Fixture")
         page.get_by_label(last, exact=True).fill("Patient")
         page.get_by_label(mobile, exact=True).fill("09000000016")
@@ -226,7 +263,7 @@ def exercise(context, origin, locale, folder):
         page.get_by_role("button", name=review).click()
         consent.check()
         page.get_by_role("button", name=confirm).click()
-        page.get_by_label(captcha).fill("fixture")
+        page.get_by_role("button", name=captcha).click()
         page.get_by_role("button", name=send).click()
         page.get_by_label(otp).fill("428031")
         page.get_by_role("button", name=verify).click()
@@ -235,6 +272,7 @@ def exercise(context, origin, locale, folder):
         page.get_by_role("button", name="Submit consultation").click()
         expect(page).to_have_url(f"{origin}/en/portal/chat/{conversation}")
         assert len(submissions) == 3
+        assert linked == [True]
     assert not external and not errors, (external, errors)
 
 
@@ -245,14 +283,15 @@ def main():
     args = parser.parse_args()
     with ExitStack() as cleanup:
         folder = Path(cleanup.enter_context(TemporaryDirectory()))
-        origin = launch(Path(__file__).resolve().parents[2], "site", "127.0.0.1", 3305, args.node, cleanup)
+        origin = launch(Path(__file__).resolve().parents[2], "site", "127.0.0.1", 3305, args.node, cleanup,
+                        {"BITA_ARCAPTCHA_SITE_KEY": "synthetic-public-site-key"})
         playwright = cleanup.enter_context(sync_playwright())
         browser = playwright.chromium.launch(executable_path=args.chromium)
         cleanup.callback(browser.close)
         for locale in COPY:
             with browser.new_context(viewport={"width": 390, "height": 844}) as context:
                 exercise(context, origin, locale, folder)
-                print(f"PASS consultation fixture {locale}", flush=True)
+                print(f"PASS standard build consultation {locale}", flush=True)
 
 
 if __name__ == "__main__":

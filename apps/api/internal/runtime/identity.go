@@ -55,6 +55,8 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 		if os.Getenv("BITA_ENABLE_LIVE_IDENTITY_PROVIDERS") == "true" {
 			smsClient = sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), OTPTemplate: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
 			captcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
+			options.ConsultationDrafts = captcha.SiteKey != "" && captcha.SecretKey != "" &&
+				smsClient.Key != "" && smsClient.OTPTemplate != ""
 		}
 		service = identity.New(services.DB, services.Redis, secret, smsClient, captcha)
 	}
