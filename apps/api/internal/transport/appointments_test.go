@@ -174,6 +174,27 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatal("calendar did not filter the search on the server")
 	}
 	staff.do("GET", calendarEntries, "", "", adminHeaders, 403)
+	queuePage := readTestJSON[booking.RequestPage[booking.ReviewRequest]](t, staff.do("GET",
+		"/staff/appointment-requests/queue?from="+date.Format(time.DateOnly)+"&through="+date.Format(time.DateOnly),
+		"", "", secretaryHeaders, 200))
+	if len(queuePage.Items) != 1 || queuePage.Items[0].ID != book.ID || queuePage.NextCursor != "" {
+		t.Fatal("request queue ignored the Tehran date window")
+	}
+	staff.do("GET", "/staff/appointment-requests/queue?limit=51", "", "", secretaryHeaders, 422)
+	recordPage := readTestJSON[booking.RequestPage[booking.BookingRecord]](t, staff.do("GET",
+		"/staff/patients/"+ownerID+"/appointment-requests/history?status=pending_review", "", "", assistantHeaders, 200))
+	if len(recordPage.Items) != 1 || recordPage.Items[0].ID != book.ID {
+		t.Fatal("assistant could not see the authorized appointment request history")
+	}
+	bookingHistory := "/patient/appointment-requests/history?status=pending_review"
+	bookingPage := readTestJSON[booking.RequestPage[booking.Request]](t, patient.do("GET", bookingHistory, "", "", owner, 200))
+	if len(bookingPage.Items) != 1 || bookingPage.Items[0].ID != book.ID {
+		t.Fatal("patient request history ignored the request status")
+	}
+	foreignPage := readTestJSON[booking.RequestPage[booking.Request]](t, patient.do("GET", bookingHistory+"&cursor="+book.ID, "", "", other, 200))
+	if len(foreignPage.Items) != 0 {
+		t.Fatal("patient used a cursor from another patient")
+	}
 	sms := &testSMS{accepted: map[int64]time.Time{}}
 	smsWorker := notifications.NewWorker(db, sms)
 	flushSMS := func(now time.Time) {
@@ -480,6 +501,18 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	otherAppointments := readTestJSON[[]booking.Appointment](t, patient.do("GET", "/patient/appointments", "", "", other, 200))
 	if len(otherAppointments) != 5 {
 		t.Fatalf("manual and booklet history disappeared after blocking: %+v", otherAppointments)
+	}
+	limitedAppointments := "/patient/appointments/history?status=cancelled&limit=1"
+	firstPage := readTestJSON[booking.RequestPage[booking.Appointment]](t, patient.do("GET", limitedAppointments, "", "", other, 200))
+	nextPage := readTestJSON[booking.RequestPage[booking.Appointment]](t, patient.do("GET", limitedAppointments+"&cursor="+firstPage.NextCursor, "", "", other, 200))
+	if len(firstPage.Items) != 1 || len(nextPage.Items) != 1 || firstPage.Items[0].ID == nextPage.Items[0].ID {
+		t.Fatal("appointment history did not move to the next eligible record")
+	}
+	changesPage := "/patient/appointment-changes/history?limit=1"
+	changesFirst := readTestJSON[booking.RequestPage[booking.AppointmentChange]](t, patient.do("GET", changesPage, "", "", owner, 200))
+	changesNext := readTestJSON[booking.RequestPage[booking.AppointmentChange]](t, patient.do("GET", changesPage+"&cursor="+changesFirst.NextCursor, "", "", owner, 200))
+	if len(changesFirst.Items) != 1 || len(changesNext.Items) != 1 || changesFirst.Items[0].ID == changesNext.Items[0].ID {
+		t.Fatal("appointment change history did not move to the next eligible record")
 	}
 	for _, item := range otherAppointments {
 		if item.Status != calendar.Cancelled {

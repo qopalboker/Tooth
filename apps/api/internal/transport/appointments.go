@@ -2,11 +2,27 @@ package transport
 
 import (
 	"net/http"
+	"strconv"
 
 	"bita.invalid/clinic/api/internal/booking"
 	"bita.invalid/clinic/api/internal/identity"
 	"github.com/go-chi/chi/v5"
 )
+
+func readRequestFilters(w http.ResponseWriter, r *http.Request) (booking.RequestFilters, bool) {
+	q := r.URL.Query()
+	limit := 0
+	if raw := q.Get("limit"); raw != "" {
+		var err error
+		limit, err = strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			identityError(w, identity.ErrInvalid)
+			return booking.RequestFilters{}, false
+		}
+	}
+	return booking.RequestFilters{From: q.Get("from"), Through: q.Get("through"), Status: q.Get("status"),
+		Cursor: q.Get("cursor"), Search: q.Get("q"), Limit: limit}, true
+}
 
 func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout, realm string) {
 	reply := func(w http.ResponseWriter, result any, err error) {
@@ -20,12 +36,28 @@ func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout
 		result, err := checkout.Appointments(r.Context(), realm, chatSession(r, realm))
 		reply(w, result, err)
 	})
+	r.Get("/appointments/history", func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := readRequestFilters(w, r)
+		if !ok {
+			return
+		}
+		result, err := checkout.AppointmentHistory(r.Context(), realm, chatSession(r, realm), filter)
+		reply(w, result, err)
+	})
 	r.Get("/appointments/{id}", func(w http.ResponseWriter, r *http.Request) {
 		result, err := checkout.Appointment(r.Context(), realm, chatSession(r, realm), chi.URLParam(r, "id"))
 		reply(w, result, err)
 	})
 	r.Get("/appointment-changes", func(w http.ResponseWriter, r *http.Request) {
 		result, err := checkout.AppointmentChanges(r.Context(), realm, chatSession(r, realm))
+		reply(w, result, err)
+	})
+	r.Get("/appointment-changes/history", func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := readRequestFilters(w, r)
+		if !ok {
+			return
+		}
+		result, err := checkout.AppointmentChangeHistory(r.Context(), realm, chatSession(r, realm), filter)
 		reply(w, result, err)
 	})
 	r.Get("/appointments/{id}/slots", func(w http.ResponseWriter, r *http.Request) {

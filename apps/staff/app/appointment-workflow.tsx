@@ -120,7 +120,6 @@ export function StaffAppointmentWorkflow({ appointments, changes, locale, csrf }
     : { pending_review: "Awaiting review", approved: "Approved", rejected: "Declined", cancelled: "Cancelled", needs_alternative: "Another time needed" };
   const labels = fa ? { reschedule: "درخواست‌های تغییر ساعت", cancel: "درخواست‌های لغو نوبت" }
     : { reschedule: "Reschedule requests", cancel: "Cancellation requests" };
-  const active = appointments.filter((item) => item.status !== "cancelled");
   return <div className="grid gap-4">
     {(["reschedule", "cancel"] as const).map((type) => {
       const group = changes.filter((change) => change.type === type);
@@ -145,13 +144,14 @@ export function StaffAppointmentWorkflow({ appointments, changes, locale, csrf }
           </li>)}</ul>}
       </section>;
     })}
-    {!!active.length && <section className="grid gap-2">
+    {!!appointments.length && <section className="grid gap-2">
       <h2 className="text-xl font-semibold">{fa ? "نوبت‌های ثبت‌شده" : "Scheduled appointments"}</h2>
-      <ul className="grid gap-2">{active.map((item) => <li className="grid gap-2 rounded-lg border border-border p-3" key={item.id}>
+      <ul className="grid gap-2">{appointments.map((item) => <li className="grid gap-2 rounded-lg border border-border p-3" key={item.id}>
         <p className="font-semibold"><bdi>{item.patient_name}</bdi></p>
         <time dateTime={item.starts_at}>{format(item.starts_at)}</time>
         {item.doctor && <p><bdi>{item.doctor}</bdi></p>}
-        {item.status === "no_show" ? <p>{fa ? "عدم مراجعه" : "No-show"}</p> :
+        {item.status === "no_show" ? <p>{fa ? "عدم مراجعه" : "No-show"}</p> : item.status === "cancelled"
+          ? <p>{statuses.cancelled}</p> :
           <AppointmentForm key={item.version} locale={locale} csrf={csrf} endpoint={`/api/v1/staff/appointments/${item.id}/actions`}
           availability={`/api/v1/staff/appointments/${item.id}/slots`} version={item.version}
           options={[

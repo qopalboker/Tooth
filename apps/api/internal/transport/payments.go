@@ -44,6 +44,14 @@ func (h identityHTTP) patientCheckoutRoutes(r chi.Router, service *booking.Check
 		items, err := service.PatientRequests(r.Context(), session(r))
 		reply(w, items, err)
 	})
+	r.Get("/appointment-requests/history", func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := readRequestFilters(w, r)
+		if !ok {
+			return
+		}
+		items, err := service.PatientRequestHistory(r.Context(), session(r), filter)
+		reply(w, items, err)
+	})
 	const request = "/appointment-requests/{id}"
 	r.Get(request, func(w http.ResponseWriter, r *http.Request) {
 		item, err := service.PatientRequest(r.Context(), session(r), chi.URLParam(r, "id"))
@@ -137,22 +145,37 @@ func (h identityHTTP) refundReviewRoutes(r chi.Router, checkout *booking.Checkou
 }
 
 func (h identityHTTP) staffCheckoutRoutes(r chi.Router, checkout *booking.Checkout) {
-	r.Get("/patients/{id}/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
-		items, err := checkout.PatientBookingRecord(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+	reply := func(w http.ResponseWriter, result any, err error) {
 		if err != nil {
 			identityError(w, err)
 			return
 		}
-		respondIdentity(w, http.StatusOK, items)
+		respondIdentity(w, http.StatusOK, result)
+	}
+	r.Get("/patients/{id}/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
+		items, err := checkout.PatientBookingRecord(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"))
+		reply(w, items, err)
+	})
+	r.Get("/patients/{id}/appointment-requests/history", func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := readRequestFilters(w, r)
+		if !ok {
+			return
+		}
+		items, err := checkout.StaffPatientBookingHistory(r.Context(), identityCookie(r, staffCookie), chi.URLParam(r, "id"), filter)
+		reply(w, items, err)
 	})
 
 	r.Get("/appointment-requests", func(w http.ResponseWriter, r *http.Request) {
 		items, err := checkout.StaffRequests(r.Context(), identityCookie(r, staffCookie))
-		if err != nil {
-			identityError(w, err)
+		reply(w, items, err)
+	})
+	r.Get("/appointment-requests/queue", func(w http.ResponseWriter, r *http.Request) {
+		filter, ok := readRequestFilters(w, r)
+		if !ok {
 			return
 		}
-		respondIdentity(w, http.StatusOK, items)
+		items, err := checkout.StaffRequestQueue(r.Context(), identityCookie(r, staffCookie), filter)
+		reply(w, items, err)
 	})
 	r.Get("/payment-reviews", func(w http.ResponseWriter, r *http.Request) {
 		page, err := checkout.StaffPaymentReviews(r.Context(), identityCookie(r, staffCookie), r.URL.Query().Get("before"))

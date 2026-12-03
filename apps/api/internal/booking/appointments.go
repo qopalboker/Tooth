@@ -88,17 +88,19 @@ func (s *Checkout) Appointment(ctx context.Context, realm, session, id string) (
 	return items[0], nil
 }
 
+const appointmentViewsSQL = `SELECT a.id,COALESCE(d.doctor_display_name,''),c.starts_at,c.status,a.version,a.source,
+		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
+		CASE WHEN $1='' THEN d.id::text ELSE '' END,
+		COALESCE((SELECT x.status FROM appointment_changes x WHERE x.appointment_id=a.id
+			AND x.status IN ('pending_review','needs_alternative')),''),
+		($1='' AND c.status='confirmed' AND c.starts_at<=statement_timestamp())` + appointmentRows
+
 func (s *Checkout) readAppointments(ctx context.Context, realm, session, id string) ([]Appointment, error) {
 	owner, err := s.appointmentsViewer(ctx, realm, session)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id,COALESCE(d.doctor_display_name,''),c.starts_at,c.status,a.version,a.source,
-		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
-		CASE WHEN $1='' THEN d.id::text ELSE '' END,
-		COALESCE((SELECT x.status FROM appointment_changes x WHERE x.appointment_id=a.id
-			AND x.status IN ('pending_review','needs_alternative')),''),
-		($1='' AND c.status='confirmed' AND c.starts_at<=statement_timestamp())`+appointmentRows+`
+	rows, err := s.db.QueryContext(ctx, appointmentViewsSQL+`
 		WHERE ($1='' OR a.patient_id=NULLIF($1,'')::uuid) AND ($2='' OR a.id=NULLIF($2,'')::uuid)
 		ORDER BY (c.status NOT IN ('confirmed','pending_review')),c.starts_at DESC,a.id LIMIT 100`, owner, id)
 	if err != nil {
@@ -107,9 +109,8 @@ func (s *Checkout) readAppointments(ctx context.Context, realm, session, id stri
 	defer rows.Close()
 	items := []Appointment{}
 	for rows.Next() {
-		var item Appointment
-		if err := rows.Scan(&item.ID, &item.Doctor, &item.StartsAt, &item.Status, &item.Version, &item.Source,
-			&item.PatientName, &item.DoctorID, &item.ActiveChange, &item.CanMarkNoShow); err != nil {
+		item, err := scanAppointment(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -117,12 +118,14 @@ func (s *Checkout) readAppointments(ctx context.Context, realm, session, id stri
 	return items, rows.Err()
 }
 
-func (s *Checkout) AppointmentChanges(ctx context.Context, realm, session string) ([]AppointmentChange, error) {
-	owner, err := s.appointmentsViewer(ctx, realm, session)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+changeFields+`,
+func scanAppointment(rows *sql.Rows) (Appointment, error) {
+	var item Appointment
+	err := rows.Scan(&item.ID, &item.Doctor, &item.StartsAt, &item.Status, &item.Version, &item.Source,
+		&item.PatientName, &item.DoctorID, &item.ActiveChange, &item.CanMarkNoShow)
+	return item, err
+}
+
+const appointmentChangesSQL = `SELECT ` + changeFields + `,
 		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
 		CASE WHEN $1='' THEN COALESCE((
 			SELECT COALESCE(actor.doctor_display_name,actor.username)
@@ -132,7 +135,14 @@ func (s *Checkout) AppointmentChanges(ctx context.Context, realm, session string
 			ORDER BY o.occurred_at DESC LIMIT 1
 		),'') ELSE '' END
 		FROM appointment_changes x JOIN appointments a ON a.id=x.appointment_id JOIN patients p ON p.id=a.patient_id
-		WHERE ($1='' OR a.patient_id=NULLIF($1,'')::uuid)
+		WHERE ($1='' OR a.patient_id=NULLIF($1,'')::uuid)`
+
+func (s *Checkout) AppointmentChanges(ctx context.Context, realm, session string) ([]AppointmentChange, error) {
+	owner, err := s.appointmentsViewer(ctx, realm, session)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, appointmentChangesSQL+`
 		ORDER BY (x.status NOT IN ('pending_review','needs_alternative')),x.created_at DESC,x.id LIMIT 100`, owner)
 	if err != nil {
 		return nil, err
@@ -140,14 +150,20 @@ func (s *Checkout) AppointmentChanges(ctx context.Context, realm, session string
 	defer rows.Close()
 	items := []AppointmentChange{}
 	for rows.Next() {
-		var item AppointmentChange
-		if err := rows.Scan(&item.ID, &item.AppointmentID, &item.Kind, &item.Status, &item.Version,
-			&item.PreviousStart, &item.RequestedStart, &item.Reason, &item.PatientName, &item.HandledBy); err != nil {
+		item, err := scanAppointmentChange(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func scanAppointmentChange(rows *sql.Rows) (AppointmentChange, error) {
+	var item AppointmentChange
+	err := rows.Scan(&item.ID, &item.AppointmentID, &item.Kind, &item.Status, &item.Version,
+		&item.PreviousStart, &item.RequestedStart, &item.Reason, &item.PatientName, &item.HandledBy)
+	return item, err
 }
 
 func (s *Checkout) AppointmentSlots(ctx context.Context, realm, session, id, from, to string) ([]calendar.Slot, error) {

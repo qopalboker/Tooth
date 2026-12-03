@@ -38,21 +38,23 @@ type ReviewRequest struct {
 	DoctorID    string `json:"doctor_id"`
 }
 
+const staffRequestsSQL = `SELECT r.id,r.version,c.doctor_id,COALESCE(d.doctor_display_name,d.username),c.starts_at,b.deposit_toman,
+		concat_ws(' ',p.first_name,p.last_name) FROM appointment_requests r
+		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients p ON p.id=b.patient_id
+		JOIN calendar_claims c ON c.id=r.id JOIN staff_accounts d ON d.id=c.doctor_id
+		WHERE c.status='pending_review' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
+		AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)`
+
 func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewRequest, error) {
 	actor, err := s.identity.StaffSession(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	// The three scheduling roles share the booking queue under OD-26.
+	// All scheduling roles share the booking queue under OD-28.
 	if !actor.Allows(identity.AppointmentManage) {
 		return nil, identity.ErrForbidden
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.version,c.doctor_id,COALESCE(d.doctor_display_name,d.username),c.starts_at,b.deposit_toman,
-		concat_ws(' ',p.first_name,p.last_name) FROM appointment_requests r
-		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients p ON p.id=b.patient_id
-		JOIN calendar_claims c ON c.id=r.id JOIN staff_accounts d ON d.id=c.doctor_id
-		WHERE c.status='pending_review' AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())
-		AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
+	rows, err := s.db.QueryContext(ctx, staffRequestsSQL+`
 		ORDER BY c.starts_at,r.id LIMIT 100`)
 	if err != nil {
 		return nil, err
@@ -60,14 +62,20 @@ func (s *Checkout) StaffRequests(ctx context.Context, session string) ([]ReviewR
 	defer rows.Close()
 	items := []ReviewRequest{}
 	for rows.Next() {
-		var item ReviewRequest
-		if err := rows.Scan(&item.ID, &item.Version, &item.DoctorID, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.PatientName); err != nil {
+		item, err := scanStaffRequest(rows)
+		if err != nil {
 			return nil, err
 		}
-		item.Status = "pending_review"
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func scanStaffRequest(rows *sql.Rows) (ReviewRequest, error) {
+	var item ReviewRequest
+	item.Status = "pending_review"
+	err := rows.Scan(&item.ID, &item.Version, &item.DoctorID, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.PatientName)
+	return item, err
 }
 
 type BookingRecord struct {
@@ -75,15 +83,7 @@ type BookingRecord struct {
 	ConversationID string `json:"conversation_id,omitempty"`
 }
 
-func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID string) ([]BookingRecord, error) {
-	actor, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage)
-	if err != nil {
-		return nil, err
-	}
-	if !identity.ValidID(patientID) {
-		return nil, identity.ErrNotFound
-	}
-	const query = `SELECT r.id,
+const patientBookingRecordSQL = `SELECT r.id,
 		CASE WHEN c.status='pending_review' AND c.expires_at <= clock_timestamp()
 			THEN 'expired'
 			WHEN c.status='pending_review' AND EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
@@ -95,22 +95,37 @@ func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID 
 		JOIN visit_eligibilities e ON e.id=b.eligibility_id
 		JOIN staff_accounts d ON d.id=c.doctor_id
 		WHERE b.patient_id=$1 AND c.status<>'payment_hold'
-		AND (b.has_booklet OR EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=r.id AND status='applied'))
-		ORDER BY r.created_at DESC,r.id LIMIT 100`
-	rows, err := s.db.QueryContext(ctx, query, patientID, actor.Allows(identity.ConversationRead))
+		AND (b.has_booklet OR EXISTS (SELECT 1 FROM payment_attempts WHERE appointment_request_id=r.id AND status='applied'))`
+
+func (s *Checkout) PatientBookingRecord(ctx context.Context, session, patientID string) ([]BookingRecord, error) {
+	actor, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage)
+	if err != nil {
+		return nil, err
+	}
+	if !identity.ValidID(patientID) {
+		return nil, identity.ErrNotFound
+	}
+	rows, err := s.db.QueryContext(ctx, patientBookingRecordSQL+`
+		ORDER BY r.created_at DESC,r.id LIMIT 100`, patientID, actor.Allows(identity.ConversationRead))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []BookingRecord{}
 	for rows.Next() {
-		var item BookingRecord
-		if err := rows.Scan(&item.ID, &item.Status, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.ConversationID); err != nil {
+		item, err := scanBookingRecord(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func scanBookingRecord(rows *sql.Rows) (BookingRecord, error) {
+	var item BookingRecord
+	err := rows.Scan(&item.ID, &item.Status, &item.Doctor, &item.StartsAt, &item.DepositToman, &item.ConversationID)
+	return item, err
 }
 
 type StaffRequestTarget struct {
