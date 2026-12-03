@@ -6,7 +6,7 @@
 
 این Roadmap منبع واحد وضعیت و ترتیب اجرایی است. YAML دامنه و وابستگی کارت‌ها را منعکس می‌کند. مالک در ۱ دسامبر ۲۰۲۶ [Gate فاز صفر](../harness/phase-gates/PHASE-00-REPORT.md) را با استثنای مصوب تأیید کرد و اجازه شروع فاز ۱ را داد. آزمون‌های داخلی SET-005 پاس شدند. Verify واقعی Sandbox زیبال با مجوز OD-29 انجام شده و شواهد پذیرش در [PAY-002](tasks/PAY-002.md) ثبت شده‌اند.
 
-مالک در ۱ دسامبر ۲۰۲۶ [Gate فاز ۱](../harness/phase-gates/PHASE-01-REPORT.md) را با استثنای INF-003 تأیید و اجرای فاز ۲ را مجاز کرد. پنج کارت زیرساخت Done هستند و INF-003 در Blocked باقی می‌ماند. اجرای CI روی یک PR میزبانی‌شده و تأیید عملی GitHub Branch Protection پیش‌شرط قطعی اولین Merge است. هیچ‌یک از کارت‌های فاز ۲ وابستگی مستقیم به INF-003 ندارند.
+مالک در ۱ دسامبر ۲۰۲۶ [Gate فاز ۱](../harness/phase-gates/PHASE-01-REPORT.md) را با استثنای INF-003 تأیید و اجرای فاز ۲ را مجاز کرد. کنترل‌های محلی INF-003 طبق OD-31 در Done و پذیرش Hosted CI، Branch Protection و تکمیل CI/CD در Deferred هستند.
 
 مالک در ۱ دسامبر ۲۰۲۶ [Gate فاز ۲](../harness/phase-gates/PHASE-02-REPORT.md) و هر هفت کارت Done آن، از جمله CHAT-006 با ویرایش، حذف و ممیزی طبق OD-21، را تأیید کرد. نبود بازبینی مستقل Compose در فاز ۲ در Gate به‌عنوان محدودیت شناخته‌شده ثبت شده است. مالک اجرای فاز ۳ را تا Gate آن مجاز کرد.
 
@@ -70,7 +70,7 @@
 | SET-006 | ۰ — تحلیل و آماده‌سازی | [Design System و وایرفریم Responsive](tasks/SET-006.md) | SET-001 | Done |
 | INF-001 | ۱ — زیرساخت و اسکلت | [ساخت Monorepo و قرارداد Workspace](tasks/INF-001.md) | SET-002, SET-006 | Done |
 | INF-002 | ۱ — زیرساخت و اسکلت | [Docker Compose توسعه](tasks/INF-002.md) | INF-001, SET-005 | Done |
-| INF-003 | ۱ — زیرساخت و اسکلت | [CI و کیفیت کد](tasks/INF-003.md) | INF-001 | Blocked |
+| INF-003 | ۱ — زیرساخت و اسکلت | [CI و کیفیت کد](tasks/INF-003.md) | INF-001 | Done |
 | INF-004 | ۱ — زیرساخت و اسکلت | [اسکلت Go API و Worker](tasks/INF-004.md) | INF-001, SET-005 | Done |
 | INF-005 | ۱ — زیرساخت و اسکلت | [PostgreSQL، migration و داده ساختگی](tasks/INF-005.md) | INF-004, SET-003 | Done |
 | INF-006 | ۱ — زیرساخت و اسکلت | [اسکلت Next.js و Design Tokens](tasks/INF-006.md) | INF-001, SET-006 | Done |

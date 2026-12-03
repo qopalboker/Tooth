@@ -123,15 +123,13 @@ tasks:
 - id: INF-003
   phase: ۱ — زیرساخت و اسکلت
   title: CI و کیفیت کد
-  goal: کنترل کیفیت خودکار برای هر تغییر ایجاد کن.
+  goal: کنترل کیفیت محلی و تکرارپذیر ارائه کن.
   deps: INF-001
-  scope: Pipeline برای Go tests/vet/lint، frontend lint/typecheck/test/build، بررسی
-    migration و Docker build.
-  accept: Pull request بدون عبور از کنترل‌های پایه قابل ادغام نباشد؛ نسخه‌ها در lockfile
-    تثبیت شوند.
-  tests: اجرای CI روی یک PR آزمایشی شامل شکست عمدی و اصلاح آن.
-  block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked
-    کن و تصمیم لازم را در گزارش بنویس.
+  scope: Go tests/vet/lint، frontend lint/typecheck/test/build، بررسی migration و Docker smoke.
+    تکمیل CI/CD، Hosted CI و Branch Protection طبق OD-31 معوق‌اند.
+  accept: کنترل‌های محلی با نسخه‌های تثبیت‌شده اجرا شوند.
+  tests: اسکریپت‌های محلی frontend، backend و Compose.
+  block: نتایج اجرا و پوشش باقی‌مانده را ثبت کن.
 - id: INF-004
   phase: ۱ — زیرساخت و اسکلت
   title: اسکلت Go API و Worker

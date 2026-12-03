@@ -20,6 +20,8 @@ docker compose -p foundation-ci down --volumes
 
 برای پروژه تست محلی روی پورتی غیر از ۸۰۸۰ می‌توان `BITA_DEV_PORT` را تعیین کرد. Compose و فرمان اثر آن را از همان environment می‌خوانند. volumeهای پروژه `foundation-ci` برای داده ساختگی‌اند.
 
-## الزام ادغام روی GitHub
+## بررسی معوق GitHub
 
-[تعریف Ruleset](../.github/foundation-ruleset.json) branch پیش‌فرض را هدف می‌گیرد و PR، به‌روز بودن commit با branch مقصد و check `foundation-checks` را الزامی می‌کند. فایل با schema رسمی ایجاد ruleset اعتبارسنجی شد. برای پذیرش hosted باید workflow روی GitHub نتیجه check داشته باشد، Ruleset با منبع GitHub Actions فعال شود و یک PR آزمایشی شکست و اصلاح را نشان دهد. در اجرای Phase 1 همه عملیات روی شاخه محلی انجام شدند. اجرای PR میزبانی‌شده و فعال‌سازی قواعد مخزن خارج از حدود عملیات این اجرا بودند. [Required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks) · [قواعد GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+طبق OD-31 این بررسی Deferred است. اسکریپت‌های محلی برای کنترل کیفیت در دسترس‌اند و مالک Push را انجام می‌دهد. [تصمیم مالک](OPEN_DECISIONS_FA.md#od-31--کیفیت-و-انتشار-فاز-۶)
+
+[تعریف Ruleset](../.github/foundation-ruleset.json) branch پیش‌فرض را هدف می‌گیرد و PR، به‌روز بودن commit با branch مقصد و check `foundation-checks` را الزامی می‌کند. فایل با schema رسمی ایجاد ruleset اعتبارسنجی شد. برای پذیرش آتی hosted باید workflow روی GitHub نتیجه check داشته باشد، Ruleset با منبع GitHub Actions فعال شود و یک PR آزمایشی شکست و اصلاح را نشان دهد. در اجرای Phase 1 همه عملیات روی شاخه محلی انجام شدند. اجرای PR میزبانی‌شده و فعال‌سازی قواعد مخزن خارج از حدود عملیات این اجرا بودند. [Required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks) · [قواعد GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
