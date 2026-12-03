@@ -54,7 +54,19 @@ func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout
 		}
 	}
 	r.Post("/appointment-replacements/{id}/selection", mutate("change", "select_replacement"))
+	r.Get("/no-show-followups", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		result, err := checkout.NoShowFollowUps(r.Context(), realm, chatSession(r, realm), query.Get("before"), query.Get("pending") == "true")
+		reply(w, result, err)
+	})
+	r.Get("/no-show-followups/{id}/slots", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		result, err := checkout.NoShowSlots(r.Context(), realm, chatSession(r, realm), chi.URLParam(r, "id"),
+			query.Get("from"), query.Get("to"))
+		reply(w, result, err)
+	})
 	if realm == "patient" {
+		r.Post("/no-show-followups/{id}/selection", mutate("no_show", "reschedule"))
 		r.Get("/appointments/next", func(w http.ResponseWriter, r *http.Request) {
 			visit, err := checkout.PatientNextVisit(r.Context(), chatSession(r, realm))
 			reply(w, map[string]*booking.NextVisit{"appointment": visit}, err)
@@ -63,6 +75,7 @@ func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout
 		r.Post("/appointments/{id}/cancellation-requests", mutate("appointment", "cancel"))
 		return
 	}
+	r.Post("/no-show-followups/{id}/decisions", mutate("no_show", ""))
 	r.Get("/appointments/agenda", func(w http.ResponseWriter, r *http.Request) {
 		agenda, err := checkout.StaffAgenda(r.Context(), chatSession(r, realm))
 		reply(w, agenda, err)

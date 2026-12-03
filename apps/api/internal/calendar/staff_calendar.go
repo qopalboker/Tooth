@@ -31,7 +31,7 @@ func (s *Service) StaffCalendarDetails(ctx context.Context, session, from, to, s
 	}
 	search = strings.TrimSpace(search)
 	if utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) ||
-		(status != "" && status != string(Confirmed) && status != string(PendingReview)) ||
+		(status != "" && status != string(Confirmed) && status != string(PendingReview) && status != string(NoShow)) ||
 		(after != "" && !identity.ValidID(after)) {
 		return CalendarPage{}, identity.ErrInvalid
 	}
@@ -43,7 +43,7 @@ func (s *Service) StaffCalendarDetails(ctx context.Context, session, from, to, s
 		LEFT JOIN appointment_requests r ON r.id=c.id
 		LEFT JOIN booking_attempts b ON b.id=r.booking_attempt_id
 		LEFT JOIN patients u ON u.id=COALESCE(a.patient_id,b.patient_id)
-		WHERE c.status IN ('pending_review','confirmed')
+		WHERE c.status IN ('pending_review','confirmed','no_show')
 		AND c.starts_at >= $1 AND c.starts_at < $2
 		AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp())
 		AND ($3='' OR position(lower($3) in lower(concat_ws(' ',u.first_name,u.last_name)))>0)

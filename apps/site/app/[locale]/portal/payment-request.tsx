@@ -11,7 +11,7 @@ export type AppointmentRequest = {
   starts_at: string;
   doctor?: string;
   deposit_toman: number;
-  status: "payment_hold" | "pending_review" | "confirmed" | "rejected" | "cancelled" | "expired";
+  status: "payment_hold" | "pending_review" | "confirmed" | "rejected" | "cancelled" | "expired" | "no_show";
   payment?: { payment_attempt_id: string; status: string };
   can_retry: boolean;
   paid: boolean;
@@ -116,7 +116,7 @@ export function PaymentRequest({ initial, locale, csrf, blocked }: {
         : "Payment was verified and is with the clinic for review.")
       : (fa ? "پرداخت با موفقیت تأیید شد." : "Payment was verified successfully.")}</p>}
     {item.refund_status && <p role="status">{refundStatus[item.refund_status]}</p>}
-    {item.refund?.status === "rejected" && <p>{item.refund.reason === "late_cancellation"
+    {item.status !== "no_show" && item.refund?.status === "rejected" && <p>{item.refund.reason === "late_cancellation"
       ? (fa ? "لغو نوبت دیرتر از مهلت مجاز انجام شده است." : "The appointment was cancelled after the allowed deadline.")
       : (fa ? "بیمار حضور پیدا می‌کند." : "The patient will attend.")}</p>}
     {!blocked && item.refund?.status === "needs_alternative" && <RefundReplacement key={item.refund.version}

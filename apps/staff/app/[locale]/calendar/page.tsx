@@ -7,7 +7,7 @@ type Entry = {
   id: string;
   starts_at: string;
   ends_at: string;
-  status: "confirmed" | "pending_review";
+  status: "confirmed" | "pending_review" | "no_show";
   patient_name?: string;
 };
 type CalendarPage = { items: Entry[]; next_after?: string };
@@ -58,7 +58,9 @@ export default async function Calendar({ params, searchParams }: {
   for (let day = from; day < to; day = addDays(day, 1)) days.push(day);
 
   const search = view === "list" && typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
-  const status = view === "list" && (query.status === "confirmed" || query.status === "pending_review") ? query.status : "";
+  const status = view === "list" && (query.status === "confirmed" || query.status === "pending_review" || query.status === "no_show") ? query.status : "";
+  const statusLabels = fa ? { confirmed: "تأییدشده", pending_review: "در انتظار بررسی", no_show: "عدم مراجعه" }
+    : { confirmed: "Confirmed", pending_review: "Awaiting review", no_show: "No-show" };
   const after = typeof query.after === "string" && /^[a-f0-9-]{36}$/.test(query.after) ? query.after : "";
   const paramsForRange = { from: dateKey(from), to: dateKey(to) };
   const period = view === "week" || view === "month";
@@ -114,8 +116,7 @@ export default async function Calendar({ params, searchParams }: {
         {fa ? "وضعیت نوبت" : "Appointment status"}
         <select className="control focus-ring" name="status" defaultValue={status}>
           <option value="">{fa ? "همه وضعیت‌ها" : "All statuses"}</option>
-          <option value="confirmed">{fa ? "تأییدشده" : "Confirmed"}</option>
-          <option value="pending_review">{fa ? "در انتظار بررسی" : "Awaiting review"}</option>
+          {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
         </select>
       </label>
       <button className="control focus-ring">{fa ? "جست‌وجو" : "Search"}</button>
@@ -141,7 +142,7 @@ export default async function Calendar({ params, searchParams }: {
               {entry.patient_name && <p className="break-words font-medium"><bdi>{entry.patient_name}</bdi></p>}
               <time dateTime={entry.starts_at}>{hour.format(new Date(entry.starts_at))}</time>
               {" – "}<time dateTime={entry.ends_at}>{hour.format(new Date(entry.ends_at))}</time>
-              <p>{entry.status === "confirmed" ? (fa ? "تأییدشده" : "Confirmed") : (fa ? "در انتظار بررسی" : "Pending review")}</p>
+              <p>{statusLabels[entry.status]}</p>
             </li>)}
           </ul>
         </section>;

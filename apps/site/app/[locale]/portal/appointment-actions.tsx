@@ -10,7 +10,7 @@ export type PatientAppointment = {
   starts_at: string;
   doctor?: string;
   version: number;
-  status: "confirmed" | "pending_review" | "cancelled";
+  status: "confirmed" | "pending_review" | "cancelled" | "no_show";
   active_change?: "pending_review" | "needs_alternative";
 };
 
@@ -100,8 +100,8 @@ export function PatientAppointmentActions({ items, changes, blocked, locale, csr
     timeZone: "Asia/Tehran", dateStyle: "long", timeStyle: "short",
   });
   const statuses = fa
-    ? { confirmed: "تأییدشده", pending_review: "در انتظار بررسی تغییر", cancelled: "لغوشده" }
-    : { confirmed: "Confirmed", pending_review: "Change awaiting review", cancelled: "Cancelled" };
+    ? { confirmed: "تأییدشده", pending_review: "در انتظار بررسی تغییر", cancelled: "لغوشده", no_show: "عدم مراجعه" }
+    : { confirmed: "Confirmed", pending_review: "Change awaiting review", cancelled: "Cancelled", no_show: "No-show" };
   if (!items.length) return null;
   return <section className="grid gap-2">
     <h2 className="text-xl font-semibold">{fa ? "نوبت‌های ثبت‌شده" : "Your appointments"}</h2>
@@ -109,7 +109,7 @@ export function PatientAppointmentActions({ items, changes, blocked, locale, csr
       <time dateTime={item.starts_at}>{visit.format(new Date(item.starts_at))}</time>
       <p><bdi>{item.doctor || (fa ? "پزشک انتخاب‌شده" : "Selected doctor")}</bdi></p>
       <p>{statuses[item.status]}</p>
-      {!blocked && item.status !== "cancelled" && <AppointmentControls key={`${item.id}:${item.version}`} appointment={item}
+      {!blocked && item.status !== "cancelled" && item.status !== "no_show" && <AppointmentControls key={`${item.id}:${item.version}`} appointment={item}
         replacement={changes.find((change) => change.appointment_id === item.id && change.status === "needs_alternative")}
         locale={locale} csrf={csrf} />}
     </li>)}</ul>

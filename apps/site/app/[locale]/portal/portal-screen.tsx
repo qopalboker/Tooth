@@ -1,4 +1,4 @@
-import { PanelShell, type Locale, type Tab } from "@bita/ui";
+import { NoShowFollowUps, PanelShell, type Locale, type NoShowPage, type Tab } from "@bita/ui";
 import { readPatientAPI, requirePatient } from "../../patient-session";
 import { PatientAppointmentActions, type PatientAppointment, type PatientAppointmentChange } from "./appointment-actions";
 import { BookingSelection, type Eligibility } from "./booking-selection";
@@ -8,8 +8,8 @@ import { PatientSettings } from "./patient-settings";
 import { PaymentRequest, type AppointmentRequest } from "./payment-request";
 import { RequestHistory, requestStatus } from "./request-history";
 
-export async function PortalScreen({ locale, tab, conversationID, start, requestID }: {
-  locale: Locale; tab: Tab; conversationID?: string; start?: boolean; requestID?: string;
+export async function PortalScreen({ locale, tab, conversationID, start, requestID, noShowBefore }: {
+  locale: Locale; tab: Tab; conversationID?: string; start?: boolean; requestID?: string; noShowBefore?: string;
 }) {
   const account = await requirePatient(locale);
   const fa = locale === "fa";
@@ -21,10 +21,11 @@ export async function PortalScreen({ locale, tab, conversationID, start, request
     ? await readPatientAPI<AppointmentRequest>(locale, `/patient/appointment-requests/${requestID}`) : null;
   const history = tab === "requests" && !requestID
     ? await readPatientAPI<AppointmentRequest[]>(locale, "/patient/appointment-requests") : null;
-  const [appointments, changes] = tab === "requests" && !requestID ? await Promise.all([
+  const [appointments, changes, noShows] = tab === "requests" && !requestID ? await Promise.all([
     readPatientAPI<PatientAppointment[]>(locale, "/patient/appointments"),
     readPatientAPI<PatientAppointmentChange[]>(locale, "/patient/appointment-changes"),
-  ]) : [null, null];
+    readPatientAPI<NoShowPage>(locale, `/patient/no-show-followups?before=${noShowBefore ?? ""}`),
+  ]) : [null, null, null];
   const changeStatuses = fa
     ? { pending_review: "در انتظار بررسی", approved: "تأییدشده", rejected: "ردشده", cancelled: "لغوشده", needs_alternative: "نیازمند زمان جایگزین" }
     : { pending_review: "Awaiting review", approved: "Approved", rejected: "Declined", cancelled: "Cancelled", needs_alternative: "Another time needed" };
@@ -65,6 +66,11 @@ export async function PortalScreen({ locale, tab, conversationID, start, request
       {history?.data === null && <p role="alert">{fa ? "دریافت سوابق ممکن نشد." : "Request history could not be loaded."}</p>}
       <PatientAppointmentActions items={appointments?.data ?? []} changes={changes?.data ?? []}
         blocked={account.blocked} locale={locale} csrf={account.csrf_token} />
+      {noShows?.data && (noShows.data.items.length > 0 || noShowBefore) &&
+        <NoShowFollowUps locale={locale} realm="patient" page={noShows.data} csrf={account.blocked ? undefined : account.csrf_token}
+          nextHref={noShows.data.next_before
+            ? `/${locale}/portal/requests?no_show_before=${noShows.data.next_before}#no-show-followups` : undefined} />}
+      {noShows?.data === null && <p role="alert">{fa ? "دریافت پیگیری عدم مراجعه ممکن نشد." : "Missed appointment follow-ups could not be loaded."}</p>}
       {(appointments?.data === null || changes?.data === null) && <p role="alert">
         {fa ? "دریافت نوبت‌ها و تغییرات ممکن نشد." : "Appointments and changes could not be loaded."}
       </p>}

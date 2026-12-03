@@ -1,4 +1,4 @@
-import { isLocale, tabs, type Tab } from "@bita/ui";
+import { isLocale, NoShowFollowUps, tabs, type NoShowPage, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
 import { BankDirectory, type Bank } from "../../bank-directory";
 import { ManualAppointment, StaffAppointmentWorkflow, type ManualDoctor, type StaffAppointment, type StaffAppointmentChange } from "../../appointment-workflow";
@@ -25,7 +25,10 @@ export function generateStaticParams() {
 
 export default async function PanelPage({ params, searchParams }: {
   params: Promise<{ locale: string; tab: string }>;
-  searchParams: Promise<{ payment_before?: string; patient?: string; focus?: string; type?: string; staff_q?: string; staff_after?: string }>;
+  searchParams: Promise<{
+    payment_before?: string; patient?: string; focus?: string; type?: string; staff_q?: string; staff_after?: string;
+    no_show_all?: string; no_show_before?: string;
+  }>;
 }) {
   const { locale, tab } = await params;
   if (!isLocale(locale) || !isSubpage(tab)) notFound();
@@ -44,7 +47,9 @@ export default async function PanelPage({ params, searchParams }: {
   const cursor = query?.payment_before;
   const manualID = canReviewPayments && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
-  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors, accounts] = await Promise.all([
+  const noShowAll = query?.no_show_all === "1";
+  const noShowBefore = typeof query?.no_show_before === "string" && /^[a-f0-9-]{36}$/.test(query.no_show_before) ? query.no_show_before : "";
+  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors, accounts, noShows] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
@@ -55,6 +60,7 @@ export default async function PanelPage({ params, searchParams }: {
     manualID ? readStaffAPI<StaffPatient>(locale, `/staff/patients/${manualID}`) : null,
     manualID ? readStaffAPI<ManualDoctor[]>(locale, "/staff/appointment-doctors") : null,
     canEditAccounts ? readStaffAPI<StaffAccountPage>(locale, `/staff/accounts?${new URLSearchParams({ q: staffQuery, after: staffAfter })}`) : null,
+    canManageAppointments ? readStaffAPI<NoShowPage>(locale, `/staff/no-show-followups?pending=${!noShowAll}&before=${noShowBefore}`) : null,
   ]);
 
   const focus = typeof query?.focus === "string" && /^[a-f0-9-]{36}$/.test(query.focus) ? query.focus : "";
@@ -95,6 +101,15 @@ export default async function PanelPage({ params, searchParams }: {
     {canManageAppointments && (appointments?.data && changes?.data
       ? <StaffAppointmentWorkflow locale={locale} csrf={account.csrf_token} appointments={appointments.data} changes={changes.data} />
       : <p role="alert">{fa ? "بارگیری نوبت‌ها و تغییرات ممکن نشد." : "Appointments and changes could not be loaded."}</p>)}
+    {canManageAppointments && (noShows?.data ? <>
+      <a className="focus-ring justify-self-start underline" href={`/${locale}/requests?${noShowAll ? "" : "no_show_all=1"}#no-show-followups`}>
+        {noShowAll ? (fa ? "پیگیری‌های در انتظار" : "Pending follow-ups") : (fa ? "سابقه پیگیری عدم مراجعه" : "Missed appointment history")}
+      </a>
+      <NoShowFollowUps locale={locale} realm="staff" page={noShows.data} csrf={account.csrf_token}
+        nextHref={noShows.data.next_before
+          ? `/${locale}/requests?no_show_all=${noShowAll ? "1" : "0"}&no_show_before=${noShows.data.next_before}#no-show-followups`
+          : undefined} />
+    </> : <p role="alert">{fa ? "دریافت پیگیری عدم مراجعه ممکن نشد." : "Missed appointment follow-ups could not be loaded."}</p>)}
     {canReviewPayments && (reviews?.data
       ? <PaymentReviews locale={locale} page={reviews.data} csrf={account.csrf_token} />
       : <p role="alert">{fa ? "بارگیری پرداخت‌ها ممکن نشد." : "Payments could not be loaded."}</p>)}

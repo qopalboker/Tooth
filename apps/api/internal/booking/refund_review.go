@@ -162,7 +162,7 @@ func (s *Checkout) DecideRefund(ctx context.Context, realm, session, id, key str
 	if err := emitAppointmentChange(ctx, tx, owner, AppointmentResult{item.requestID, status, result.Version}); err != nil {
 		return Refund{}, err
 	}
-	if status == "rejected" && reason == refundAttends {
+	if status == "rejected" && reason == refundAttends && item.originalReason != "no_show" {
 		kind := "booking_confirmed"
 		if input.Slot != nil && !input.Slot.Equal(item.original) {
 			kind = "time_changed"
@@ -194,6 +194,14 @@ func (s *Checkout) lockRefundPatient(ctx context.Context, tx *sql.Tx, realm, ses
 }
 
 func (s *Checkout) reviewRefund(ctx context.Context, tx *sql.Tx, item refundCase, owner, realm string, input RefundDecision, blocked bool) (status, reason, changeID string, err error) {
+	if item.originalReason == "no_show" {
+		if realm != "staff" || input.Slot != nil {
+			return "", "", "", identity.ErrInvalid
+		}
+		// The recorded missed visit remains closed. A financial decision on
+		// the follow-up does not reopen that appointment.
+		return "rejected", input.Reason, "", nil
+	}
 	if input.Reason == refundLateCancellation {
 		return "rejected", refundLateCancellation, "", nil
 	}

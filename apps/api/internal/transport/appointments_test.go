@@ -113,10 +113,11 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		if !booklet {
 			path := "/patient/appointment-requests/" + result.ID
 			payment := readTestJSON[booking.Request](t, patient.do("POST", path+"/payment-attempts", "{}", key, headers, 200))
-			patient.do("GET", "/patient/payment-attempts/"+payment.Payment.ID+"/redirect", "", "", headers, 303)
-			fake.pay("12001")
-			patient.do("GET", "/patient/payments/zibal/callback?trackId=12001", "", "", headers, 303)
-			patient.do("GET", "/patient/payments/zibal/callback?trackId=12001", "", "", headers, 303)
+			redirect := patient.do("GET", "/patient/payment-attempts/"+payment.Payment.ID+"/redirect", "", "", headers, 303)
+			track := strings.TrimPrefix(redirect.Header().Get("Location"), "https://gateway.fixture.invalid/start/")
+			fake.pay(track)
+			patient.do("GET", "/patient/payments/zibal/callback?trackId="+track, "", "", headers, 303)
+			patient.do("GET", "/patient/payments/zibal/callback?trackId="+track, "", "", headers, 303)
 			result = readTestJSON[booking.Request](t, patient.do("GET", path, "", "", headers, 200))
 		}
 		return result
@@ -545,4 +546,109 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 	staff.do("GET", "/staff/appointment-notice-targets/"+book.ID+"?type=cancel", "", "", adminHeaders, 404)
 
+	t.Run("no-show follow-up", func(t *testing.T) {
+		replacementOwnerID, replacementOwner := chatPatientFixture(t, accounts, "09000000325", "replacement-owner")
+		_, paidOwner := chatPatientFixture(t, accounts, "09000000326", "missed-paid-owner")
+		makePastVisit := func(patientID string, hoursAgo int) string {
+			t.Helper()
+			var id string
+			start := time.Now().Add(-time.Duration(hoursAgo) * time.Hour)
+			err := db.QueryRowContext(ctx, `WITH claim AS (
+				INSERT INTO calendar_claims(id,doctor_id,service_code,starts_at,ends_at,status)
+				VALUES(gen_random_uuid(),$1,'in_person_visit',$2,$3,'confirmed') RETURNING id
+			) INSERT INTO appointments(id,patient_id,source) SELECT id,$4,'staff_manual' FROM claim RETURNING id`,
+				doctor.ID, start, start.Add(time.Hour), patientID).Scan(&id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		mark := func(id, key string, headers map[string]string, status int) *booking.AppointmentResult {
+			t.Helper()
+			return post(staff, headers, "/staff/appointments/"+id+"/actions",
+				map[string]any{"action": "no_show", "version": 1}, key, status)
+		}
+		previous := makePastVisit(ownerID, 48)
+		competing := makePastVisit(replacementOwnerID, 51)
+		missed := mark(previous, "first-no-show-action", assistantHeaders, 200)
+		replayed := mark(previous, "first-no-show-action", assistantHeaders, 200)
+		var count int
+		err := db.QueryRowContext(ctx, `SELECT count(*) FROM appointment_no_show_followups WHERE appointment_id=$1`,
+			previous).Scan(&count)
+		if err != nil || *replayed != *missed || missed.Status != "no_show" || count != 1 {
+			t.Fatalf("no-show did not preserve its idempotent follow-up: %d %v", count, err)
+		}
+		otherFollowUp := mark(competing, "second-no-show-action", secretaryHeaders, 200)
+		visible := readTestJSON[booking.NoShowPage](t, staff.do("GET", "/staff/no-show-followups?pending=true", "", "", adminHeaders, 200))
+		if len(visible.Items) != 2 || visible.Items[1].AppointmentID != previous || visible.Items[1].RefundID != "" {
+			t.Fatal("unexpected pending no-show cases or automatic refund")
+		}
+		selection := "/patient/no-show-followups/" + missed.ID + "/selection"
+		post(patient, owner, selection, map[string]any{"version": 1, "slot_id": startAt(10)}, "before-staff-opens-rebooking", 409)
+		offer := post(staff, adminHeaders, "/staff/no-show-followups/"+missed.ID+"/decisions",
+			map[string]any{"version": 1, "action": "offer_reschedule"}, "offer-patient-rebooking", 200)
+		post(patient, replacementOwner, selection, map[string]any{"version": offer.Version, "slot_id": startAt(10)}, "another-patient-rebooking", 404)
+		slot, err := time.Parse(time.RFC3339, startAt(10))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rebooking := make(chan error, 2)
+		var concurrent sync.WaitGroup
+		concurrent.Go(func() {
+			_, err := checkout.ApplyAppointmentAction(ctx, "patient", strings.TrimPrefix(owner["Cookie"], patientCookie+"="),
+				"patient-races-no-show", "no_show", missed.ID,
+				booking.AppointmentAction{Action: "reschedule", Version: offer.Version, Slot: &slot})
+			rebooking <- err
+		})
+		concurrent.Go(func() {
+			_, err := checkout.ApplyAppointmentAction(ctx, "staff", doctorSession, "staff-races-no-show", "no_show", otherFollowUp.ID,
+				booking.AppointmentAction{Action: "reschedule", Version: 1, Slot: &slot})
+			rebooking <- err
+		})
+		concurrent.Wait()
+		win, conflict := 0, 0
+		for range 2 {
+			if err := <-rebooking; err == nil {
+				win++
+			} else if errors.Is(err, identity.ErrConflict) {
+				conflict++
+			} else {
+				t.Fatal(err)
+			}
+		}
+		if win != 1 || conflict != 1 {
+			t.Fatal("competing no-show replacements did not preserve one available slot")
+		}
+		var replacements, preserved int
+		err = db.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE r.status='confirmed'),
+			count(*) FILTER(WHERE old.status='no_show') FROM appointment_no_show_followups n
+			JOIN calendar_claims old ON old.id=n.appointment_id LEFT JOIN calendar_claims r ON r.id=n.replacement_id`).
+			Scan(&replacements, &preserved)
+		if err != nil || replacements != 1 || preserved != 2 {
+			t.Fatalf("replacement was not confirmed or prior visits changed: %d %d %v", replacements, preserved, err)
+		}
+		paid := createBooking(paidOwner, 17, false, "start-paid-no-show-booking")
+		post(staff, secretaryHeaders, "/staff/appointment-requests/"+paid.ID+"/decisions",
+			map[string]any{"action": "approve", "version": paid.Version}, "approve-paid-no-show-booking", 200)
+		mark(paid.ID, "cannot-mark-future-no-show", assistantHeaders, 409)
+		if _, err := db.ExecContext(ctx, `UPDATE calendar_claims SET starts_at=$2,ends_at=$3 WHERE id=$1`,
+			paid.ID, slot.AddDate(0, 0, -5), slot.AddDate(0, 0, -5).Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		paidFollowUp := mark(paid.ID, "mark-paid-no-show", assistantHeaders, 200)
+		path := "/staff/no-show-followups/" + paidFollowUp.ID + "/decisions"
+		post(staff, doctorHeaders, path, map[string]any{"action": "reschedule", "version": 1, "slot_id": startAt(17)},
+			"paid-no-show-rebooking-has-no-policy", 409)
+		post(staff, secretaryHeaders, path, map[string]any{"action": "refund", "version": 1}, "request-manual-no-show-refund", 200)
+		page := readTestJSON[booking.NoShowPage](t, patient.do("GET", "/patient/no-show-followups", "", "", paidOwner, 200))
+		if len(page.Items) != 1 || page.Items[0].RefundStatus != "pending_review" || page.Items[0].ReplacementID != "" {
+			t.Fatal("explicit refund choice did not create an open manual review")
+		}
+		refundPost(staff, doctorHeaders, "/staff/refund-requests/"+page.Items[0].RefundID+"/decisions", 1,
+			"patient_will_attend", "reject-no-show-refund-without-reinstating", 0, 200)
+		original := readTestJSON[booking.Appointment](t, patient.do("GET", "/patient/appointments/"+paid.ID, "", "", paidOwner, 200))
+		if original.Status != calendar.NoShow {
+			t.Fatal("refund review replaced or reopened the original missed appointment")
+		}
+	})
 }

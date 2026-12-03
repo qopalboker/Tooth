@@ -80,6 +80,9 @@ func (s *Checkout) actOnAppointment(ctx context.Context, tx *sql.Tx, cmd appoint
 	if cmd.realm == "patient" {
 		return s.requestAppointmentChange(ctx, tx, cmd, current)
 	}
+	if cmd.Action == "no_show" {
+		return s.markNoShow(ctx, tx, current, cmd)
+	}
 	if current.status != calendar.Confirmed && current.status != calendar.PendingReview {
 		return AppointmentResult{}, "", identity.ErrConflict
 	}

@@ -87,3 +87,4 @@ export function PanelShell({ locale, realm, active, children, headerExtras, chat
   );
 }
 export { VisitSlotPicker } from "./visit-slot-picker";
+export { NoShowFollowUps, type NoShowPage } from "./no-show-followups";

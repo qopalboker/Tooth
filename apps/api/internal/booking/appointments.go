@@ -11,15 +11,16 @@ import (
 )
 
 type Appointment struct {
-	ID           string               `json:"id"`
-	Doctor       string               `json:"doctor,omitempty"`
-	StartsAt     time.Time            `json:"starts_at"`
-	Status       calendar.ClaimStatus `json:"status"`
-	Version      int64                `json:"version"`
-	Source       string               `json:"source"`
-	PatientName  string               `json:"patient_name,omitempty"`
-	DoctorID     string               `json:"doctor_id,omitempty"`
-	ActiveChange string               `json:"active_change,omitempty"`
+	ID            string               `json:"id"`
+	Doctor        string               `json:"doctor,omitempty"`
+	StartsAt      time.Time            `json:"starts_at"`
+	Status        calendar.ClaimStatus `json:"status"`
+	Version       int64                `json:"version"`
+	Source        string               `json:"source"`
+	PatientName   string               `json:"patient_name,omitempty"`
+	DoctorID      string               `json:"doctor_id,omitempty"`
+	ActiveChange  string               `json:"active_change,omitempty"`
+	CanMarkNoShow bool                 `json:"can_mark_no_show,omitempty"`
 }
 
 type AppointmentChange struct {
@@ -96,7 +97,8 @@ func (s *Checkout) readAppointments(ctx context.Context, realm, session, id stri
 		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
 		CASE WHEN $1='' THEN d.id::text ELSE '' END,
 		COALESCE((SELECT x.status FROM appointment_changes x WHERE x.appointment_id=a.id
-			AND x.status IN ('pending_review','needs_alternative')),'')`+appointmentRows+`
+			AND x.status IN ('pending_review','needs_alternative')),''),
+		($1='' AND c.status='confirmed' AND c.starts_at<=statement_timestamp())`+appointmentRows+`
 		WHERE ($1='' OR a.patient_id=NULLIF($1,'')::uuid) AND ($2='' OR a.id=NULLIF($2,'')::uuid)
 		ORDER BY (c.status NOT IN ('confirmed','pending_review')),c.starts_at DESC,a.id LIMIT 100`, owner, id)
 	if err != nil {
@@ -107,7 +109,7 @@ func (s *Checkout) readAppointments(ctx context.Context, realm, session, id stri
 	for rows.Next() {
 		var item Appointment
 		if err := rows.Scan(&item.ID, &item.Doctor, &item.StartsAt, &item.Status, &item.Version, &item.Source,
-			&item.PatientName, &item.DoctorID, &item.ActiveChange); err != nil {
+			&item.PatientName, &item.DoctorID, &item.ActiveChange, &item.CanMarkNoShow); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

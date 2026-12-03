@@ -1,4 +1,4 @@
-import type { Locale } from "@bita/ui";
+import type { Locale, NoShowPage } from "@bita/ui";
 import type { StaffAppointmentChange } from "./appointment-workflow";
 import type { BookingReview } from "./booking-queue";
 import { readStaffAPI, type StaffAccount } from "./staff-session";
@@ -10,11 +10,12 @@ type RecentChat = { id: string; issue_type: string; title: string; updated_at: s
 export async function StaffDashboard({ locale, account }: { locale: Locale; account: StaffAccount }) {
   const canChat = account.capabilities.includes("conversation.read");
   const canSchedule = account.capabilities.includes("appointment.manage");
-  const [agenda, queue, changes, conversations] = await Promise.all([
+  const [agenda, queue, changes, conversations, noShows] = await Promise.all([
     canSchedule ? readStaffAPI<Agenda>(locale, "/staff/appointments/agenda") : null,
     canSchedule ? readStaffAPI<BookingReview[]>(locale, "/staff/appointment-requests") : null,
     canSchedule ? readStaffAPI<StaffAppointmentChange[]>(locale, "/staff/appointment-changes") : null,
     canChat ? readStaffAPI<{ items: RecentChat[] }>(locale, "/staff/conversations?recent=true") : null,
+    canSchedule ? readStaffAPI<NoShowPage>(locale, "/staff/no-show-followups?pending=true") : null,
   ]);
   const fa = locale === "fa";
   const root = `/${locale}`;
@@ -24,6 +25,9 @@ export async function StaffDashboard({ locale, account }: { locale: Locale; acco
   const number = new Intl.NumberFormat(locale);
   const failed = fa ? "دریافت اطلاعات ممکن نشد." : "This information could not be loaded.";
   const pending = [
+    ...(noShows?.data?.items ?? []).map((item) => ({
+      id: item.id, patient: item.patient_name, time: item.starts_at, type: "no_show",
+    })),
     ...(queue?.data ?? []).map((item) => ({
       id: item.appointment_request_id, patient: item.patient_name, time: item.starts_at, type: "booking",
     })),
@@ -33,8 +37,8 @@ export async function StaffDashboard({ locale, account }: { locale: Locale; acco
       })),
   ];
   const requestTypes: Record<string, string> = fa
-    ? { booking: "رزرو", cancel: "لغو", reschedule: "تغییر زمان" }
-    : { booking: "Booking", cancel: "Cancellation", reschedule: "Reschedule" };
+    ? { booking: "رزرو", cancel: "لغو", reschedule: "تغییر زمان", no_show: "پیگیری عدم مراجعه" }
+    : { booking: "Booking", cancel: "Cancellation", reschedule: "Reschedule", no_show: "Missed appointment follow-up" };
   const statuses: Record<string, string> = fa
     ? { confirmed: "قطعی", pending_review: "در انتظار بررسی", cancelled: "لغوشده", no_show: "عدم مراجعه" }
     : { confirmed: "Confirmed", pending_review: "Awaiting review", cancelled: "Cancelled", no_show: "No-show" };
@@ -71,7 +75,7 @@ export async function StaffDashboard({ locale, account }: { locale: Locale; acco
             <time dateTime={item.time}>{time.format(new Date(item.time))}</time>
           </li>)}
         </ul>}
-        {!queue?.data || !changes?.data ? <p role="alert">{failed}</p> :
+        {!queue?.data || !changes?.data || !noShows?.data ? <p role="alert">{failed}</p> :
           !pending.length && <p>{fa ? "درخواستی در صف نیست." : "The queue is empty."}</p>}
         <a className="focus-ring underline" href={`${root}/requests`}>{fa ? "همه درخواست‌ها" : "All requests"}</a>
       </section>

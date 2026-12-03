@@ -68,7 +68,8 @@ export type StaffAppointment = {
   doctor?: string;
   patient_name: string;
   version: number;
-  status: "confirmed" | "pending_review" | "cancelled";
+  status: "confirmed" | "pending_review" | "cancelled" | "no_show";
+  can_mark_no_show?: boolean;
 };
 
 export type StaffAppointmentChange = {
@@ -150,9 +151,14 @@ export function StaffAppointmentWorkflow({ appointments, changes, locale, csrf }
         <p className="font-semibold"><bdi>{item.patient_name}</bdi></p>
         <time dateTime={item.starts_at}>{format(item.starts_at)}</time>
         {item.doctor && <p><bdi>{item.doctor}</bdi></p>}
-        <AppointmentForm key={item.version} locale={locale} csrf={csrf} endpoint={`/api/v1/staff/appointments/${item.id}/actions`}
+        {item.status === "no_show" ? <p>{fa ? "عدم مراجعه" : "No-show"}</p> :
+          <AppointmentForm key={item.version} locale={locale} csrf={csrf} endpoint={`/api/v1/staff/appointments/${item.id}/actions`}
           availability={`/api/v1/staff/appointments/${item.id}/slots`} version={item.version}
-          options={appointmentStaffOptions(locale, false)} />
+          options={[
+            ...appointmentStaffOptions(locale, false),
+            ...(item.can_mark_no_show
+              ? [{ action: "no_show", label: fa ? "ثبت عدم مراجعه" : "Mark no-show" }] : []),
+          ]} />}
       </li>)}</ul>
     </section>}
   </div>;

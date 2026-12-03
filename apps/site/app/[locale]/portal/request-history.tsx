@@ -3,11 +3,11 @@ import type { Locale } from "@bita/ui";
 export const requestStatus = {
   fa: {
     payment_hold: "در انتظار پرداخت", pending_review: "در انتظار تأیید کارکنان",
-    confirmed: "تأییدشده", rejected: "ردشده", cancelled: "لغوشده", expired: "منقضی‌شده",
+    confirmed: "تأییدشده", rejected: "ردشده", cancelled: "لغوشده", expired: "منقضی‌شده", no_show: "عدم مراجعه",
   },
   en: {
     payment_hold: "Awaiting payment", pending_review: "Awaiting staff approval",
-    confirmed: "Confirmed", rejected: "Declined", cancelled: "Cancelled", expired: "Expired",
+    confirmed: "Confirmed", rejected: "Declined", cancelled: "Cancelled", expired: "Expired", no_show: "No-show",
   },
 };
 

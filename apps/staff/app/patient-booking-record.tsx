@@ -2,9 +2,9 @@ import type { Locale } from "@bita/ui";
 
 const statuses = {
   fa: { pending_review: "در انتظار تأیید", confirmed: "تأییدشده", expired: "منقضی‌شده - بدون پیگیری",
-    cancelled: "لغوشده", rejected: "ردشده" },
+    cancelled: "لغوشده", rejected: "ردشده", no_show: "عدم مراجعه" },
   en: { pending_review: "Awaiting approval", confirmed: "Confirmed", expired: "Expired without review",
-    cancelled: "Cancelled", rejected: "Declined" },
+    cancelled: "Cancelled", rejected: "Declined", no_show: "No-show" },
 };
 
 export type BookingRecord = {

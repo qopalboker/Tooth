@@ -109,7 +109,7 @@ func (s *Checkout) ApplyAppointmentAction(ctx context.Context, realm, session, k
 	if err := emitAppointmentRequest(ctx, tx, owner, result, requestType); err != nil {
 		return AppointmentResult{}, err
 	}
-	if realm == "staff" {
+	if realm == "staff" || target == "no_show" {
 		if err := queueAppointmentDecision(ctx, tx, owner, cmd, result); err != nil {
 			return AppointmentResult{}, err
 		}
@@ -139,6 +139,9 @@ func (s *Checkout) lockAppointmentActor(ctx context.Context, tx *sql.Tx, session
 			ON x.appointment_id=a.id WHERE x.id=$1`, cmd.id).Scan(&owner)
 	case "appointment":
 		err = tx.QueryRowContext(ctx, `SELECT patient_id FROM appointments WHERE id=$1`, cmd.id).Scan(&owner)
+	case "no_show":
+		err = tx.QueryRowContext(ctx, `SELECT a.patient_id FROM appointment_no_show_followups n
+			JOIN appointments a ON a.id=n.appointment_id WHERE n.id=$1`, cmd.id).Scan(&owner)
 	case "manual":
 		owner = cmd.id
 	default:
@@ -158,7 +161,7 @@ func (s *Checkout) lockAppointmentActor(ctx context.Context, tx *sql.Tx, session
 	if err != nil {
 		return "", "", "", err
 	}
-	if blocked {
+	if blocked && !(cmd.target == "no_show" && cmd.Action == "refund") {
 		return "", "", "", identity.ErrAccountBlocked
 	}
 	return staff.ID, string(staff.Role), owner, nil
@@ -174,6 +177,8 @@ func (s *Checkout) dispatchAppointment(ctx context.Context, tx *sql.Tx, cmd appo
 		return s.decideChange(ctx, tx, cmd, owner)
 	case "appointment":
 		return s.actOnAppointment(ctx, tx, cmd, owner)
+	case "no_show":
+		return s.resolveNoShow(ctx, tx, cmd, owner)
 	default:
 		return AppointmentResult{}, "", identity.ErrInvalid
 	}
@@ -217,6 +222,9 @@ func queueAppointmentDecision(ctx context.Context, tx *sql.Tx, owner string, cmd
 	case "manual":
 		kind = "booking_confirmed"
 	case "appointment":
+		if cmd.Action == "no_show" {
+			return nil
+		}
 		kind = "time_changed"
 		if result.Status == "cancelled" {
 			kind = "appointment_cancelled"
@@ -236,6 +244,11 @@ func queueAppointmentDecision(ctx context.Context, tx *sql.Tx, owner string, cmd
 		default:
 			kind = "reschedule_rejected"
 		}
+	case "no_show":
+		if result.Status != "rescheduled" {
+			return nil
+		}
+		kind = "time_changed"
 	}
 	return notifications.QueueAppointmentEvent(ctx, tx, owner, result.ID, result.Version, kind)
 }

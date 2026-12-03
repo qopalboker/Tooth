@@ -19,6 +19,7 @@ const (
 	Rejected      ClaimStatus = "rejected"
 	Cancelled     ClaimStatus = "cancelled"
 	Expired       ClaimStatus = "expired"
+	NoShow        ClaimStatus = "no_show"
 )
 
 // Allocate must run in the same transaction as creation of the owning request,
@@ -82,7 +83,7 @@ func (s *Service) Transition(ctx context.Context, tx *sql.Tx, id, doctorID strin
 	case PendingReview:
 		valid = to == Confirmed || to == Rejected || to == Cancelled
 	case Confirmed:
-		valid = to == Cancelled
+		valid = to == Cancelled || to == NoShow
 	}
 	if !valid {
 		return identity.ErrInvalid
@@ -93,7 +94,8 @@ func (s *Service) Transition(ctx context.Context, tx *sql.Tx, id, doctorID strin
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE calendar_claims SET status=$4, expires_at=NULL
 		WHERE id=$1 AND doctor_id=$2 AND status=$3
-		  AND ($4 NOT IN ('confirmed','pending_review') OR starts_at>$5)`, id, doctorID, from, to, now)
+		  AND ($4 NOT IN ('confirmed','pending_review') OR starts_at>$5)
+		  AND ($4<>'no_show' OR starts_at<=$5)`, id, doctorID, from, to, now)
 	if err != nil {
 		return err
 	}
