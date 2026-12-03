@@ -35,6 +35,32 @@ type Conversations struct {
 	NextCursor string         `json:"next_cursor,omitempty"`
 }
 
+type PatientConversationSummary struct {
+	Latest    *Conversation `json:"latest"`
+	HasUnread bool          `json:"has_unread"`
+}
+
+func (s *Service) PatientConversationSummary(ctx context.Context, session string) (PatientConversationSummary, error) {
+	patient, err := s.identity.PatientSession(ctx, session)
+	if err != nil {
+		return PatientConversationSummary{}, err
+	}
+	var result PatientConversationSummary
+	var latest Conversation
+	err = s.db.QueryRowContext(ctx, `SELECT c.id,c.issue_type,c.title,c.status,c.updated_at,
+		EXISTS(SELECT 1 FROM conversations u WHERE u.patient_id=$1 AND u.last_staff_seq>u.patient_read_seq)
+		FROM conversations c WHERE c.patient_id=$1
+		ORDER BY c.updated_at DESC,c.id DESC LIMIT 1`, patient.ID).
+		Scan(&latest.ID, &latest.IssueType, &latest.Title, &latest.Status, &latest.UpdatedAt, &result.HasUnread)
+	if errors.Is(err, sql.ErrNoRows) {
+		return result, nil
+	}
+	if err == nil {
+		result.Latest = &latest
+	}
+	return result, err
+}
+
 const conversationPageSize = 25
 
 func (s *Service) PatientConversations(ctx context.Context, session, status, cursor string) (Conversations, error) {

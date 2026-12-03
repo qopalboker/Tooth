@@ -55,6 +55,10 @@ func (h identityHTTP) appointmentRoutes(r chi.Router, checkout *booking.Checkout
 	}
 	r.Post("/appointment-replacements/{id}/selection", mutate("change", "select_replacement"))
 	if realm == "patient" {
+		r.Get("/appointments/next", func(w http.ResponseWriter, r *http.Request) {
+			visit, err := checkout.PatientNextVisit(r.Context(), chatSession(r, realm))
+			reply(w, map[string]*booking.NextVisit{"appointment": visit}, err)
+		})
 		r.Post("/appointments/{id}/reschedule-requests", mutate("appointment", "reschedule"))
 		r.Post("/appointments/{id}/cancellation-requests", mutate("appointment", "cancel"))
 		return

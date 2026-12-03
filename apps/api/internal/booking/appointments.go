@@ -35,6 +35,26 @@ type AppointmentChange struct {
 	HandledBy      string     `json:"handled_by,omitempty"`
 }
 
+type NextVisit struct {
+	StartsAt time.Time `json:"starts_at"`
+	Doctor   string    `json:"doctor,omitempty"`
+}
+
+func (s *Checkout) PatientNextVisit(ctx context.Context, session string) (*NextVisit, error) {
+	patient, err := s.identity.PatientSession(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	var next NextVisit
+	err = s.db.QueryRowContext(ctx, `SELECT c.starts_at,COALESCE(d.doctor_display_name,'')`+appointmentRows+`
+		WHERE a.patient_id=$1 AND c.status='confirmed' AND c.starts_at>=statement_timestamp()
+		ORDER BY c.starts_at,a.id LIMIT 1`, patient.ID).Scan(&next.StartsAt, &next.Doctor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &next, err
+}
+
 const appointmentRows = ` FROM appointments a JOIN calendar_claims c ON c.id=a.id
 	JOIN staff_accounts d ON d.id=c.doctor_id JOIN patients p ON p.id=a.patient_id`
 

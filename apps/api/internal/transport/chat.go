@@ -44,6 +44,15 @@ func (h identityHTTP) patientConversations(w http.ResponseWriter, r *http.Reques
 	respondIdentity(w, http.StatusOK, result)
 }
 
+func (h identityHTTP) patientConversationSummary(w http.ResponseWriter, r *http.Request) {
+	result, err := h.chat.PatientConversationSummary(r.Context(), identityCookie(r, patientCookie))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, result)
+}
+
 func (h identityHTTP) patientConversation(w http.ResponseWriter, r *http.Request) {
 	result, err := h.chat.PatientConversation(r.Context(), identityCookie(r, patientCookie), chi.URLParam(r, "id"))
 	if err != nil {

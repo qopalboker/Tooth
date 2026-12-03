@@ -4,17 +4,13 @@ import type { Locale } from "@bita/ui";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ArCaptcha } from "./arcaptcha";
+import { consultationIssues } from "./issues";
 
 const formLifetime = 15 * 60 * 1000;
 const maxFileSize = 50_000_000;
 const maxFiles = 10;
 const consentVersion = "consultation-v1";
 const permanentTeeth = [1, 2, 3, 4].map((quadrant) => Array.from({ length: 8 }, (_, position) => quadrant * 10 + position + 1));
-export const consultationIssues = {
-  tooth_pain: ["درد دندان", "Tooth pain"],
-  after_root_canal: ["ناراحتی پس از درمان ریشه", "Discomfort after root canal treatment"],
-  other: ["مشکل دیگر", "Other concern"],
-};
 
 const copy = {
   fa: {

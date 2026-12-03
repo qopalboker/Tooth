@@ -4,7 +4,8 @@ import { ChatThread, ConversationClose, PrivateAttachments, useChatLive, type Lo
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ConsultationForm, consultationIssues } from "../consultation/consultation-form";
+import { ConsultationForm } from "../consultation/consultation-form";
+import { consultationIssues } from "../consultation/issues";
 import type { PatientAccount } from "../../patient-session";
 
 type Conversation = {

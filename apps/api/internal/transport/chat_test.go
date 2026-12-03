@@ -101,6 +101,15 @@ func TestConsultations(t *testing.T) {
 	}
 	otherHeaders := map[string]string{"Cookie": patientCookie + "=" + other.Session}
 	c.do("GET", path, "", "", otherHeaders, 404)
+	ownerSummary := readTestJSON[chat.PatientConversationSummary](t, c.do("GET", "/patient/conversations/summary", "", "", headers, 200))
+	if ownerSummary.Latest == nil || ownerSummary.Latest.ID != first.ConversationID ||
+		ownerSummary.Latest.Description != "" || ownerSummary.HasUnread {
+		t.Fatal("patient conversation summary did not return the expected safe projection")
+	}
+	otherSummary := readTestJSON[chat.PatientConversationSummary](t, c.do("GET", "/patient/conversations/summary", "", "", otherHeaders, 200))
+	if otherSummary.Latest != nil || otherSummary.HasUnread {
+		t.Fatal("another patient saw a conversation summary")
+	}
 	otherList := readTestJSON[chat.Conversations](t, c.do("GET", "/patient/conversations", "", "", otherHeaders, 200))
 	if len(otherList.Items) != 0 {
 		t.Fatal("another patient saw a conversation")

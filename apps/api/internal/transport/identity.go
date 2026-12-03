@@ -77,6 +77,7 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		if h.chat != nil {
 			r.Post("/consultations", h.createConsultation)
 			r.Get("/conversations", h.patientConversations)
+			r.Get("/conversations/summary", h.patientConversationSummary)
 			r.Get("/conversations/{id}", h.patientConversation)
 			r.Post("/conversations/{id}/close", h.closeConversation("patient"))
 			h.liveChatRoutes(r, "patient")

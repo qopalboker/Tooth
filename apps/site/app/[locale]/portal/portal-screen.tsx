@@ -3,6 +3,7 @@ import { readPatientAPI, requirePatient } from "../../patient-session";
 import { PatientAppointmentActions, type PatientAppointment, type PatientAppointmentChange } from "./appointment-actions";
 import { BookingSelection, type Eligibility } from "./booking-selection";
 import { PatientChat } from "./patient-chat";
+import { PatientDashboard } from "./patient-dashboard";
 import { PatientSettings } from "./patient-settings";
 import { PaymentRequest, type AppointmentRequest } from "./payment-request";
 import { RequestHistory, requestStatus } from "./request-history";
@@ -41,7 +42,7 @@ export async function PortalScreen({ locale, tab, conversationID, start, request
       {fa ? "حساب شما مسدود است. می‌توانید سوابق خود را مشاهده کنید." : "Your account is blocked. You can still view your history."}
     </p>}
     {tab === "dashboard" && <>
-      <p className="font-semibold">{account.first_name} {account.last_name}</p>
+      <PatientDashboard locale={locale} account={account} />
       {canStart && <a className="control focus-ring" href={`/${locale}/portal/chat?new=1`}>
         {fa ? "شروع مشاوره رایگان" : "Start a free consultation"}
       </a>}

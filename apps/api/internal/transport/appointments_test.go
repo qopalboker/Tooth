@@ -226,6 +226,18 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 	post(staff, doctorHeaders, path, input, savedKey, 200)
 	assertSlot(book.ID, 9, calendar.Confirmed)
+	nextVisit := func(headers map[string]string) *booking.NextVisit {
+		t.Helper()
+		return readTestJSON[struct {
+			Appointment *booking.NextVisit `json:"appointment"`
+		}](t, patient.do("GET", "/patient/appointments/next", "", "", headers, 200)).Appointment
+	}
+	if next := nextVisit(owner); next == nil || next.StartsAt.In(tehran).Format(time.RFC3339) != startAt(9) {
+		t.Fatalf("unexpected next confirmed appointment: %+v", next)
+	}
+	if next := nextVisit(other); next != nil {
+		t.Fatal("another patient saw the next confirmed appointment")
+	}
 	flushSMS(time.Now())
 	if len(sms.messages) != 2 || !containsSMS(sms.messages, "نوبت شما تأیید شد") {
 		t.Fatal("concurrent approval and replay should add exactly one confirmation")
