@@ -15,10 +15,16 @@ import (
 	"bita.invalid/clinic/api/internal/database"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/platform"
+	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
 )
 
 func identityTestStores(t *testing.T) (*sql.DB, *redis.Client) {
+	t.Helper()
+	return identityTestStoresAt(t, 0)
+}
+
+func identityTestStoresAt(t *testing.T, version int64) (*sql.DB, *redis.Client) {
 	t.Helper()
 	dsn, redisURL := os.Getenv("BITA_TEST_IDENTITY_DB"), os.Getenv("BITA_TEST_IDENTITY_REDIS")
 	if dsn == "" || redisURL == "" {
@@ -55,11 +61,17 @@ func identityTestStores(t *testing.T) (*sql.DB, *redis.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, err := migrator.Up(ctx)
+	migrate := func() ([]*goose.MigrationResult, error) {
+		if version > 0 {
+			return migrator.UpTo(ctx, version)
+		}
+		return migrator.Up(ctx)
+	}
+	up, err := migrate()
 	if err != nil || len(up) == 0 {
 		t.Fatalf("migration failed: %v", err)
 	}
-	up, err = migrator.Up(ctx)
+	up, err = migrate()
 	if err != nil || len(up) != 0 {
 		t.Fatalf("migration retry failed: %v", err)
 	}

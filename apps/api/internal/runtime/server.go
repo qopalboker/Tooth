@@ -17,7 +17,9 @@ import (
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/config"
 	"bita.invalid/clinic/api/internal/media"
+	"bita.invalid/clinic/api/internal/notifications"
 	"bita.invalid/clinic/api/internal/platform"
+	"bita.invalid/clinic/api/internal/sms"
 	"bita.invalid/clinic/api/internal/transport"
 )
 
@@ -55,6 +57,7 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 	}
 	var handler http.Handler
 	var checkout *booking.Checkout
+	var smsWorker *notifications.Worker
 	switch component {
 	case config.API:
 		router := transport.API(check)
@@ -65,6 +68,14 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		handler = router
 	case config.Worker:
 		handler = transport.Worker(check)
+		if os.Getenv("BITA_ENABLE_LIVE_EVENT_SMS") == "true" {
+			client := sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), Sender: os.Getenv("BITA_KAVENEGAR_SENDER")}
+			if services == nil || client.Key == "" || client.Sender == "" ||
+				cfg.Environment == "test" || os.Getenv("BITA_TEST_OTP") != "" {
+				return fmt.Errorf("live event SMS requires platform services, Kavenegar secrets and a non-fixture environment")
+			}
+			smsWorker = notifications.NewWorker(services.DB, client)
+		}
 		if services != nil {
 			schedule, err := calendar.New(services.DB, nil)
 			if err != nil {
@@ -99,6 +110,11 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		jobs.Go(func() {
 			checkout.Run(workerCtx, logger)
 		})
+		if smsWorker != nil {
+			jobs.Go(func() {
+				smsWorker.Run(workerCtx, logger)
+			})
+		}
 		defer func() {
 			cancel()
 			jobs.Wait()

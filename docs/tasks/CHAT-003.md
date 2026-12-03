@@ -28,3 +28,7 @@ WebSocket auth، پیام پایدار پیش از انتشار، deduplication�
 - `go test -mod=readonly -count=1 ./...` و نسخه همراه `-tags foundationdev`، gofmt، `go mod verify`، vet، Staticcheck 0.8.2 و `go build -mod=readonly ./cmd/...` پاس شدند. `bash scripts/ci.sh frontend`، اعتبارسنجی JSON Schema و `git diff --check` پاس شدند. `python3 harness/smoke/phase_04_browser.py --locale <en/fa> --chromium <chromium> --site-origin <site> --staff-origin <staff>` در هر دو زبان، روی سرویس‌های loopback و proxy عبوردهنده WebSocket پاس شد. مرورگر تخصیص مسئول، ارسال از مسیر WebSocket در دو پنل و بازیابی یک‌باره پیام پس از قطع اتصال را نشان داد. `bita-db prepare`، `bita-db up` و `bita-db status` روی پایگاه ساختگی به نسخه ۱۲ و صفر Migration در replay رسیدند.
 - مسیر `requests` رویداد وضعیت را به بیمار مالک و کارکنان مجاز می‌رساند. تولید رویداد واقعی تقویم و درخواست‌ها به فاز ۵ وابسته است. انتشار رویداد PostgreSQL دوره‌ای است و آزمون بار در این کارت انجام نشد.
 - Commit محلی در [Gate فاز ۴](../../harness/phase-gates/PHASE-04-REPORT.md) ثبت می‌شود. کارت بعدی CHAT-005 است.
+
+## تکمیل یادآوری بیمار در NOTIF-001
+
+طبق OD-30، اولین پیام خوانده‌نشده کارکنان برای هر گفتگو یک دوره یادآوری می‌سازد. خواندن کامل از REST یا WebSocket و از هر نشست، دوره و پیامک باقیمانده را از همان نشانگر حساب می‌بندد. موعد ۲۰ و ۶۰ دقیقه‌ای در Worker پردازش می‌شود. [قرارداد API](../API_V1_CONTRACT_FA.md#قرارداد-داخلی-پیامک-بیمار-od-30) · [شواهد NOTIF-001](NOTIF-001.md)

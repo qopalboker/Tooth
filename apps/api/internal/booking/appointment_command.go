@@ -9,6 +9,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/notifications"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -108,6 +109,11 @@ func (s *Checkout) ApplyAppointmentAction(ctx context.Context, realm, session, k
 	if err := emitAppointmentRequest(ctx, tx, owner, result, requestType); err != nil {
 		return AppointmentResult{}, err
 	}
+	if realm == "staff" {
+		if err := queueAppointmentDecision(ctx, tx, owner, cmd, result); err != nil {
+			return AppointmentResult{}, err
+		}
+	}
 	return result, tx.Commit()
 }
 
@@ -183,7 +189,55 @@ func emitAppointmentRequest(ctx context.Context, tx *sql.Tx, owner string, resul
 			jsonb_strip_nulls(jsonb_build_object('patient_id',$1::uuid,'request_id',$2::uuid,
 				'status',$3::text,'version',$4::bigint,'request_type',NULLIF($5::text,''))))`,
 		owner, result.ID, result.Status, result.Version, requestType)
-	return err
+	if err != nil {
+		return err
+	}
+	switch requestType {
+	case "booking":
+		return notifications.QueueAppointmentEvent(ctx, tx, owner, result.ID, result.Version, "booking_registered")
+	case "reschedule":
+		return notifications.QueueAppointmentEvent(ctx, tx, owner, result.ID, result.Version, "reschedule_pending")
+	default:
+		return nil
+	}
+}
+
+func queueAppointmentDecision(ctx context.Context, tx *sql.Tx, owner string, cmd appointmentCommand, result AppointmentResult) error {
+	var kind string
+	switch cmd.target {
+	case "booking":
+		switch {
+		case result.Status == "cancelled":
+			kind = "booking_rejected"
+		case cmd.Action == "reject_booking":
+			kind = "time_changed"
+		default:
+			kind = "booking_confirmed"
+		}
+	case "manual":
+		kind = "booking_confirmed"
+	case "appointment":
+		kind = "time_changed"
+		if result.Status == "cancelled" {
+			kind = "appointment_cancelled"
+		}
+	case "change":
+		var changeKind string
+		if err := tx.QueryRowContext(ctx, `SELECT kind FROM appointment_changes WHERE id=$1`, result.ID).Scan(&changeKind); err != nil {
+			return err
+		}
+		switch {
+		case changeKind == "cancel" && result.Status == "approved":
+			kind = "appointment_cancelled"
+		case changeKind == "cancel":
+			kind = "cancellation_rejected"
+		case result.Status == "approved":
+			kind = "time_changed"
+		default:
+			kind = "reschedule_rejected"
+		}
+	}
+	return notifications.QueueAppointmentEvent(ctx, tx, owner, result.ID, result.Version, kind)
 }
 
 func (s *Checkout) currentClaim(ctx context.Context, tx *sql.Tx, id, owner string, bookingRequest bool) (claim, error) {

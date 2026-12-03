@@ -13,6 +13,7 @@ import (
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/notifications"
 	"bita.invalid/clinic/api/internal/payments"
 )
 
@@ -73,7 +74,7 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	date := time.Now().In(tehran).AddDate(0, 0, 1)
+	date := time.Now().In(tehran).AddDate(0, 0, 2)
 	_, err = schedule.Save(ctx, admin, "appointment-change-schedule", calendar.Update{
 		Version: 1, DefaultDurationMinutes: 60, Rules: []calendar.Rule{},
 		Exceptions: []calendar.Exception{{Date: date.Format(time.DateOnly), Windows: []calendar.Window{{Start: "09:00", End: "18:00"}}}},
@@ -114,6 +115,7 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 			payment := readTestJSON[booking.Request](t, patient.do("POST", path+"/payment-attempts", "{}", key, headers, 200))
 			patient.do("GET", "/patient/payment-attempts/"+payment.Payment.ID+"/redirect", "", "", headers, 303)
 			fake.pay("12001")
+			patient.do("GET", "/patient/payments/zibal/callback?trackId=12001", "", "", headers, 303)
 			patient.do("GET", "/patient/payments/zibal/callback?trackId=12001", "", "", headers, 303)
 			result = readTestJSON[booking.Request](t, patient.do("GET", path, "", "", headers, 200))
 		}
@@ -161,6 +163,28 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	if book.Status != calendar.PendingReview || !book.Paid {
 		t.Fatalf("paid booking was not ready for staff review: %+v", book)
 	}
+	sms := &testSMS{accepted: map[int64]time.Time{}}
+	smsWorker := notifications.NewWorker(db, sms)
+	flushSMS := func(now time.Time) {
+		t.Helper()
+		sms.now = now
+		drainTestSMS(t, smsWorker, now)
+	}
+	flushSMS(time.Now())
+	if len(sms.messages) != 1 || !containsSMS(sms.messages, "ثبت درخواست به معنی تأیید نوبت نیست") {
+		t.Fatal("verified payment should send exactly one pending booking SMS")
+	}
+	reminderDue := func(id string, status string) time.Time {
+		t.Helper()
+		var due time.Time
+		var count int
+		err := db.QueryRowContext(ctx, `SELECT COALESCE(min(due_at),'epoch'),count(*) FROM patient_sms_jobs
+			WHERE appointment_id=$1 AND state=$2`, id, status).Scan(&due, &count)
+		if err != nil || count != 1 {
+			t.Fatalf("expected one %s reminder, got %d: %v", status, count, err)
+		}
+		return due
+	}
 	path := "/staff/appointment-requests/" + book.ID + "/decisions"
 	post(staff, nil, path, map[string]any{"action": "approve", "version": book.Version}, "unauthenticated-approval", 401)
 	for _, headers := range []map[string]string{doctorHeaders, assistantHeaders, secretaryHeaders, adminHeaders} {
@@ -202,6 +226,14 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	}
 	post(staff, doctorHeaders, path, input, savedKey, 200)
 	assertSlot(book.ID, 9, calendar.Confirmed)
+	flushSMS(time.Now())
+	if len(sms.messages) != 2 || !containsSMS(sms.messages, "نوبت شما تأیید شد") {
+		t.Fatal("concurrent approval and replay should add exactly one confirmation")
+	}
+	originalDue := reminderDue(book.ID, "pending")
+	if !originalDue.Equal(current(book.ID).StartsAt.Add(-24 * time.Hour)) {
+		t.Fatal("appointment reminder is not scheduled 24 hours before the visit")
+	}
 	patient.do("GET", "/patient/appointments/"+book.ID+"/slots?from="+date.Format(time.DateOnly)+
 		"&to="+date.AddDate(0, 0, 1).Format(time.DateOnly), "", "", other, 404)
 	ownerEvents := readTestJSON[chat.EventPage](t, patient.do("GET", "/patient/sync?topic=requests&cursor="+ownerFeed.Cursor, "", "", owner, 200))
@@ -214,6 +246,9 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 
 	first := change(book.ID, "first-time-change", 10, 200)
 	assertSlot(book.ID, 10, calendar.PendingReview)
+	if !reminderDue(book.ID, "cancelled").Equal(originalDue) {
+		t.Fatal("pending reschedule left the old reminder active")
+	}
 	manual(10, "new-time-must-remain-held", 409)
 	if result := post(staff, assistantHeaders, "/staff/appointment-changes/"+first.ID+"/decisions",
 		map[string]any{"version": first.Version, "action": "reject"}, "reject-original-is-free", 200); result.Status != "rejected" {
@@ -241,6 +276,22 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	post(staff, secretaryHeaders, "/staff/appointment-changes/"+replacement.ID+"/decisions",
 		map[string]any{"version": replacement.Version, "action": "approve"}, "approve-new-patient-slot", 200)
 	assertSlot(book.ID, 12, calendar.Confirmed)
+	newDue := reminderDue(book.ID, "pending")
+	if !newDue.Equal(current(book.ID).StartsAt.Add(-24*time.Hour)) || !newDue.After(originalDue) {
+		t.Fatal("rescheduled appointment did not get a new reminder deadline")
+	}
+	// Check this visit directly because the other patient's manual appointment
+	// has an earlier deadline.
+	flushSMS(newDue.Add(-time.Millisecond))
+	var state string
+	if err := db.QueryRowContext(ctx, `SELECT state FROM patient_sms_jobs
+		WHERE appointment_id=$1 AND due_at=$2`, book.ID, newDue).Scan(&state); err != nil || state != "pending" {
+		t.Fatalf("new reminder dispatched too early: %s, %v", state, err)
+	}
+	flushSMS(newDue)
+	if !reminderDue(book.ID, "accepted").Equal(newDue) {
+		t.Fatal("rescheduled reminder was not dispatched at its deadline")
+	}
 
 	third := change(book.ID, "third-time-change", 13, 200)
 	manual(12, "second-original-slot-occupied", 200)
@@ -379,6 +430,12 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatalf("manual late cancellation was not visible: %+v", late)
 	}
 	assertSlot(book.ID, 13, calendar.Cancelled)
+	flushSMS(time.Now())
+	for _, statusText := range []string{"تغییر کرد و زمان جدید تأیید شد", "تغییر زمان شما تأیید نشد", "درخواست لغو نوبت شما رد شد", "نوبت شما لغو شد"} {
+		if !containsSMS(sms.messages, statusText) {
+			t.Fatalf("missing appointment status SMS %q", statusText)
+		}
+	}
 
 	booklet := createBooking(other, 15, true, "second-booking-booklet")
 	post(staff, secretaryHeaders, "/staff/appointment-requests/"+booklet.ID+"/decisions",

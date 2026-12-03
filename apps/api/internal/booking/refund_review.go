@@ -9,6 +9,7 @@ import (
 
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/notifications"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -160,6 +161,15 @@ func (s *Checkout) DecideRefund(ctx context.Context, realm, session, id, key str
 	}
 	if err := emitAppointmentChange(ctx, tx, owner, AppointmentResult{item.requestID, status, result.Version}); err != nil {
 		return Refund{}, err
+	}
+	if status == "rejected" && reason == refundAttends {
+		kind := "booking_confirmed"
+		if input.Slot != nil && !input.Slot.Equal(item.original) {
+			kind = "time_changed"
+		}
+		if err := notifications.QueueAppointmentEvent(ctx, tx, owner, id, result.Version, kind); err != nil {
+			return Refund{}, err
+		}
 	}
 	return result, tx.Commit()
 }

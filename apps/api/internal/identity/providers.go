@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 )
 
@@ -18,26 +16,6 @@ type SMS interface {
 
 type Captcha interface {
 	Verify(context.Context, string) error
-}
-
-type Kavenegar struct {
-	Key      string
-	Template string
-}
-
-func (k Kavenegar) Send(ctx context.Context, mobile, code string) error {
-	if k.Key == "" || k.Template == "" {
-		return ErrUpstream
-	}
-	endpoint := "https://api.kavenegar.com/v1/" + url.PathEscape(k.Key) + "/verify/lookup.json"
-	form := url.Values{"receptor": {mobile}, "token": {code}, "template": {k.Template}}
-	var response struct {
-		Return struct{ Status int } `json:"return"`
-	}
-	if err := providerPost(ctx, endpoint, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()), &response); err != nil || response.Return.Status != 200 {
-		return ErrUpstream
-	}
-	return nil
 }
 
 type ArCaptcha struct {

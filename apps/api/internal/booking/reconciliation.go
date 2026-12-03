@@ -197,10 +197,13 @@ func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID stri
 	_, err := tx.ExecContext(ctx, `WITH owned AS (
 		SELECT r.id FROM appointment_requests r JOIN booking_attempts b ON b.id=r.booking_attempt_id WHERE b.patient_id=$1
 		UNION SELECT id FROM appointments WHERE patient_id=$1
+	), active AS (
+	SELECT c.id,c.status FROM calendar_claims c JOIN owned ON c.id=owned.id
+		WHERE c.status IN ('payment_hold','pending_review','confirmed')
 	), cancelled AS (
-		UPDATE calendar_claims c SET status='cancelled',expires_at=NULL FROM owned
-		WHERE c.id=owned.id AND c.status IN ('payment_hold','pending_review','confirmed')
-		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) RETURNING c.id
+	UPDATE calendar_claims c SET status='cancelled',expires_at=NULL FROM active
+		WHERE c.id=active.id AND c.status=active.status
+		AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp()) RETURNING c.id,active.status AS old_status
 	), booking_updates AS (
 		UPDATE appointment_requests r SET version=version+1,decision_reason='account_blocked'
 		FROM cancelled c WHERE r.id=c.id
@@ -223,6 +226,11 @@ func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID stri
 			review_version=review_version+1
 		FROM appointment_changes x JOIN cancelled c ON c.id=x.appointment_id
 		WHERE f.replacement_change_id=x.id
+	), sms_jobs AS (
+	INSERT INTO patient_sms_jobs(dedupe_key,patient_id,kind)
+	SELECT 'appointment-block-cancelled:'||gen_random_uuid(),$1::uuid,
+		CASE WHEN a.id IS NULL THEN 'booking_cancelled' ELSE 'appointment_cancelled' END
+	FROM cancelled c LEFT JOIN appointments a ON a.id=c.id WHERE c.old_status <> 'payment_hold'
 	)
 	INSERT INTO outbox_events(dedupe_key,kind,payload)
 	SELECT 'appointment_request.changed:'||gen_random_uuid()::text,'appointment_request.changed',

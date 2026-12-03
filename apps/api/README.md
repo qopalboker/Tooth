@@ -13,3 +13,20 @@ Go API و Worker در این ماژول قرار می‌گیرند. هر process
 در API و Worker مقدار یکسان `BITA_PAYMENT_SETTINGS_KEY` را از Secret محیط تأمین کنید. قالب کلید ۳۲ بایت با نمایش hex است. آدرس بیمار برای Callback زیبال باید HTTPS باشد. Compose پیش‌فرض محلی با HTTP برای اجرای برنامه و آزمون‌های داخلی است.
 
 پس از migration نسخه ۲۶، در **Settings → Payment Gateway Settings** با حساب Superadmin مقدار Sandbox برابر `zibal` را ثبت و درگاه را فعال کنید. این گام روی محیط آزمایشی که برای درگاه پیکربندی شده انجام می‌شود. در نصب تازه یا پس از ارتقا، تا ثبت و فعال‌سازی، پرداخت تازه در حالت بسته است. غیرفعال‌کردن درگاه پرداخت تازه را متوقف می‌کند. پیگیری TrackIdهای قبلی تا وقتی Merchant معتبر باقی بماند ادامه دارد. Production قفل است. قرارداد API در [راهنمای API](../../docs/API_V1_CONTRACT_FA.md#rest--تقویم-نوبت-و-پرداخت) آمده است.
+
+## Kavenegar SMS
+
+The API uses the existing `BITA_ENABLE_LIVE_IDENTITY_PROVIDERS` switch and
+`BITA_KAVENEGAR_TEMPLATE` for OTP. The Worker dispatches event SMS only when
+`BITA_ENABLE_LIVE_EVENT_SMS=true` and both `BITA_KAVENEGAR_API_KEY` and
+`BITA_KAVENEGAR_SENDER` are supplied. Inject provider configuration through
+Backend/Worker environment secrets. The synthetic Compose stack runs offline.
+Real SMS to user numbers requires separate owner approval.
+
+Use a Kavenegar service line and a plan supporting duplicate suppression with
+`localid`. Leave provider-side automatic resend disabled to preserve BITA's
+two-message cap. The Worker retries unconfirmed requests at one, two, four and
+eight minute intervals with the same `localid`. Inspect the count of
+`patient_sms_jobs` in state `failed` and the age of due pending jobs for
+operational monitoring. Provider acceptance records when the provider queued
+the message. [Kavenegar duplicate suppression](https://kavenegar.com/webservice-solutions.html)

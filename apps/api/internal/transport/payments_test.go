@@ -14,6 +14,7 @@ import (
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/chat"
 	"bita.invalid/clinic/api/internal/identity"
+	"bita.invalid/clinic/api/internal/notifications"
 	"bita.invalid/clinic/api/internal/payments"
 )
 
@@ -180,6 +181,11 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 	a := reserve(owner, first)
 	if a.Status != calendar.PaymentHold || a.HoldUntil == nil || time.Until(*a.HoldUntil) < 14*time.Minute {
 		t.Fatalf("missing new 15-minute hold: %+v", a)
+	}
+	var beforeVerify int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM patient_sms_jobs WHERE patient_id=$1`, ownerID).
+		Scan(&beforeVerify); err != nil || beforeVerify != 0 {
+		t.Fatalf("reserved or initiated payment scheduled SMS before Verify: jobs=%d, err=%v", beforeVerify, err)
 	}
 	if dup := reserve(owner, first); dup.ID != a.ID || !dup.HoldUntil.Equal(*a.HoldUntil) {
 		t.Fatalf("refresh extended or duplicated the hold: %+v", dup)
@@ -454,4 +460,17 @@ func TestAppointmentPaymentLifecycle(t *testing.T) {
 		t.Fatalf("refund completion changed the booking or stayed hidden from the patient: %+v", disposed)
 	}
 
+	staff.do("PUT", "/staff/patients/"+ownerID+"/block-state", `{"blocked":false,"version":2}`, "unblock-sms-rejection-fixture", adminHeaders, 200)
+	exec(`UPDATE patients SET locale='en' WHERE id=$1`, ownerID)
+	toDecline := reserve(owner, summary(owner, eligibility(owner, 14), 16, true))
+	staff.do("POST", "/staff/appointment-requests/"+toDecline.ID+"/decisions", fmt.Sprintf(
+		`{"version":%d,"action":"reject_booking","reason":"doctor_cancelled"}`, toDecline.Version), "decline-booking-sms", helperHeaders, 200)
+	now := time.Now()
+	sms := &testSMS{now: now, accepted: map[int64]time.Time{}}
+	drainTestSMS(t, notifications.NewWorker(db, sms), now)
+	for _, statusText := range []string{"Your booking request was declined and cancelled.", "Your booking request was cancelled.", "درخواست رزرو شما لغو شد."} {
+		if !containsSMS(sms.messages, statusText) {
+			t.Fatalf("missing booking status SMS %q", statusText)
+		}
+	}
 }

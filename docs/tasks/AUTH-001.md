@@ -29,3 +29,7 @@ OTP صحیح/غلط/منقضی/تکراری، resend و rate limit، کپچای 
 - قرارداد Adapterها بر اساس [SDK کاوه‌نگار](https://github.com/kavenegar/kavenegar-go/blob/master/verify_lookup.go) و [SDK آرکپچا](https://github.com/arcaptcha/Arcaptcha.CSharp) بررسی شد.
 - Commit مستقل با شناسه AUTH-001 در Gate فاز ثبت می‌شود.
 - وضعیت نهایی Done
+
+## تکمیل آداپتور پیامک در NOTIF-001
+
+طبق OD-30، جریان‌های ورود عادی و لندینگ از آداپتور Kavenegar مشترک با Worker استفاده می‌کنند. قالب `verify/lookup` برای OTP اختصاصی است و قرارداد درخواست، تلاش مجدد و تأیید OTP همان قرارداد AUTH-001 است. [قرارداد API](../API_V1_CONTRACT_FA.md#قرارداد-داخلی-پیامک-بیمار-od-30) · [شواهد NOTIF-001](NOTIF-001.md)

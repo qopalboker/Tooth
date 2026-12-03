@@ -13,6 +13,7 @@ import (
 	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/payments"
 	"bita.invalid/clinic/api/internal/platform"
+	"bita.invalid/clinic/api/internal/sms"
 	"bita.invalid/clinic/api/internal/transport"
 	"github.com/go-chi/chi/v5"
 )
@@ -49,13 +50,13 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 		service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
 		options.ConsultationDrafts = true
 	} else {
-		var sms identity.Kavenegar
+		var smsClient sms.Kavenegar
 		var captcha identity.ArCaptcha
 		if os.Getenv("BITA_ENABLE_LIVE_IDENTITY_PROVIDERS") == "true" {
-			sms = identity.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), Template: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
+			smsClient = sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), OTPTemplate: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
 			captcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
 		}
-		service = identity.New(services.DB, services.Redis, secret, sms, captcha)
+		service = identity.New(services.DB, services.Redis, secret, smsClient, captcha)
 	}
 	options.Chat = chat.New(services.DB, service)
 	options.Media = media.New(services.DB, service, services.S3, services.Bucket())

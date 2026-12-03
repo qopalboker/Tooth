@@ -3,9 +3,9 @@
 - تاریخ ۳ دسامبر ۲۰۲۶
 - شاخه محلی `phase/05-calendar-payments` از `a9f3111`، آخرین Commit تأییدشده فاز ۴
 - وضعیت **Pending Owner Approval**
-- مبنا [Gate مصوب فاز ۴](PHASE-04-REPORT.md)، [مرجع رسمی ۱.۲](../../reference/PRODUCT_REFERENCE_v1.2.md)، [مکمل جاری](../../docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.2.md) و [OD-27 در رجیستر مالک](../../docs/OPEN_DECISIONS_FA.md#od-27--سیاست-نهایی-درگاه-نگهداری-ظرفیت-و-پرداخت-دیرهنگام)
+- مبنا [Gate مصوب فاز ۴](PHASE-04-REPORT.md)، [مرجع رسمی ۱.۲](../../reference/PRODUCT_REFERENCE_v1.2.md)، [مکمل جاری](../../docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.2.md) و [رجیستر تصمیم‌های مالک](../../docs/OPEN_DECISIONS_FA.md)
 
-## نتیجه اجرای OD-29 و وضعیت جاری
+## نتیجه اجرای OD-29 و OD-30 و وضعیت جاری
 
 | مورد | وضعیت | نتیجه |
 |---|---|---|
@@ -13,7 +13,20 @@
 | [PAY-003](../../docs/tasks/PAY-003.md) | **Done** | `205cb8d` پنل Superadmin، رمزنگاری Merchant هر محیط، Audit و کنترل سمت سرور پیش از هر تماس را تحویل داد. موجود بودن Merchant از API قابل مشاهده است. Production فقط با تأیید جداگانه مالک قابل فعال‌سازی است. |
 | [PAY-002](../../docs/tasks/PAY-002.md) | **Done** | `53f1bab` پذیرش واقعی Sandbox را ثبت کرد. گردش عودت OD-28 و پیش‌نیازهای APT-005 و SET-002 تکمیل‌اند. |
 | [PAY-001](../../docs/tasks/PAY-001.md) و APT-001 تا APT-005 | **Done** | مهلت‌ها و صف کارکنان طبق OD-25، OD-26 و OD-27 و مجوز نوبت طبق OD-28 بررسی شدند. APT-001 تا APT-003 تغییری ندارند. |
-| [NOTIF-001](../../docs/tasks/NOTIF-001.md) | **Blocked** | تصمیم OD-10 برای کانال اعلان نتیجه و زمان یادآوری بیمار باز است. اعلان‌های کارکنان برای هر سه نوع درخواست تحویل شده‌اند. |
+| [OD-30](../../docs/OPEN_DECISIONS_FA.md#od-30--ارائهدهنده-واحد-پیامک-و-زمانبندی-اعلانهای-بیمار) | ثبت‌شده | OD-10 بسته شد. سیاست پیامک نوبت، یادآوری ۲۴ ساعت و یادآوری خوانده‌نشده ۲۰/۶۰ دقیقه تعیین شد. |
+| [NOTIF-001](../../docs/tasks/NOTIF-001.md) | **Done** | آداپتور مشترک، قالب‌های مستقل OTP و پیامک رویدادی، صف مانای PostgreSQL، زمان‌بندی و خواندن از هر نشست تحویل شدند. آزمون پیامک با Mock انجام شد. اعلان‌های کارکنان و جریان لحظه‌ای پنل‌ها طبق سیاست قبلی برقرارند. |
+
+### شواهد OD-30
+
+| آزمون | نتیجه |
+|---|---|
+| `TestUnreadChatSMS` | پاس با PostgreSQL و Redis موقت. پیام بیمار دوره نمی‌سازد. موعدهای ۲۰ و ۶۰ دقیقه، خواندن جزئی و کامل از نشست دوم، لغو هر دو موعد، تجمیع چند پیام، ایجاد دوره بعدی، رقابت هشت Worker، پاسخ گمشده پس از پذیرش و توقف پس از پنج تلاش ناموفق آزموده شدند. |
+| `TestAppointmentChangesAndCancellation` و `TestAppointmentPaymentLifecycle` | پاس. قبل از Verify پیامک ثبت رزرو وجود ندارد. Verify و Callback تکراری یک پیامک وضعیت در انتظار تأیید می‌سازند. تأیید هم‌زمان، رزرو دفترچه‌دار، رد، تغییر، لغو، مسدودی، و یادآوری ۲۴ ساعت قبل با لغو موعد قبلی پوشش داده شدند. |
+| `TestKavenegarOTPAndEventRequests` و `TestKavenegarErrorsRedacted` | پاس با HTTP ساختگی. فرم‌های درخواست جدا، شناسه ثابت، زمان پذیرش، پاسخ نامعتبر، timeout، خطای سرویس و محرمانگی خطا بررسی شدند. |
+| `TestPatientSMSMigrationUpgrade` | پاس از migration ۲۶ به ۲۷ روی داده ساختگی. سه نوبت حفظ شدند. فقط نوبت تأییدشده با موعد ۲۴ ساعته در آینده یادآوری گرفت. اجرای دوباره صفر migration داشت. |
+| کنترل‌های Backend و Frontend | `bash scripts/ci.sh backend`، آزمون Go با `-race -tags foundationdev`، Build فرمان‌های Go، lint، typecheck، تست رابط و build هر دو رابط پاس شدند. دستورها و نتایج در [گزارش کارت](../../docs/tasks/NOTIF-001.md#شواهد-آزمون) ثبت شدند. |
+
+بازآزمایی تحویل روی گوشی و تماس واقعی با Kavenegar پس از مجوز جداگانه مالک انجام می‌شود. حساب عملیاتی باید خط خدماتی با قابلیت جلوگیری از تکرار `localid` داشته باشد. [راهنمای Backend](../../apps/api/README.md#kavenegar-sms)
 
 ### شواهد واقعی Zibal Sandbox
 
@@ -38,7 +51,7 @@ OD-29 تماس با آدرس HTTPS رسمی مشترک را برای Merchant ع
 | `npm run lint`، `npm run typecheck`، `npm test`، `npm run build` و Chromium 158 | پاس. در build واقعی Next.js با API ساختگی، رابط فارسی/انگلیسی در عرض ۳۲۰ پیکسل، عدم نمایش برای نقش فاقد مجوز، قفل Production و پاک شدن فیلدهای Merchant پس از ذخیره بررسی شدند. |
 
 - نصب تازه و ارتقا با درگاه غیرفعال شروع می‌شود. در محیط آزمایشی پیکربندی‌شده، API و Worker به کلید مشترک Secret و Callback بیمار به HTTPS نیاز دارند. فعال‌سازی با ثبت Merchant عمومی Sandbox در پنل Superadmin انجام می‌شود. [راهنمای Backend](../../apps/api/README.md#zibal-sandbox)
-- **Blocked** — تصمیم OD-10 برای NOTIF-001. CI میزبانی‌شده و Branch Protection در INF-003 پیش‌شرط اولین Merge هستند.
+- **پیش‌شرط Merge** — CI میزبانی‌شده و Branch Protection در INF-003.
 - **Deferred** — Jibit طبق OD-27، و Production تا مجوز جداگانه مالک. تماس Production در این فاز انجام نشد.
 - **Pending Owner Approval** — Push و Merge انجام نشدند. فاز ۶ در Backlog است.
 
