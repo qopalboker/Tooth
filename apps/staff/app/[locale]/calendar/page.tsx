@@ -8,7 +8,9 @@ type Entry = {
   starts_at: string;
   ends_at: string;
   status: "confirmed" | "pending_review";
+  patient_name?: string;
 };
+type CalendarPage = { items: Entry[]; next_after?: string };
 const views = ["day", "week", "month", "list"] as const;
 const todayInTehran = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tehran" });
 const persianDay = new Intl.DateTimeFormat("en-u-ca-persian", { timeZone: "UTC", day: "numeric" });
@@ -31,7 +33,7 @@ function parseDate(value: string) {
 
 export default async function Calendar({ params, searchParams }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ date?: string; view?: string }>;
+  searchParams: Promise<{ date?: string; view?: string; q?: string; status?: string; after?: string }>;
 }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
@@ -55,7 +57,18 @@ export default async function Calendar({ params, searchParams }: {
   const days: Date[] = [];
   for (let day = from; day < to; day = addDays(day, 1)) days.push(day);
 
-  const { data } = await readStaffAPI<Entry[]>(locale, `/staff/calendar?from=${dateKey(from)}&to=${dateKey(to)}`);
+  const search = view === "list" && typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
+  const status = view === "list" && (query.status === "confirmed" || query.status === "pending_review") ? query.status : "";
+  const after = typeof query.after === "string" && /^[a-f0-9-]{36}$/.test(query.after) ? query.after : "";
+  const paramsForRange = { from: dateKey(from), to: dateKey(to) };
+  const period = view === "week" || view === "month";
+  const result = period
+    ? await readStaffAPI<Entry[]>(locale, `/staff/calendar?${new URLSearchParams(paramsForRange)}`)
+    : await readStaffAPI<CalendarPage>(locale, `/staff/calendar/entries?${new URLSearchParams({
+      ...paramsForRange, q: search, status, after,
+    })}`);
+  const page = result.data && !Array.isArray(result.data) ? result.data : null;
+  const data = page?.items ?? (Array.isArray(result.data) ? result.data : null);
   const dayLabel = new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", {
     calendar: "persian", timeZone: "UTC", weekday: "short", day: "numeric", month: "short",
   });
@@ -69,9 +82,11 @@ export default async function Calendar({ params, searchParams }: {
     entries.push(entry);
     dayEntries.set(key, entries);
   }
-  const period = view === "week" || view === "month";
   const visibleDays = view === "list" ? days.filter((day) => dayEntries.has(dateKey(day))) : days;
-  const go = (date: Date) => `/${locale}/calendar?view=${view}&date=${dateKey(date)}`;
+  const go = (date: Date, cursor = "") => `/${locale}/calendar?${new URLSearchParams({
+    view, date: dateKey(date), ...(search ? { q: search } : {}), ...(status ? { status } : {}),
+    ...(cursor ? { after: cursor } : {}),
+  })}`;
 
   return <StaffScreen locale={locale} account={account} tab="requests">
     <h2 className="text-xl font-semibold">{fa ? "تقویم نوبت‌های مراجعه" : "Appointment calendar"}</h2>
@@ -88,6 +103,23 @@ export default async function Calendar({ params, searchParams }: {
       </label>
       <button className="control focus-ring" type="submit">{fa ? "نمایش" : "Show"}</button>
     </form>
+    {view === "list" && <form className="flex flex-wrap items-end gap-3" action={`/${locale}/calendar`} role="search">
+      <input type="hidden" name="view" value="list" />
+      <input type="hidden" name="date" value={dateKey(anchor)} />
+      <label className="grid min-w-0 gap-1">
+        {fa ? "نام بیمار" : "Patient name"}
+        <input className="control focus-ring min-w-0" name="q" type="search" defaultValue={search} maxLength={120} />
+      </label>
+      <label className="grid gap-1">
+        {fa ? "وضعیت نوبت" : "Appointment status"}
+        <select className="control focus-ring" name="status" defaultValue={status}>
+          <option value="">{fa ? "همه وضعیت‌ها" : "All statuses"}</option>
+          <option value="confirmed">{fa ? "تأییدشده" : "Confirmed"}</option>
+          <option value="pending_review">{fa ? "در انتظار بررسی" : "Awaiting review"}</option>
+        </select>
+      </label>
+      <button className="control focus-ring">{fa ? "جست‌وجو" : "Search"}</button>
+    </form>}
     <nav className="flex flex-wrap gap-3" aria-label={fa ? "بازه تقویم" : "Calendar period"}>
       <a className="control focus-ring" href={go(addDays(from, view === "month" ? -1 : -counts[view]))}>
         {fa ? "بازه قبل" : "Previous period"}
@@ -106,6 +138,7 @@ export default async function Calendar({ params, searchParams }: {
           <h3 className="font-semibold"><time dateTime={dateKey(day)}>{dayLabel.format(day)}</time></h3>
           <ul className="grid gap-2">
             {entries.map((entry) => <li key={entry.id}>
+              {entry.patient_name && <p className="break-words font-medium"><bdi>{entry.patient_name}</bdi></p>}
               <time dateTime={entry.starts_at}>{hour.format(new Date(entry.starts_at))}</time>
               {" – "}<time dateTime={entry.ends_at}>{hour.format(new Date(entry.ends_at))}</time>
               <p>{entry.status === "confirmed" ? (fa ? "تأییدشده" : "Confirmed") : (fa ? "در انتظار بررسی" : "Pending review")}</p>
@@ -114,5 +147,8 @@ export default async function Calendar({ params, searchParams }: {
         </section>;
       })}
     </div>}
+    {page?.next_after && <a className="focus-ring justify-self-start underline" href={go(anchor, page.next_after)}>
+      {fa ? "نتایج بعدی" : "Next results"}
+    </a>}
   </StaffScreen>;
 }

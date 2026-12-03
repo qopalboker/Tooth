@@ -163,6 +163,16 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 	if book.Status != calendar.PendingReview || !book.Paid {
 		t.Fatalf("paid booking was not ready for staff review: %+v", book)
 	}
+	calendarEntries := "/staff/calendar/entries?from=" + date.Format(time.DateOnly) + "&to=" + date.AddDate(0, 0, 1).Format(time.DateOnly)
+	filteredDay := readTestJSON[calendar.CalendarPage](t, staff.do("GET", calendarEntries+"&status=pending_review", "", "", secretaryHeaders, 200))
+	if len(filteredDay.Items) != 1 || filteredDay.Items[0].ID != book.ID || filteredDay.Items[0].PatientName == "" {
+		t.Fatal("calendar did not include permitted patient information for the booking request")
+	}
+	noMatches := readTestJSON[calendar.CalendarPage](t, staff.do("GET", calendarEntries+"&q=not-a-fixture-name", "", "", secretaryHeaders, 200))
+	if len(noMatches.Items) != 0 {
+		t.Fatal("calendar did not filter the search on the server")
+	}
+	staff.do("GET", calendarEntries, "", "", adminHeaders, 403)
 	sms := &testSMS{accepted: map[int64]time.Time{}}
 	smsWorker := notifications.NewWorker(db, sms)
 	flushSMS := func(now time.Time) {
