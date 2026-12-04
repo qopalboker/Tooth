@@ -55,7 +55,7 @@ func TestNoShowBrowserAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	doctor, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "browser-doctor", Password: password, Role: identity.Doctor,
 	})
 	if err != nil {

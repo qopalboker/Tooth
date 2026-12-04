@@ -38,7 +38,7 @@ type ReviewRequest struct {
 	DoctorID    string `json:"doctor_id"`
 }
 
-const staffRequestsSQL = `SELECT r.id,r.version,c.doctor_id,COALESCE(d.doctor_display_name,d.username),c.starts_at,b.deposit_toman,
+const staffRequestsSQL = `SELECT r.id,r.version,c.doctor_id,COALESCE(d.display_name,d.username),c.starts_at,b.deposit_toman,
 		concat_ws(' ',p.first_name,p.last_name) FROM appointment_requests r
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients p ON p.id=b.patient_id
 		JOIN calendar_claims c ON c.id=r.id JOIN staff_accounts d ON d.id=c.doctor_id
@@ -88,7 +88,7 @@ const patientBookingRecordSQL = `SELECT r.id,
 			THEN 'expired'
 			WHEN c.status='pending_review' AND EXISTS (SELECT 1 FROM appointments a WHERE a.booking_request_id=r.id)
 			THEN 'confirmed' ELSE c.status END,
-		COALESCE(d.doctor_display_name,''),c.starts_at,b.deposit_toman,
+		COALESCE(d.display_name,''),c.starts_at,b.deposit_toman,
 		CASE WHEN $2 THEN e.conversation_id::text ELSE '' END
 		FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id

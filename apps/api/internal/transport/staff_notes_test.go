@@ -27,7 +27,7 @@ func TestInternalNotesDoNotCrossRealms(t *testing.T) {
 	sessions := map[identity.Role]string{identity.Superadmin: adminSession}
 	for _, role := range []identity.Role{identity.Doctor, identity.Assistant, identity.Secretary} {
 		username := "test-" + string(role)
-		if _, err := service.CreateStaff(ctx, adminSession, identity.StaffAccountInput{Username: username, Password: password, Role: role}); err != nil {
+		if _, err := createActiveStaffFixture(ctx, db, service, adminSession, identity.StaffAccountInput{Username: username, Password: password, Role: role}); err != nil {
 			t.Fatal(err)
 		}
 		_, session, err := service.StaffLogin(ctx, username, password, "", "127.0.0.1")

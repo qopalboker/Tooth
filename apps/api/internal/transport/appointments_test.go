@@ -48,21 +48,21 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		return session, map[string]string{"Cookie": staffCookie + "=" + session, "X-CSRF-Token": accounts.CSRF("staff", session)}
 	}
 	admin, adminHeaders := login("schedule-admin")
-	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	doctor, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "schedule-doctor", Password: password, Role: identity.Doctor,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	doctorSession, doctorHeaders := login(doctor.Username)
-	assistant, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	assistant, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "schedule-assistant", Password: password, Role: identity.Assistant,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, assistantHeaders := login(assistant.Username)
-	secretary, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	secretary, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "schedule-secretary", Password: password, Role: identity.Secretary,
 	})
 	if err != nil {

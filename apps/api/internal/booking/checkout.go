@@ -59,7 +59,7 @@ const readRequestSQL = `SELECT r.id,
 		AND NOT EXISTS (SELECT 1 FROM refund_requests f JOIN payment_attempts fp ON fp.id=f.payment_attempt_id
 			WHERE fp.appointment_request_id=r.id AND f.review_status='replacement_pending')
 		THEN 'confirmed' ELSE c.status END,
-	r.version,COALESCE(r.decision_reason,''),c.doctor_id, COALESCE(d.doctor_display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
+	r.version,COALESCE(r.decision_reason,''),c.doctor_id, COALESCE(d.display_name,''), c.starts_at, b.deposit_toman, r.hold_expires_at
 	FROM appointment_requests r JOIN calendar_claims c ON c.id=r.id
 	JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN staff_accounts d ON d.id=c.doctor_id`
 

@@ -47,7 +47,7 @@ func TestVisitEligibilityAndBookingSummary(t *testing.T) {
 	var doctorID string
 	for _, role := range roles {
 		username := "booking-" + string(role)
-		worker, err := accounts.CreateStaff(ctx, adminSession, identity.StaffAccountInput{
+		worker, err := createActiveStaffFixture(ctx, db, accounts, adminSession, identity.StaffAccountInput{
 			Username: username, Password: password, Role: role,
 		})
 		if err != nil {

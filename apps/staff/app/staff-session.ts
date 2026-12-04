@@ -10,11 +10,15 @@ export type StaffAccount = {
   enabled: boolean;
   csrf_token: string;
   capabilities: string[];
+  profile_complete: boolean;
+  profile_required: boolean;
+  password_change_required: boolean;
 };
 
-export async function requireStaff(locale: Locale): Promise<StaffAccount> {
+export async function requireStaff(locale: Locale, allowSetup = false): Promise<StaffAccount> {
   const result = await readStaffAPI<StaffAccount>(locale, "/staff/me");
   if (!result.data) throw new Error("Staff session service unavailable");
+  if (!allowSetup && (result.data.password_change_required || result.data.profile_required)) redirect(`/${locale}/setup`);
   return result.data;
 }
 

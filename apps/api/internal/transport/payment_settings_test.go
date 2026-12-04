@@ -56,7 +56,7 @@ func TestPaymentGatewaySettings(t *testing.T) {
 	staff := identityTestClient{t, router, testStaffOrigin}
 
 	for _, role := range []identity.Role{identity.Doctor, identity.Assistant, identity.Secretary} {
-		user, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		user, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 			Username: "settings-" + string(role), Role: role, Password: password,
 		})
 		if err != nil {

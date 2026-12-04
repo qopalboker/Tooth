@@ -47,7 +47,7 @@ func TestVoiceMessageAttachments(t *testing.T) {
 		return session, map[string]string{"Cookie": staffCookie + "=" + session, "X-CSRF-Token": service.CSRF("staff", session)}
 	}
 	adminSession, admin := staffLogin("voice-admin")
-	if _, err := service.CreateStaff(ctx, adminSession, identity.StaffAccountInput{
+	if _, err := createActiveStaffFixture(ctx, db, service, adminSession, identity.StaffAccountInput{
 		Username: "voice-doctor", Password: password, Role: identity.Doctor,
 	}); err != nil {
 		t.Fatal(err)

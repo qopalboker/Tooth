@@ -13,6 +13,9 @@ func (h identityHTTP) staffRoutes(r chi.Router) {
 	r.Post("/session", h.staffLogin)
 	r.Delete("/session", h.staffLogout)
 	r.Get("/me", h.staffMe)
+	r.Get("/profile", h.staffProfile)
+	r.Put("/profile", h.saveStaffProfile)
+	r.Put("/password", h.changeStaffPassword)
 	r.Get("/accounts", h.staffAccounts)
 	r.Post("/accounts", h.createStaff)
 	r.Patch("/accounts/{id}", h.updateStaff)
@@ -46,7 +49,7 @@ func (h identityHTTP) staffLogin(w http.ResponseWriter, r *http.Request) {
 
 func (h identityHTTP) staffMe(w http.ResponseWriter, r *http.Request) {
 	session := identityCookie(r, staffCookie)
-	account, err := h.service.StaffSession(r.Context(), session)
+	account, err := h.service.StaffSetupSession(r.Context(), session)
 	if err != nil {
 		identityError(w, err)
 		return
@@ -102,7 +105,9 @@ func (h identityHTTP) createStaff(w http.ResponseWriter, r *http.Request) {
 
 func (h identityHTTP) staffAccounts(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	page, err := h.service.StaffAccounts(r.Context(), identityCookie(r, staffCookie), query.Get("q"), query.Get("after"))
+	page, err := h.service.StaffAccounts(r.Context(), identityCookie(r, staffCookie), identity.StaffAccountFilters{
+		Search: query.Get("q"), After: query.Get("after"), Role: query.Get("role"), Status: query.Get("status"), Profile: query.Get("profile"),
+	})
 	if err != nil {
 		identityError(w, err)
 		return
@@ -122,4 +127,58 @@ func (h identityHTTP) updateStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondIdentity(w, http.StatusOK, account)
+}
+
+func (h identityHTTP) staffProfile(w http.ResponseWriter, r *http.Request) {
+	profile, err := h.service.StaffProfile(r.Context(), identityCookie(r, staffCookie))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, profile)
+}
+
+func (h identityHTTP) saveStaffProfile(w http.ResponseWriter, r *http.Request) {
+	session := h.staffSetupRequest(w, r)
+	var input identity.StaffProfileInput
+	if session == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	profile, err := h.service.SaveStaffProfile(r.Context(), session, input)
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	respondIdentity(w, http.StatusOK, profile)
+}
+
+func (h identityHTTP) changeStaffPassword(w http.ResponseWriter, r *http.Request) {
+	session := h.staffSetupRequest(w, r)
+	var input struct {
+		Current string `json:"current_password"`
+		Next    string `json:"new_password"`
+	}
+	if session == "" || !readIdentityJSON(w, r, &input) {
+		return
+	}
+	replacement, err := h.service.ChangeStaffPassword(r.Context(), session, input.Current, input.Next, h.ip(r))
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	setIdentityCookie(w, staffCookie, replacement, int(identity.StaffSessionTTL.Seconds()))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h identityHTTP) staffSetupRequest(w http.ResponseWriter, r *http.Request) string {
+	session := identityCookie(r, staffCookie)
+	if !identity.ValidToken(session) {
+		identityError(w, identity.ErrUnauthenticated)
+		return ""
+	}
+	if !h.authorizeCSRF(w, r, "staff", session) {
+		return ""
+	}
+	return session
 }

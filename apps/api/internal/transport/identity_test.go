@@ -227,3 +227,14 @@ func TestPatientIdentity(t *testing.T) {
 	defaultClient := identityTestClient{t, defaultRouter, testPatientOrigin}
 	defaultClient.do("POST", "/public/consultation-drafts", `{}`, "draft-disabled-by-default", nil, 404)
 }
+
+// Most domain tests exercise staff who have already passed onboarding. Keep
+// their original profile fields, including legacy doctors without a display name.
+func createActiveStaffFixture(ctx context.Context, db *sql.DB, service *identity.Service, session string, input identity.StaffAccountInput) (identity.Staff, error) {
+	account, err := service.CreateStaff(ctx, session, input)
+	if err != nil {
+		return identity.Staff{}, err
+	}
+	_, err = db.ExecContext(ctx, `UPDATE staff_accounts SET onboarding_required=false WHERE id=$1`, account.ID)
+	return account, err
+}

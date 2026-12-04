@@ -46,14 +46,14 @@ var staffPolicy = map[Role][]Capability{
 }
 
 func (account Staff) Capabilities() []Capability {
-	if !account.Enabled {
+	if !account.Enabled || account.setupRequired() {
 		return []Capability{}
 	}
 	return slices.Clone(staffPolicy[account.Role])
 }
 
 func (account Staff) Allows(capability Capability) bool {
-	return account.Enabled && slices.Contains(staffPolicy[account.Role], capability)
+	return account.Enabled && !account.setupRequired() && slices.Contains(staffPolicy[account.Role], capability)
 }
 
 func (patient Patient) Capabilities() []Capability {

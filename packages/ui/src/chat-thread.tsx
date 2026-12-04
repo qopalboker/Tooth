@@ -9,6 +9,7 @@ type Message = {
   id: string;
   seq: number;
   sender_realm: ChatRealm;
+  sender_display_name?: string;
   body: string;
   reply_to?: string;
   created_at: string;
@@ -228,7 +229,7 @@ export function ChatThread({
         return <li key={message.id} className={message.sender_realm === realm
           ? "ms-auto max-w-[90%] rounded-lg bg-sage p-3" : "me-auto max-w-[90%] rounded-lg border p-3"}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>{message.sender_realm === "staff" ? text.byStaff : text.byPatient}</span>
+            <span><bdi>{message.sender_realm === "staff" ? (message.sender_display_name || text.byStaff) : text.byPatient}</bdi></span>
             <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(locale, {
               hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran",
             })}</time>
