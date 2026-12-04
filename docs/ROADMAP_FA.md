@@ -106,7 +106,7 @@
 | NOTIF-001 | ۵ — تقویم و پرداخت | [اعلان‌ها و یادآوری‌ها](tasks/NOTIF-001.md) | AUTH-001, CHAT-003, APT-005 | Done |
 | OPS-002 | ۶ — کیفیت و انتشار | [آماده‌سازی محیط محلی و طرح انتشار با Docker](tasks/OPS-002.md) | INF-002, CHAT-006, WEB-004, PAY-002, NOTIF-001 | Done، شامل آمادگی دامنه و TLS نسخه ۱ |
 | OPS-001 | ۶ — کیفیت و انتشار | [مانیتورینگ، بکاپ و بازیابی](tasks/OPS-001.md) | OPS-002, INF-005 | Done |
-| QA-001 | ۶ — کیفیت و انتشار | [تست End-to-End جریان اصلی](tasks/QA-001.md) | OPS-002, APT-005, PAY-001, PAY-002, NOTIF-001 | Done، شامل Regression محلی نسخه ۱ |
+| QA-001 | ۶ — کیفیت و انتشار | [تست End-to-End جریان اصلی](tasks/QA-001.md) | OPS-002, APT-005, PAY-001, PAY-002, NOTIF-001 | Done، شامل بازآزمایی محلی راه‌اندازی، TLS و تنظیمات سرویس‌ها |
 | QA-002 | ۶ — کیفیت و انتشار | [بازبینی امنیت و حریم خصوصی](tasks/QA-002.md) | OPS-002, AUTH-003, CHAT-004, CHAT-006, PAY-002 | Done |
 | QA-003 | ۶ — کیفیت و انتشار | [Responsive، دسترس‌پذیری و عملکرد](tasks/QA-003.md) | OPS-002, WEB-004, AUTH-004, AUTH-005, NOTIF-001, PAY-002 | Blocked |
 | OPS-003 | ۶ — کیفیت و انتشار | [تحویل، مستندسازی و آموزش](tasks/OPS-003.md) | OPS-002, OPS-001, QA-001, QA-002, QA-003 | Blocked |

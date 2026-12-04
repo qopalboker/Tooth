@@ -76,4 +76,16 @@ Commit پایانی `docs: record version one completion gate` این گزارش
 3. Voice روی Safari بومی در macOS و iPhone با اجازه و رد میکروفون، ضبط تا سقف مصوب، ارسال خصوصی و retry، پخش inline فایل اصلی و تبدیل‌شده، قطع/اتصال و تعامل در Safe Area و صفحه‌کلید واقعی آزموده شود.
 4. نتیجه UAT، آموزش و تحویل دسترسی‌ها در OPS-003 ثبت شوند. Push، Merge، Production Deploy، فعال‌سازی واقعی زیبال و ارسال پیامک واقعی به تأیید مستقل مالک نیاز دارند.
 
-کار در Gate مالک متوقف است. همه Commitها محلی‌اند. Push، Merge، استقرار Production، پیامک واقعی، پرداخت یا انتقال وجه واقعی انجام نشد و داده و Volumeهای موجود پروژه دست‌نخورده ماندند.
+## تکمیل OD-33
+
+| کارت | Commit محلی | شواهد |
+|---|---|---|
+| INF-002 | `56d8b83` | `docker compose up -d --build` روی Docker Engine 29.1.3 و Compose 2.40.3 با Volumeهای خالی. هشت سرویس Healthy و `bootstrap` با خروج ۰. خطای واقعی SQL در پروژهٔ ساختگی مستقل، خروج ۱ و توقف شروع API، Worker و Nginx را نشان داد. داده PostgreSQL، Redis، MinIO و کلیدها در Down/Rebuild حفظ شدند. [گزارش کارت](../../docs/tasks/INF-002.md) |
+| AUTH-001 | `740a0fe` | Migration ۳۰، چرخش ArCaptcha روی همان API، کنترل Superadmin، CSRF، Audit، رمزنگاری و رد ثبت عمومی بدون Verify. موفقیت و خطای ارائه‌دهنده با Mock آزموده شد. [گزارش کارت](../../docs/tasks/AUTH-001.md) |
+| PAY-003 | `ebd9385` | وضعیت اعتبار هر محیط و تاریخ آخرین Verify Sandbox در پنل. آزمون‌های آداپتور، کنترل Production و مرورگر پاس شدند. [گزارش کارت](../../docs/tasks/PAY-003.md) |
+| OPS-002 | `06b2e6f` | `bitaendo.ir` در نمونه انتشار و TLS هر دو میزبان با دامنه و گواهی ساختگی. پیکربندی انتشار از S3 خصوصی، مبدأ زمان اجرا و Job یک‌باره استفاده کرد. [گزارش کارت](../../docs/tasks/OPS-002.md) |
+| QA-001 | Commit گزارش نهایی این بخش | Build پاک، Smoke همراه Restart، Chromium ورود دو پنل و تنظیمات، آزمون SEO شش‌حالته، Backend کامل با PostgreSQL/Redis/MinIO موقت، Backup/Restore و Chromium No-show پاس شدند. [گزارش کارت](../../docs/tasks/QA-001.md) |
+
+فرمان راه‌اندازی محلی در [README](../../README_FA.md#راهاندازی-محلی-با-docker) و راه‌اندازی TLS در [راهنمای انتشار](../../docs/RELEASE_PHASE_06_FA.md#دامنه-و-tls) مستند است. پاسخ تنظیمات ArCaptcha فقط وضعیت و کلید عمومی در مسیر ویجت را منتشر می‌کند. پاسخ زیبال فراداده ثبت و شواهد Sandbox را برمی‌گرداند. رویداد دامنه تازه‌ای در OD-33 اضافه نشد.
+
+تأیید نهایی در وضعیت **Pending Owner Approval** باقی است. تهیه حساب نخست عملیاتی، DNS و TLS واقعی، Verify ArCaptcha با کلید دامنه، اجرای دوباره آزمون برخط Sandbox، پذیرش Safari و UAT روی سرور منتخب باقی مانده‌اند. همه عملیات این نوبت محلی و آزمایشی بودند و Volumeهای پروژه حفظ شدند.

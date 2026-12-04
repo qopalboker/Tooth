@@ -14,6 +14,8 @@ docker compose ps -a bootstrap
 
 سایت و پنل بیمار در `http://bita.localhost:8080` و پنل کارکنان در `http://panel.bita.localhost:8080` قرار دارند. تنظیمات پیش‌فرض برای داده ساختگی‌اند و به فایل `.env` یا حساب سرویس بیرونی نیاز ندارند. برای ورود آزمایشی کارکنان روی دیتابیس خالی از `bita-local-admin` و `bita-local-fixture-pass` استفاده کنید. در ورود عادی بیمار با شماره ساختگی، کد `123456` را وارد کنید. فرم عمومی تا آماده‌شدن کپچا بسته می‌ماند. [تنظیمات توسعه](.env.example)
 
+پس از شروع، وضعیت Nginx تا اولین Health Check ممکن است `starting` باشد. `docker compose ps` سلامت هشت سرویس و `docker compose ps -a bootstrap` نتیجهٔ Job مهاجرت را نشان می‌دهد.
+
 | عملیات | فرمان |
 |---|---|
 | توقف | `docker compose stop` |
@@ -23,10 +25,11 @@ docker compose ps -a bootstrap
 | نتیجه مهاجرت | `docker compose ps -a bootstrap` و `docker compose logs bootstrap` |
 | حذف کانتینرها و شبکه با حفظ Volumeها | `docker compose down` |
 
-برای بکاپ محلی، ابتدا ورودی و پردازش نوشتن را متوقف کنید. مسیر بکاپ را بیرون از مخزن و در فضای رمزنگاری‌شده قرار دهید.
+برای بکاپ محلی، یک مسیر تازه خارج از مخزن و در فضای رمزنگاری‌شده در `BITA_BACKUP_DIR` تعیین کنید. فرمان‌ها ورودی و پردازش نوشتن را در طول بکاپ متوقف می‌کنند.
 
 ```bash
 umask 077
+mkdir -p "${BITA_BACKUP_DIR:?Set the backup directory outside the repository}"
 docker compose stop nginx api worker minio
 docker compose exec -T postgres pg_dump -Fc -U bita_dev -d bita_dev > "$BITA_BACKUP_DIR/postgres.dump"
 docker compose run --rm --no-deps -T --entrypoint tar minio -C /data -czf - . > "$BITA_BACKUP_DIR/minio-data.tar.gz"
