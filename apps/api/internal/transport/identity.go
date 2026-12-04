@@ -36,6 +36,7 @@ type IdentityOptions struct {
 	Booking            *booking.Service
 	Checkout           *booking.Checkout
 	PaymentSettings    *payments.Settings
+	ArCaptcha          *identity.ArCaptchaSettings
 }
 
 type identityHTTP struct {
@@ -54,11 +55,19 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		r.Post("/login/otp", h.beginPatient)
 		r.Post("/login/verify", h.verifyPatient)
 		r.Post("/login/profile", h.profilePatient)
-		if options.ConsultationDrafts {
-			r.Post("/consultation-drafts", h.createDraft)
-			r.Post("/consultation-drafts/{id}/captcha", h.verifyCaptcha)
-			r.Post("/consultation-drafts/{id}/otp", h.beginDraftOTP)
-			r.Post("/consultation-drafts/{id}/complete", h.completeDraft)
+		if options.ArCaptcha != nil {
+			r.Get("/consultation-captcha", publicCaptcha(options.ArCaptcha))
+		}
+		if options.ConsultationDrafts || options.ArCaptcha != nil {
+			r.Group(func(drafts chi.Router) {
+				if !options.ConsultationDrafts {
+					drafts.Use(requireCaptcha(options.ArCaptcha))
+				}
+				drafts.Post("/consultation-drafts", h.createDraft)
+				drafts.Post("/consultation-drafts/{id}/captcha", h.verifyCaptcha)
+				drafts.Post("/consultation-drafts/{id}/otp", h.beginDraftOTP)
+				drafts.Post("/consultation-drafts/{id}/complete", h.completeDraft)
+			})
 		}
 	})
 	router.Route("/api/v1/patient", func(r chi.Router) {
@@ -91,6 +100,9 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 		h.staffRoutes(r)
 		if options.PaymentSettings != nil {
 			h.paymentSettingsRoutes(r, options.PaymentSettings)
+		}
+		if options.ArCaptcha != nil {
+			h.arCaptchaRoutes(r, options.ArCaptcha)
 		}
 		if options.Booking != nil {
 			h.staffBookingRoutes(r, options.Booking)

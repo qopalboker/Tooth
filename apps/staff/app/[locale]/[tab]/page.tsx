@@ -1,5 +1,6 @@
 import { isLocale, NoShowFollowUps, RequestHistoryFilters, requestDateFilters, tabs, type NoShowPage, type RequestPage, type Tab } from "@bita/ui";
 import { notFound } from "next/navigation";
+import { ArCaptchaSettings, type ArCaptchaStatus } from "../../arcaptcha-settings";
 import { BankDirectory, type Bank } from "../../bank-directory";
 import { ManualAppointment, StaffAppointmentWorkflow, type ManualDoctor, type StaffAppointment, type StaffAppointmentChange } from "../../appointment-workflow";
 import { BookingQueue, type BookingReview } from "../../booking-queue";
@@ -37,6 +38,7 @@ export default async function PanelPage({ params, searchParams }: {
   const fa = locale === "fa";
   const canEditSchedule = tab === "settings" && account.capabilities.includes("calendar.manage");
   const canEditGateway = tab === "settings" && account.capabilities.includes("payment.settings.manage");
+  const canEditCaptcha = tab === "settings" && account.capabilities.includes("arcaptcha.settings.manage");
   const canEditBanks = tab === "settings" && account.capabilities.includes("bank.manage");
   const canEditAccounts = tab === "settings" && account.capabilities.includes("staff.manage");
   const canManageAppointments = tab === "requests" && account.capabilities.includes("appointment.manage");
@@ -63,10 +65,11 @@ export default async function PanelPage({ params, searchParams }: {
   const requestPath = `/${locale}/requests`;
   const pageQuery = { ...dates, q: queueSearch, change_status: changeStatus, booking_cursor: bookingCursor,
     change_cursor: changeCursor, appointment_cursor: appointmentCursor };
-  const [schedule, banks, gateway, queue, reviews, appointments, changes, manualPatient, doctors, accounts, noShows] = await Promise.all([
+  const [schedule, banks, gateway, captcha, queue, reviews, appointments, changes, manualPatient, doctors, accounts, noShows] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
+    canEditCaptcha ? readStaffAPI<ArCaptchaStatus>(locale, "/staff/settings/arcaptcha") : null,
     canManageAppointments ? readStaffAPI<RequestPage<BookingReview>>(locale, `/staff/appointment-requests/queue?${new URLSearchParams({
       ...dates, q: queueSearch, cursor: bookingCursor,
     })}`) : null,
@@ -159,6 +162,10 @@ export default async function PanelPage({ params, searchParams }: {
       {canEditGateway && (gateway?.data
         ? <PaymentGatewaySettings locale={locale} csrf={account.csrf_token} initial={gateway.data} />
         : <p role="alert">{fa ? "بارگیری تنظیمات درگاه ممکن نشد." : "Gateway settings could not be loaded."}</p>)}
+      {canEditCaptcha && (captcha?.data
+        ? <ArCaptchaSettings locale={locale} csrf={account.csrf_token} initial={captcha.data}
+          publicOrigin={process.env.BITA_PATIENT_ORIGIN ?? ""} />
+        : <p role="alert">{fa ? "بارگیری تنظیمات کپچا ممکن نشد." : "ArCaptcha settings could not be loaded."}</p>)}
       <StaffLogout locale={locale} csrf={account.csrf_token} />
     </div>}
   </StaffScreen>;

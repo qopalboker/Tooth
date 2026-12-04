@@ -15,10 +15,14 @@
 
 | روش و مسیر | دسترسی و ورودی → خروجی | retry، خطا یا اثر |
 |---|---|---|
+| GET /public/consultation-captcha | A، میزبان بیمار → `site_key` | فقط کلید عمومی اجرای چالش. مقدار خالی در حالت تنظیم‌نشده، با `no-store`. |
+| GET /staff/settings/arcaptcha | S، فقط Superadmin → `version`، `status`، `verification`، `key_available` | پاسخ بدون کلیدهای ارائه‌دهنده، با `no-store`. |
+| PUT /staff/settings/arcaptcha | S، Superadmin، CSRF و نسخه → وضعیت جاری | `site_key` و `secret_key` برای ثبت/تعویض، یا `clear: true` برای پاک‌کردن. تعویض در تراکنش، ثبت اقدام‌کننده و نسخه، و بازنشانی نتیجه بررسی. |
+| POST /staff/settings/arcaptcha/check | S، Superadmin، CSRF، `version` و `captcha_token` → وضعیت جاری | درخواست Verify با چالش یک‌بارمصرف و نرخ‌دهی. فقط نتیجه محدود ثبت می‌شود. هیچ OTP یا draft برای این مسیر ایجاد نمی‌شود. |
 | POST /public/consultation-drafts | A، JSON خالی → draft_id، draft credential محدود، expires_at | K، فقط فراداده فرایند. فرم و فایل در مرورگر تا ۱۵ دقیقه باقی می‌مانند. |
 | POST /public/consultation-drafts/{id}/captcha | C، نسخه/تأیید مرحله، mobile و captcha_token → verification_expires_at | K، اعتبارسنجی provider با timeout و اثبات مقید به draft/موبایل. داده فرم و شماره خام در draft ذخیره نمی‌شوند. |
 | POST /public/consultation-drafts/{id}/otp | C، mobile → challenge_id، expires_at | K، مجوز کپچای همان draft و شماره لازم است. binding و محدودسازی از داده مشتق‌شده استفاده می‌کنند. ارسال مجدد به مجوز معتبر و نرخ‌دهی وابسته است. |
-| POST /public/consultation-drafts/{id}/complete | C، challenge_id، otp، mobile، first_name و last_name → نشست بیمار | K، OTP به draft/purpose و موبایل مقید و پیش‌شرط ثبت بیمار است. نام حساب موجود حفظ می‌شود. ثبت رضایت و ایجاد یا هدایت Conversation پس از نشست در `/patient/consultations` انجام می‌شود. مسیر لندینگ با پیکربندی ArCaptcha و Kavenegar در Build عادی فعال می‌شود. |
+| POST /public/consultation-drafts/{id}/complete | C، challenge_id، otp، mobile، first_name و last_name → نشست بیمار | K، OTP مقید به draft/purpose و موبایل و پیش‌شرط ثبت بیمار است. نام حساب موجود حفظ می‌شود. ثبت رضایت و ایجاد یا هدایت Conversation پس از نشست در `/patient/consultations` انجام می‌شود. نبود پیکربندی معتبر کپچا، تمام مسیرهای draft را با 503 می‌بندد. SMS واقعی به تنظیم و مجوز کاوه‌نگار وابسته است. |
 | POST /public/login/otp | A؛ mobile → challenge_id، expires_at | K؛ نرخ‌دهی بر اساس موبایل/IP؛ بدون کپچا و بدون افشای وجود حساب. |
 | POST /public/login/verify | C؛ challenge_id و otp → نشست بیمار یا proof یک‌بارمصرف تکمیل پروفایل | K؛ چالش ورود عادی قابل مصرف در لندینگ نیست. proof فقط بعد از OTP معتبر و فقط برای نام حساب تازه. |
 | POST /public/login/profile | C؛ proof و first_name/last_name → نشست بیمار | K؛ در رقابت روی موبایل یکتا، نام حساب موجود بازنویسی نمی‌شود. |

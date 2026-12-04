@@ -28,7 +28,7 @@ func Secret(name string) (string, error) {
 // PrepareDevelopmentSecrets initializes the optional local Compose key volume.
 // Linking a complete file lets concurrent bootstrap runs keep the same key.
 func PrepareDevelopmentSecrets() error {
-	for _, name := range []string{"BITA_IDENTITY_SECRET", "BITA_PAYMENT_SETTINGS_KEY"} {
+	for _, name := range []string{"BITA_IDENTITY_SECRET", "BITA_PAYMENT_SETTINGS_KEY", "BITA_ARCAPTCHA_SETTINGS_KEY"} {
 		path := os.Getenv(name + "_FILE")
 		if os.Getenv(name) != "" || path == "" {
 			continue

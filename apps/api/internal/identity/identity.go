@@ -40,7 +40,11 @@ func New(db *sql.DB, cache *redis.Client, secret string, sms SMS, captcha Captch
 }
 
 func NewFixture(db *sql.DB, cache *redis.Client, secret, code, captchaToken string) *Service {
-	service := New(db, cache, secret, fixtureSMS{}, fixtureCaptcha(captchaToken))
+	return NewWithFixtureOTP(db, cache, secret, code, fixtureCaptcha(captchaToken))
+}
+
+func NewWithFixtureOTP(db *sql.DB, cache *redis.Client, secret, code string, captcha Captcha) *Service {
+	service := New(db, cache, secret, fixtureSMS{}, captcha)
 	service.fixtureCode = code
 	return service
 }

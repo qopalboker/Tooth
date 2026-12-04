@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ConsultationForm } from "./consultation-form";
+import { readArCaptchaSiteKey } from "./captcha-site-key";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -25,6 +26,7 @@ const copy = {
 export default async function Consultation({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  const captchaSiteKey = await readArCaptchaSiteKey();
   await connection();
   const text = copy[locale];
 
@@ -36,7 +38,7 @@ export default async function Consultation({ params }: { params: Promise<{ local
       </header>
       <main className="surface space-y-4">
         <PageHeading>{text.title}</PageHeading>
-        <ConsultationForm locale={locale} captchaSiteKey={process.env.BITA_ARCAPTCHA_SITE_KEY} />
+        <ConsultationForm locale={locale} captchaSiteKey={captchaSiteKey} />
         <a className="focus-ring control" href={`/${locale}/portal`}>{text.portal}</a>
       </main>
     </div>

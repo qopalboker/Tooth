@@ -21,18 +21,19 @@ const (
 	ConversationClose  Capability = "conversation.close"
 	ConversationAssign Capability = "conversation.assign"
 
-	PatientReadBase       Capability = "patient.read.base"
-	PatientBlock          Capability = "patient.block"
-	VisitMark             Capability = "visit.mark"
-	NoteRead              Capability = "note.read"
-	NoteCreate            Capability = "note.create"
-	NoteManage            Capability = "note.manage"
-	StaffManage           Capability = "staff.manage"
-	RequestManage         Capability = "request.manage"
-	AppointmentManage     Capability = "appointment.manage"
-	CalendarManage        Capability = "calendar.manage"
-	BankManage            Capability = "bank.manage"
-	PaymentSettingsManage Capability = "payment.settings.manage"
+	PatientReadBase         Capability = "patient.read.base"
+	PatientBlock            Capability = "patient.block"
+	VisitMark               Capability = "visit.mark"
+	NoteRead                Capability = "note.read"
+	NoteCreate              Capability = "note.create"
+	NoteManage              Capability = "note.manage"
+	StaffManage             Capability = "staff.manage"
+	RequestManage           Capability = "request.manage"
+	AppointmentManage       Capability = "appointment.manage"
+	CalendarManage          Capability = "calendar.manage"
+	BankManage              Capability = "bank.manage"
+	PaymentSettingsManage   Capability = "payment.settings.manage"
+	ArCaptchaSettingsManage Capability = "arcaptcha.settings.manage"
 )
 
 var ErrAccountBlocked = errors.New("account_blocked")
@@ -41,7 +42,7 @@ var staffPolicy = map[Role][]Capability{
 	Doctor:     {AttachmentRead, AttachmentUpload, ConversationRead, ConversationClose, ConversationAssign, MessageSend, PatientReadBase, PatientBlock, VisitMark, NoteRead, NoteCreate, RequestManage, AppointmentManage},
 	Assistant:  {ConversationRead, ConversationAssign, MessageSend, PatientBlock, VisitMark, NoteRead, NoteCreate, AppointmentManage},
 	Secretary:  {ConversationRead, ConversationAssign, MessageSend, PatientBlock, VisitMark, NoteRead, NoteCreate, AppointmentManage},
-	Superadmin: {ConversationAssign, PatientReadBase, PatientBlock, NoteRead, NoteCreate, NoteManage, StaffManage, CalendarManage, BankManage, AppointmentManage, PaymentSettingsManage},
+	Superadmin: {ConversationAssign, PatientReadBase, PatientBlock, NoteRead, NoteCreate, NoteManage, StaffManage, CalendarManage, BankManage, AppointmentManage, PaymentSettingsManage, ArCaptchaSettingsManage},
 }
 
 func (account Staff) Capabilities() []Capability {

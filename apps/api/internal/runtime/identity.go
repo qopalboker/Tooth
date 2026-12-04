@@ -44,6 +44,17 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 		return fmt.Errorf("patient and staff require separate hosts")
 	}
 	options := transport.IdentityOptions{PatientOrigin: origin, StaffOrigin: staffOrigin, TrustProxy: os.Getenv("BITA_IDENTITY_TRUST_PROXY") == "true"}
+	key, err := config.Secret("BITA_ARCAPTCHA_SETTINGS_KEY")
+	if err != nil {
+		return err
+	}
+	var smsClient sms.Kavenegar
+	var legacyCaptcha identity.ArCaptcha
+	if os.Getenv("BITA_ENABLE_LIVE_IDENTITY_PROVIDERS") == "true" {
+		smsClient = sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), OTPTemplate: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
+		legacyCaptcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
+	}
+	options.ArCaptcha = identity.NewArCaptchaSettings(services.DB, key, legacyCaptcha)
 	var service *identity.Service
 	if code := os.Getenv("BITA_TEST_OTP"); code != "" {
 		captcha := os.Getenv("BITA_TEST_CAPTCHA")
@@ -51,18 +62,14 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 			len(code) != 6 || !asciiDigits(code) {
 			return fmt.Errorf("invalid identity fixture configuration")
 		}
-		service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
 		options.ConsultationDrafts = captcha != ""
-	} else {
-		var smsClient sms.Kavenegar
-		var captcha identity.ArCaptcha
-		if os.Getenv("BITA_ENABLE_LIVE_IDENTITY_PROVIDERS") == "true" {
-			smsClient = sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), OTPTemplate: os.Getenv("BITA_KAVENEGAR_TEMPLATE")}
-			captcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
-			options.ConsultationDrafts = captcha.SiteKey != "" && captcha.SecretKey != "" &&
-				smsClient.Key != "" && smsClient.OTPTemplate != ""
+		if options.ConsultationDrafts {
+			service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
+		} else {
+			service = identity.NewWithFixtureOTP(services.DB, services.Redis, secret, code, options.ArCaptcha)
 		}
-		service = identity.New(services.DB, services.Redis, secret, smsClient, captcha)
+	} else {
+		service = identity.New(services.DB, services.Redis, secret, smsClient, options.ArCaptcha)
 	}
 	options.Chat = chat.New(services.DB, service)
 	options.Media = media.New(services.DB, service, services.S3, services.Bucket())
