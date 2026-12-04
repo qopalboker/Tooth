@@ -271,11 +271,11 @@ func TestPatientSMSMigrationUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := migrator.Up(ctx)
+	result, err := migrator.UpTo(ctx, 27)
 	if err != nil || len(result) != 1 {
 		t.Fatalf("migration 26 to 27: %v / %v", result, err)
 	}
-	result, err = migrator.Up(ctx)
+	result, err = migrator.UpTo(ctx, 27)
 	if err != nil || len(result) != 0 {
 		t.Fatalf("migration replay: %v / %v", result, err)
 	}

@@ -9,11 +9,11 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from consultation_browser import COPY, PNG, TOOTH_COPY
+from consultation_browser import COPY, PNG, TOOTH_COPY, WIDGET
 from phase_02_browser import create_doctor, local_origin, login_staff
 
 
-def fill_form(page, locale, mobile=None):
+def fill_form(page, locale, mobile=None, attach=True):
     first, last, mobile_label, issue, review, *_ = COPY[locale]
     if mobile:
         page.get_by_label(first, exact=True).fill("Synthetic")
@@ -21,14 +21,15 @@ def fill_form(page, locale, mobile=None):
         page.get_by_label(mobile_label, exact=True).fill(mobile)
     page.get_by_label(issue, exact=True).select_option("tooth_pain")
     page.get_by_label(TOOTH_COPY[locale][1], exact=True).check()
-    page.locator('input[type="file"]').set_input_files({
-        "name": f"synthetic-{locale}.png", "mimeType": "image/png", "buffer": PNG,
-    })
+    if attach:
+        page.locator('input[type="file"]').set_input_files({
+            "name": f"synthetic-{locale}.png", "mimeType": "image/png", "buffer": PNG,
+        })
     page.get_by_role("button", name=review).click()
     page.locator('[data-consent-version="consultation-v1"]').check()
 
 
-def submit_landing(page, site, locale, mobile, code, captcha_token):
+def submit_landing(page, site, locale, mobile, code, captcha_token, attach=True):
     _, _, _, _, _, confirm, captcha, send, otp, verify, *_ = COPY[locale]
     consultation_calls = []
     failed_uploads = []
@@ -39,18 +40,28 @@ def submit_landing(page, site, locale, mobile, code, captcha_token):
             consultation_calls.append((request.method, path))
 
     page.on("request", watch)
+    page.route(WIDGET, lambda route: route.fulfill(content_type="application/javascript", body="""
+        window.arcaptcha = { render(container, options) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Solve CAPTCHA";
+            button.onclick = () => options.callback(%s);
+            container.append(button);
+            return 1;
+        }};
+    """ % json.dumps(captcha_token)))
     assert page.goto(f"{site}/{locale}/consultation").ok
-    fill_form(page, locale, mobile)
+    fill_form(page, locale, mobile, attach)
     assert consultation_calls == []
     page.get_by_role("button", name=confirm).click()
-    page.get_by_label(captcha).fill(captcha_token)
+    page.get_by_role("button", name=captcha).click()
     with page.expect_response(lambda response: urlsplit(response.url).path.endswith("/otp")) as otp_response:
         page.get_by_role("button", name=send).click()
     assert otp_response.value.ok, otp_response.value.status
     page.get_by_label(otp).fill(code)
     assert not any(path.startswith("/api/v1/patient/") for _, path in consultation_calls)
 
-    if locale == "en":
+    if locale == "en" and attach:
         def fail_first_upload(route):
             if not failed_uploads:
                 failed_uploads.append(urlsplit(route.request.url).path)
@@ -61,11 +72,15 @@ def submit_landing(page, site, locale, mobile, code, captcha_token):
         page.route("**/api/v1/patient/uploads/*/content", fail_first_upload)
 
     page.get_by_role("button", name=verify).click()
-    if locale == "en":
+    if locale == "en" and attach:
         expect(page.locator('form [role="alert"]')).to_have_text("This step failed. Try again.")
         page.get_by_role("button", name="Submit consultation").click()
     expect(page).to_have_url(re.compile(r"/portal/chat/[a-f0-9-]{36}$"))
     img = page.locator('img[src*="/api/v1/patient/attachments/"]')
+    if not attach:
+        expect(img).to_have_count(0)
+        assert consultation_calls[-1][1] == "/api/v1/patient/consultations"
+        return page.url.rsplit("/", 1)[-1], None
     expect(img).to_have_count(1)
     page.wait_for_function(
         """() => document.querySelector('img[src*="/api/v1/patient/attachments/"]')?.naturalWidth === 1"""
@@ -92,7 +107,7 @@ def submit_landing(page, site, locale, mobile, code, captcha_token):
 def exercise_doctor(page, staff_origin, conversation, expected_filename, doctor):
     assert page.goto(f"{staff_origin}/en/chat").ok
     expect(page.get_by_role("heading", level=1)).to_have_text("Chat")
-    link = page.locator(f'a[href="/en/chat/{conversation}"]')
+    link = page.locator("main").locator(f'a[href="/en/chat/{conversation}"]')
     expect(link).to_be_visible()
     link.click()
     expect(page.get_by_role("heading", name="Consultation attachments")).to_be_visible()
@@ -245,6 +260,7 @@ def main():
     parser.add_argument("--locale", choices=("en", "fa"), required=True)
     parser.add_argument("--site-origin", required=True)
     parser.add_argument("--staff-origin", required=True)
+    parser.add_argument("--without-file", action="store_true")
     args = parser.parse_args()
     try:
         site = local_origin(args.site_origin, "bita.localhost")
@@ -271,8 +287,14 @@ def main():
 
         page = browser.new_page(viewport={"width": 360, "height": 900})
         patient_frames = track_commands(page)
-        conversation, path = submit_landing(page, site, args.locale, number, code, captcha)
+        conversation, path = submit_landing(page, site, args.locale, number, code, captcha, not args.without_file)
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+        if args.without_file:
+            assert doctor_page.goto(f"{staff}/en/chat/{conversation}").ok
+            expect(doctor_page.get_by_role("heading", name="Tooth pain")).to_be_visible()
+            print(f"PASS {args.locale}: public OTP consultation without an attachment is visible to staff", flush=True)
+            browser.close()
+            return
         stranger = browser.new_context()
         assert stranger.request.get(site + path).status == 401
         stranger.close()
