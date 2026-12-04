@@ -28,6 +28,7 @@ const copy = {
     send: "ارسال پیام", sending: "در حال ارسال…", retry: "تلاش دوباره", older: "پیام‌های قبلی",
     failed: "ارسال پیام کامل نشد. می‌توانید دوباره تلاش کنید.", blocked: "در حال حاضر امکان ارسال پیام نیست.",
     loadFailed: "دریافت پیام‌ها ناموفق بود.", offline: "در حال اتصال دوباره…",
+    loading: "در حال دریافت پیام‌ها…", empty: "هنوز پیامی در این گفتگو نیست.",
     reply: "پاسخ به پیام", clearReply: "لغو پاسخ", replyTo: "در پاسخ به",
     redirect: "برای همین موضوع گفتگوی فعالی وجود دارد. پیش‌نویس شما آماده انتقال است.",
     openActive: "رفتن به گفتگوی فعال",
@@ -37,6 +38,7 @@ const copy = {
     send: "Send message", sending: "Sending…", retry: "Try again", older: "Older messages",
     failed: "Could not send this message. You can try again.", blocked: "Sending messages is currently unavailable.",
     loadFailed: "Could not load messages.", offline: "Reconnecting…",
+    loading: "Loading messages…", empty: "There are no messages in this conversation yet.",
     reply: "Reply to message", clearReply: "Cancel reply", replyTo: "In reply to",
     redirect: "There is an active conversation for this concern. Your draft is ready to transfer.",
     openActive: "Open active conversation",
@@ -68,6 +70,7 @@ export function ChatThread({
   const [refresh, setRefresh] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [body, setBody] = useState(() => {
     return transferredDraft?.conversation === conversation && transferredDraft.csrf === csrf && transferredDraft.until > Date.now()
       ? transferredDraft.body : "";
@@ -84,6 +87,7 @@ export function ChatThread({
   const [redirect, setRedirect] = useState("");
   const request = useRef<{ input: SendInput; selection: string } | null>(null);
   const newest = useRef(0);
+  const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (transferredDraft?.conversation === conversation && transferredDraft.csrf === csrf) transferredDraft = undefined;
@@ -119,6 +123,7 @@ export function ChatThread({
         newest.current = items.reduce((highest, item) => Math.max(highest, item.seq), Math.max(newest.current, 1));
         setMessages((existing) => combineMessages(existing, items));
         setHistoryFailed(false);
+        setHistoryLoaded(true);
       } catch {
         if (!controller.signal.aborted) setHistoryFailed(true);
       }
@@ -215,15 +220,20 @@ export function ChatThread({
   return <section className="space-y-3" data-live-state={live.state}>
     <h3 className="text-lg font-semibold">{text.messages}</h3>
     {live.state === "offline" && <p role="status">{text.offline}</p>}
+    {!historyLoaded && !historyFailed && <p role="status">{text.loading}</p>}
+    {historyLoaded && !historyFailed && messages.length === 0 && <p>{text.empty}</p>}
     {historyFailed && <div role="alert" className="flex flex-wrap items-center gap-2">
       {text.loadFailed}
       <button className="control focus-ring" onClick={() => {
         if (historyCursor) void older();
-        else setRefresh((previous) => previous + 1);
+        else {
+          setHistoryFailed(false);
+          setRefresh((previous) => previous + 1);
+        }
       }}>{text.retry}</button>
     </div>}
     {historyCursor > 0 && <button className="control focus-ring" disabled={loadingOlder} onClick={() => void older()}>{text.older}</button>}
-    <ul className="space-y-2" aria-label={text.messages}>
+    {messages.length > 0 && <ul className="chat-history focus-ring space-y-2" tabIndex={0} aria-label={text.messages}>
       {messages.map((message) => {
         const quoted = message.reply_to ? messagesByID.get(message.reply_to) : undefined;
         return <li key={message.id} className={message.sender_realm === realm
@@ -237,15 +247,18 @@ export function ChatThread({
           {quoted && <p className="truncate border-s-2 ps-2 text-sm">
             {text.replyTo} · <bdi>{quoted.body || quoted.attachments?.[0]?.filename}</bdi>
           </p>}
-          {message.body && <p className="whitespace-pre-wrap break-words" dir="auto">{message.body}</p>}
+          {message.body && <p className="whitespace-pre-wrap wrap-anywhere" dir="auto">{message.body}</p>}
           {!!message.attachments?.length && <ul className="space-y-2">{message.attachments.map((file) => <li key={file.id}>
             <ChatAttachmentPreview realm={realm} file={file} locale={locale} />
           </li>)}</ul>}
           {canSend && <button className="control focus-ring" type="button" disabled={sending || !!redirect}
-            onClick={() => setReply(message)}>{text.reply}</button>}
+            onClick={() => {
+              setReply(message);
+              composer.current?.focus();
+            }}>{text.reply}</button>}
         </li>;
       })}
-    </ul>
+    </ul>}
     {error && <p role="alert">{text[error]}</p>}
     {redirect && <div className="space-y-2" role="status">
       <p>{text.redirect}</p>
@@ -257,18 +270,19 @@ export function ChatThread({
         onNavigate?.(redirect);
       }}>{text.openActive}</button>
     </div>}
-    {canSend && !redirect && <form className="grid gap-2" onSubmit={(event) => void send(event)}>
+    {canSend && !redirect && <form className="chat-composer grid gap-2" onSubmit={(event) => void send(event)}>
       {reply && <div className="flex flex-wrap items-center gap-2">
         <p className="max-w-60 truncate text-sm">{text.replyTo} · <bdi>{reply.body || reply.attachments?.[0]?.filename}</bdi></p>
         <button className="control focus-ring" type="button" disabled={sending} onClick={() => setReply(undefined)}>{text.clearReply}</button>
       </div>}
       <label className="grid gap-1">{text.draft}
-        <textarea className="control focus-ring min-h-20 w-full" dir="auto" value={body} maxLength={3000} disabled={sending}
+        <textarea ref={composer} id="chat-message" className="control focus-ring min-h-20 w-full text-start"
+          dir="auto" value={body} maxLength={3000} disabled={sending}
           onChange={(event) => { setError(undefined); setBody(event.target.value); }} />
       </label>
-      {canUpload && <ChatMediaControl locale={locale} upload={upload} busy={sending} recording={recording} setRecording={setRecording} />}
       <button className="control focus-ring justify-self-start" type="submit"
         disabled={sending || recording || (!body.trim() && !upload.files.length)}>{sending ? text.sending : text.send}</button>
+      {canUpload && <ChatMediaControl locale={locale} upload={upload} busy={sending} recording={recording} setRecording={setRecording} />}
     </form>}
   </section>;
 }

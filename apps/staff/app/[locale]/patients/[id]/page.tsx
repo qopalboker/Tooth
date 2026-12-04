@@ -40,8 +40,12 @@ export default async function PatientRecord({ params, searchParams }: {
     })}`) : null;
   const href = `/${locale}/patients/${id}`;
   const fa = locale === "fa";
+  const localeQuery = new URLSearchParams(Object.entries({
+    ...dates, status, booking_cursor: cursor, activity_section: section, activity_before: before,
+  }).filter(([, value]) => value));
 
-  return <StaffScreen locale={locale} account={account} tab="dashboard">
+  return <StaffScreen locale={locale} account={account} tab="dashboard"
+    localePath={`/patients/${id}${localeQuery.size ? "?" + localeQuery : ""}`}>
     {patient?.data && <section className="grid gap-2">
       <h2 className="text-xl font-semibold">{patient.data.first_name} {patient.data.last_name}</h2>
       <p><bdi dir="ltr">{patient.data.mobile}</bdi></p>

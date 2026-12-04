@@ -75,7 +75,8 @@ export function StaffChatBadge({ locale }: { locale: Locale }) {
   }, []);
   if (!count) return null;
   const label = locale === "fa" ? "گفتگوی خوانده‌نشده" : "unread conversations";
-  return <span className="ms-1 rounded-full bg-sage px-2 text-sm" aria-label={`${count} ${label}`}>{count}</span>;
+  return <span className="rounded-full bg-sage px-1 text-xs text-ink sm:px-2 sm:text-sm"
+    aria-label={`${count} ${label}`}>{count}</span>;
 }
 
 export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, canReply, canUpload, patientID, conversationID, visitActorID }: {
@@ -199,6 +200,9 @@ export function StaffChat({ locale, csrf, canClose, canAssign, canReadRecord, ca
     </>}
     {current && <article className="surface space-y-3">
       <h2 className="text-xl font-semibold"><bdi>{current.title}</bdi></h2>
+      {canReply && current.can_send && <a className="control focus-ring" href="#chat-message">
+        {locale === "fa" ? "نوشتن پیام" : "Write a message"}
+      </a>}
       <p>{text[current.status]} · {current.tooth_selection === "unknown" ? text.unknown : <bdi>{current.tooth_ids?.join(", ")}</bdi>}</p>
       <p>{text.assignee} · <bdi>{current.assignee_name ?? text.unassigned}</bdi></p>
       {canAssign && <ConversationAssignment locale={locale} csrf={csrf} conversationID={current.id}

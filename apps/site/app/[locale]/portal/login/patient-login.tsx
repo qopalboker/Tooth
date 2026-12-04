@@ -1,7 +1,7 @@
 "use client";
 
 import type { Locale } from "@bita/ui";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Stage = "mobile" | "otp" | "profile";
 
@@ -13,7 +13,15 @@ export function PatientLogin({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const intent = useRef<{ attempt: string; key: string } | null>(null);
+  const firstField = useRef<HTMLInputElement>(null);
+  const previousStep = useRef("");
   const fa = locale === "fa";
+  const step = stage + challenge;
+
+  useEffect(() => {
+    if (previousStep.current && previousStep.current !== step) firstField.current?.focus();
+    previousStep.current = step;
+  }, [step]);
 
   async function sendStep(path: string, payload: Record<string, string>) {
     if (busy) return;
@@ -74,28 +82,30 @@ export function PatientLogin({ locale }: { locale: Locale }) {
   }
 
   return (
-    <form method="post" className="grid gap-4" onSubmit={submit} aria-busy={busy} key={stage + challenge}>
+    <form method="post" className="grid gap-4" onSubmit={submit} aria-busy={busy}
+      aria-describedby={error ? "patient-login-error" : undefined} key={step}>
       {stage === "mobile" && <label className="grid gap-1">
         <span>{fa ? "شماره موبایل" : "Mobile number"}</span>
-        <input className="control focus-ring text-start" name="mobile" type="tel" dir="ltr" autoComplete="tel"
+        <input ref={firstField} className="control focus-ring text-start" name="mobile" type="tel" dir="ltr" autoComplete="tel"
           defaultValue={mobile} maxLength={24} required />
       </label>}
       {stage === "otp" && <label className="grid gap-1">
         <span>{fa ? "کد تأیید" : "Verification code"}</span>
-        <input className="control focus-ring text-start" name="otp" inputMode="numeric" dir="ltr"
+        <input ref={firstField} className="control focus-ring text-start" name="otp" inputMode="numeric" dir="ltr"
+          aria-describedby={error ? "patient-login-error" : undefined}
           autoComplete="one-time-code" minLength={6} maxLength={6} required />
       </label>}
       {stage === "profile" && <>
         <label className="grid gap-1">
           <span>{fa ? "نام" : "First name"}</span>
-          <input className="control focus-ring text-start" name="first_name" autoComplete="given-name" maxLength={80} required />
+          <input ref={firstField} className="control focus-ring text-start" name="first_name" autoComplete="given-name" maxLength={80} required />
         </label>
         <label className="grid gap-1">
           <span>{fa ? "نام خانوادگی" : "Last name"}</span>
           <input className="control focus-ring text-start" name="last_name" autoComplete="family-name" maxLength={80} required />
         </label>
       </>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p id="patient-login-error" role="alert">{error}</p>}
       <button className="control focus-ring font-semibold" type="submit" disabled={busy}>
         {busy ? (fa ? "در حال انجام…" : "Please wait…") : stage === "mobile" ? (fa ? "ارسال کد" : "Send code") : (fa ? "ادامه" : "Continue")}
       </button>

@@ -123,6 +123,9 @@ export default async function PanelPage({ params, searchParams }: {
         <time dateTime={target.data.starts_at}>{visit.format(new Date(target.data.starts_at))}</time>
       </> : <p role="status">{fa ? "این درخواست در دسترس نیست." : "This request is unavailable."}</p>}
     </section>}
+    {canManageAppointments && <a className="control focus-ring" href={`/${locale}/calendar`}>
+      {fa ? "تقویم نوبت‌های مراجعه" : "Appointment calendar"}
+    </a>}
     {canManageAppointments && <RequestHistoryFilters locale={locale} href={requestPath} dates={dates}
       search={{ value: queueSearch, label: fa ? "نام بیمار در صف رزرو" : "Patient in booking queue" }}
       status={{ name: "change_status", value: changeStatus, options: changeStatuses,

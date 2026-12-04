@@ -46,27 +46,28 @@ export function PublicShell({ locale }: { locale: Locale }) {
   );
 }
 
-export function PanelShell({ locale, realm, active, children, headerExtras, chatBadge }: {
+export function PanelShell({ locale, realm, active, children, headerExtras, chatBadge, localePath }: {
   locale: Locale;
   realm: "patient" | "staff";
   active: Tab;
   children?: ReactNode;
   headerExtras?: ReactNode;
   chatBadge?: ReactNode;
+  localePath?: string;
 }) {
   const text = copy[locale];
   const base = realm === "patient" ? "/portal" : "";
   const path = active === "dashboard" ? base : `${base}/${active}`;
   return (
     <div className="page-frame">
-      <header className="top-bar">
+      <header className="top-bar panel-header">
         <span className="font-semibold">{text[realm]}</span>
         <div className="flex flex-wrap items-center gap-2">
           {headerExtras}
           {realm === "patient" && (
             <a className="focus-ring control" href={`/${locale}`}>{text.home}</a>
           )}
-          <LanguagePicker locale={locale} path={path} />
+          <LanguagePicker locale={locale} path={localePath ?? path} />
         </div>
       </header>
       <div className="panel-layout">

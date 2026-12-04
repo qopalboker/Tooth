@@ -16,10 +16,10 @@ export function RequestHistoryFilters({ locale, href, dates, status, search }: {
   search?: { value: string; label: string };
 }) {
   const fa = locale === "fa";
-  return <form className="flex flex-wrap items-end gap-3" action={href} role="search">
+  return <form className="grid gap-3 sm:flex sm:flex-wrap sm:items-end" action={href} role="search">
     {search && <label className="grid min-w-0 gap-1">
       {search.label}
-      <input className="control focus-ring min-w-0" name="q" type="search" defaultValue={search.value} maxLength={120} />
+      <input className="control focus-ring min-w-0 text-start" name="q" type="search" defaultValue={search.value} maxLength={120} />
     </label>}
     <label className="grid gap-1">
       {fa ? "از تاریخ میلادی" : "From date"}
@@ -36,6 +36,6 @@ export function RequestHistoryFilters({ locale, href, dates, status, search }: {
         {Object.entries(status.options).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
       </select>
     </label>}
-    <button className="control focus-ring">{fa ? "اعمال فیلتر" : "Apply filters"}</button>
+    <button className="control focus-ring justify-self-start">{fa ? "اعمال فیلتر" : "Apply filters"}</button>
   </form>;
 }

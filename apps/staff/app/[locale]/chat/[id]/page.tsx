@@ -9,7 +9,7 @@ export default async function StaffConversationPage({ params }: { params: Promis
   if (!isLocale(locale) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) notFound();
   const account = await requireStaff(locale);
   if (!account.capabilities.includes("conversation.read")) notFound();
-  return <StaffScreen locale={locale} account={account} tab="chat">
+  return <StaffScreen locale={locale} account={account} tab="chat" localePath={`/chat/${id}`}>
     <StaffChat locale={locale} csrf={account.csrf_token} conversationID={id}
       visitActorID={account.capabilities.includes("visit.mark") ? account.id : undefined}
       canAssign={account.capabilities.includes("conversation.assign")}

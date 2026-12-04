@@ -16,8 +16,8 @@ export function staffRoleName(locale: Locale, role: StaffRole) {
   return roles[locale][role];
 }
 
-export function StaffScreen({ locale, tab, account, children }: {
-  locale: Locale; tab: Tab; account: StaffAccount; children?: ReactNode;
+export function StaffScreen({ locale, tab, account, children, localePath }: {
+  locale: Locale; tab: Tab; account: StaffAccount; children?: ReactNode; localePath?: string;
 }) {
   const canReadChat = account.capabilities.includes("conversation.read");
   const canManageAppointments = account.capabilities.includes("appointment.manage");
@@ -28,7 +28,7 @@ export function StaffScreen({ locale, tab, account, children }: {
       chat={canReadChat} appointments={canManageAppointments} />}
   </>;
 
-  return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar}
+  return <PanelShell locale={locale} realm="staff" active={tab} headerExtras={toolbar} localePath={localePath}
     chatBadge={canReadChat && <StaffChatBadge locale={locale} />}>
     {children}
   </PanelShell>;

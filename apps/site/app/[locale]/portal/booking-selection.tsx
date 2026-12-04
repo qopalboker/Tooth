@@ -159,11 +159,11 @@ export function BookingSelection({ locale, eligibility, csrf, initialDay }: {
       </label>}
       {!!slots?.length && <fieldset className="grid gap-2" disabled={saving}>
         <legend>{fa ? "وضعیت دفترچه" : "Booklet status"}</legend>
-        <label className="flex items-center gap-2">
+        <label className="flex min-h-11 items-center gap-2">
           <input type="radio" name={`booklet-${eligibility.id}`} value="yes" checked={booklet === "yes"}
             required onChange={() => setBooklet("yes")} />{fa ? "دفترچه دارم" : "I have a booklet"}
         </label>
-        <label className="flex items-center gap-2">
+        <label className="flex min-h-11 items-center gap-2">
           <input type="radio" name={`booklet-${eligibility.id}`} value="no" checked={booklet === "no"}
             required onChange={() => setBooklet("no")} />{fa ? "بیمار آزاد هستم" : "I am self-paying"}
         </label>

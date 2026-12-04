@@ -151,9 +151,14 @@ export function StaffAlerts({ locale, csrf, chat, appointments }: {
         void Notification.requestPermission().then(setPermission).catch(() => undefined);
       }}>{copy.enable}</button>
     )}
-    <details className="relative">
+    <details className="staff-notifications" onKeyDown={(event) => {
+      if (event.key !== "Escape" || !event.currentTarget.open) return;
+      event.preventDefault();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }}>
       <summary className="control focus-ring cursor-pointer">{copy.label}{unread > 0 && ` (${unread})`}</summary>
-      <div className="surface absolute end-0 z-10 mt-2 max-h-80 w-60 max-w-[85vw] space-y-3 overflow-y-auto p-3">
+      <div className="surface staff-notifications-popover space-y-3 overflow-y-auto p-3">
         {!items && <p role="status">{failed ? copy.unavailable : copy.loading}</p>}
         {items?.length === 0 && <p>{failed ? copy.unavailable : copy.empty}</p>}
         {!!items?.length && <ul className="space-y-2">{items.map((item) => (

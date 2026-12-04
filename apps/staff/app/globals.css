@@ -1,3 +1,24 @@
 @import "tailwindcss";
 @import "@bita/ui/styles.css";
 @source "../../../packages/ui/src";
+
+@layer components {
+  .panel-header { position: relative; z-index: 25; }
+  .staff-notifications { position: relative; }
+  .staff-notifications-popover {
+    position: absolute;
+    inset-inline-end: 0;
+    margin-block-start: 0.5rem;
+    inline-size: 15rem;
+    max-block-size: min(20rem, 50dvh);
+  }
+  @media (width < 40rem) {
+    .staff-notifications { position: static; }
+    .staff-notifications-popover {
+      inset-block-start: 100%;
+      inset-inline: 0;
+      margin-inline: auto;
+      inline-size: min(100%, 20rem);
+    }
+  }
+}

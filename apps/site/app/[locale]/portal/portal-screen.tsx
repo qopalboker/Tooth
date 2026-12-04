@@ -53,8 +53,18 @@ export async function PortalScreen({ locale, tab, conversationID, start, request
   });
   const eligible = visits?.data?.some((visit) => !conversationID || visit.conversation_id === conversationID);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tehran" }).format(new Date());
+  let localePath: string | undefined;
+  if (conversationID) localePath = `/portal/chat/${conversationID}`;
+  else if (start) localePath = "/portal/chat?new=1";
+  else if (requestID) localePath = `/portal/requests?request=${requestID}`;
+  else if (tab === "requests") {
+    const query = new URLSearchParams(Object.entries({
+      ...pageQuery, no_show_before: noShowBefore ?? "",
+    }).filter(([, value]) => value));
+    if (query.size) localePath = "/portal/requests?" + query;
+  }
 
-  return <PanelShell locale={locale} realm="patient" active={tab}>
+  return <PanelShell locale={locale} realm="patient" active={tab} localePath={localePath}>
     {account.blocked && <p className="rounded-lg bg-sage p-3" role="status">
       {fa ? "حساب شما مسدود است. می‌توانید سوابق خود را مشاهده کنید." : "Your account is blocked. You can still view your history."}
     </p>}

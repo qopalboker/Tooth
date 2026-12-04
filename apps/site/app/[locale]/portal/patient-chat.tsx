@@ -139,6 +139,9 @@ export function PatientChat({ locale, account, conversationID, start }: {
     </>}
     {item && <article className="surface space-y-3">
       <h2 className="text-xl font-semibold">{title(item)}</h2>
+      {item.can_send && <a className="control focus-ring" href="#chat-message">
+        {locale === "fa" ? "نوشتن پیام" : "Write a message"}
+      </a>}
       <p>{text[item.status]} · {item.tooth_selection === "unknown" ? text.unknown : <bdi>{item.tooth_ids?.join(", ")}</bdi>}</p>
       {item.description && <p className="whitespace-pre-wrap break-words" dir="auto">{item.description}</p>}
       <PrivateAttachments locale={locale} realm="patient" scope={{ conversationID: item.id }} />

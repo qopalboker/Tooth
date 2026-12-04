@@ -19,6 +19,7 @@ const copy = {
     choose: "انتخاب نوع مشکل", description: "توضیح (اختیاری)", files: "پیوست (اختیاری)",
     fileLimit: "حداکثر ۱۰ فایل، هر فایل تا ۵۰ مگابایت.", remove: "حذف", review: "بازبینی فرم", edit: "ویرایش فرم",
     cancel: "انصراف", restart: "شروع دوباره", confirm: "تأیید و ادامه به کپچا", privacy: "حریم خصوصی",
+    reviewHeading: "بازبینی اطلاعات مشاوره", captchaHeading: "چالش امنیتی",
     warning: "مشاوره آنلاین برای بررسی اولیه است و جای معاینه حضوری یا تشخیص قطعی را نمی‌گیرد. در وضعیت فوری از خدمات اورژانسی یا مراجعه حضوری کمک بگیرید. ارسال تصویر اختیاری است.",
     consent: "با پردازش اطلاعات هویتی و دندانی فرم و پیوست اختیاری برای احراز شماره و بررسی اولیه توسط تیم مجاز بیتا اندودنتیکس موافقم.",
     captcha: "برای دریافت کد، چالش امنیتی را حل کنید.", send: "ارسال کد تأیید",
@@ -34,6 +35,7 @@ const copy = {
     choose: "Select a concern", description: "Description (optional)", files: "Attachments (optional)",
     fileLimit: "Up to 10 files, 50 MB each.", remove: "Remove", review: "Review form", edit: "Edit form",
     cancel: "Cancel", restart: "Start again", confirm: "Confirm and continue to CAPTCHA", privacy: "Privacy",
+    reviewHeading: "Review consultation details", captchaHeading: "Security challenge",
     warning: "Online consultation provides an initial review. It does not replace an in-person examination or a definitive diagnosis. For an urgent situation, seek emergency or in-person care. Adding an image is optional.",
     consent: "I consent to BITA Endodontics processing the identification and dental information I enter and any optional attachments to verify my number and enable the authorized team to review my concern.",
     captcha: "Complete the security challenge to receive a code.", send: "Send verification code",
@@ -104,6 +106,15 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
   const draft = useRef<Draft | null>(null);
   const request = useRef<AbortController | null>(null);
   const keys = useRef(new Map<string, { body: string; key: string }>());
+  const form = useRef<HTMLFormElement>(null);
+  const previousStage = useRef(stage);
+
+  useEffect(() => {
+    if (previousStage.current !== stage) {
+      form.current?.querySelector<HTMLElement>("[data-step-focus]")?.focus();
+      previousStage.current = stage;
+    }
+  }, [stage]);
 
   async function solveMockCaptcha() {
     if (busy) return;
@@ -320,7 +331,8 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
   const issue = consultationIssues[fields.issue as keyof typeof consultationIssues];
   const unknownTooth = fields.tooth_selection === "unknown";
   return (
-    <form method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
+    <form ref={form} method="post" autoComplete="off" className="space-y-4" aria-busy={busy}
+      aria-describedby={error ? "consultation-error" : undefined}
       onChangeCapture={startDeadline}
       onSubmit={(event) => {
         event.preventDefault();
@@ -338,12 +350,13 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
       {stage === "edit" && <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {landing && <>
-          <label className="grid min-w-0 gap-1">{text.first}<input className={control} required maxLength={80} value={fields.first_name} onChange={(e) => setField("first_name", e.target.value)} /></label>
+          <label className="grid min-w-0 gap-1">{text.first}<input data-step-focus className={control} required maxLength={80} value={fields.first_name} onChange={(e) => setField("first_name", e.target.value)} /></label>
           <label className="grid min-w-0 gap-1">{text.last}<input className={control} required maxLength={80} value={fields.last_name} onChange={(e) => setField("last_name", e.target.value)} /></label>
           <label className="grid min-w-0 gap-1">{text.mobile}<input className={control} dir="ltr" type="tel" required maxLength={24} value={fields.mobile} onChange={(e) => setField("mobile", e.target.value)} /></label>
           </>}
           <div className="grid min-w-0 grid-cols-1 gap-1"><label htmlFor="consultation-issue">{text.issue}</label>
-            <select id="consultation-issue" className={`${control} w-full min-w-0`} required value={fields.issue} onChange={(e) => setField("issue", e.target.value)}>
+            <select id="consultation-issue" data-step-focus={!landing || undefined}
+              className={`${control} w-full min-w-0`} required value={fields.issue} onChange={(e) => setField("issue", e.target.value)}>
             <option value="">{text.choose}</option>
             {Object.entries(consultationIssues).map(([code, labels]) => <option value={code} key={code}>{labels[locale === "fa" ? 0 : 1]}</option>)}
           </select></div>
@@ -370,10 +383,11 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
           </div>)}
         </fieldset>
         <label className="grid gap-1">{text.description}<textarea className={control} rows={3} maxLength={1000} value={fields.description} onChange={(e) => setField("description", e.target.value)} /></label>
-        <label className="grid gap-1">{text.files}<input className="w-full min-w-0" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm" aria-describedby="consultation-file-limit" onChange={selectFiles} /></label>
+        <label className="grid gap-1">{text.files}<input className={`${control} w-full min-w-0`} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm" aria-describedby="consultation-file-limit" onChange={selectFiles} /></label>
         <p id="consultation-file-limit">{text.fileLimit}</p>
       </>}
       {stage === "review" && <>
+        <h2 className="focus-ring text-xl font-semibold" tabIndex={-1} data-step-focus>{text.reviewHeading}</h2>
         <dl className="grid gap-2 sm:grid-cols-2">
           {landing && <>
           <div><dt>{text.first}</dt><dd className="break-words">{fields.first_name} {fields.last_name}</dd></div>
@@ -396,6 +410,7 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
           {(stage === "edit" || stage === "ready") && <button className={control} type="button" disabled={busy || linking} onClick={() => removeFile(id)}>{text.remove}</button>}
         </li>)}
       </ul>}
+      {stage === "captcha" && <h2 className="focus-ring text-xl font-semibold" tabIndex={-1} data-step-focus>{text.captchaHeading}</h2>}
       {stage === "captcha" && (mockCaptcha ? <div className="grid gap-2 rounded-lg border border-border p-3">
         <p className="font-semibold">Development/Test CAPTCHA</p>
         <button className={control} type="button" disabled={busy || Boolean(captcha)} onClick={() => void solveMockCaptcha()}>
@@ -406,11 +421,13 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mo
         <p>{text.captcha}</p>
         <ArCaptcha key={captchaAttempt} locale={locale} siteKey={captchaSiteKey} onToken={setCaptcha} />
       </> : <p role="alert">{text.captchaUnavailable}</p>)}
-      {stage === "otp" && <label className="grid gap-1">{text.otp}<input className={control} dir="ltr" autoComplete="one-time-code" inputMode="numeric" minLength={6} maxLength={6} required value={otp} onChange={(e) => setOTP(e.target.value)} /></label>}
+      {stage === "otp" && <label className="grid gap-1">{text.otp}<input data-step-focus className={control}
+        dir="ltr" autoComplete="one-time-code" inputMode="numeric" minLength={6} maxLength={6} required
+        aria-describedby={error ? "consultation-error" : undefined} value={otp} onChange={(e) => setOTP(e.target.value)} /></label>}
       {stage === "ready" && busy && attachments.length > 0 && <p role="status">
         {text.upload} <bdi>{uploaded}/{attachments.length}</bdi>
       </p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p id="consultation-error" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button className={control} type="submit" disabled={busy || (stage === "captcha" && !captcha)}>
           {text[stage === "edit" ? "review" : stage === "review" && landing ? "confirm" : stage === "captcha" ? "send" : stage === "otp" ? "verify" : "submit"]}</button>

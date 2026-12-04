@@ -90,7 +90,7 @@ export default async function Calendar({ params, searchParams }: {
     ...(cursor ? { after: cursor } : {}),
   })}`;
 
-  return <StaffScreen locale={locale} account={account} tab="requests">
+  return <StaffScreen locale={locale} account={account} tab="requests" localePath={go(anchor, after).slice(locale.length + 1)}>
     <h2 className="text-xl font-semibold">{fa ? "تقویم نوبت‌های مراجعه" : "Appointment calendar"}</h2>
     <form className="flex flex-wrap items-end gap-3" action={`/${locale}/calendar`}>
       <label className="grid gap-1">

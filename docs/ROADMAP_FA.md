@@ -115,6 +115,12 @@
 | FUT-001 | توسعه آتی (خارج از MVP) | [چندپزشکی و پزشکان همکار](tasks/FUT-001.md) | OPS-003 و تصمیم محصول جدید | Out of Scope نسخه ۱ |
 | FUT-002 | توسعه آتی (خارج از MVP) | [PWA/اپلیکیشن و ارتباط ویدیویی](tasks/FUT-002.md) | OPS-003 | Out of Scope نسخه ۱ |
 
+## ممیزی مستقل رابط نسخه ۱
+
+| ID | دامنه | وضعیت |
+|---|---|---|
+| UIUX-AUDIT-001 | [ممیزی و اصلاح رابط کاربری نسخه ۱](tasks/UIUX-AUDIT-001.md) در شاخه `phase/07-v1-completion` | Done در دامنه محلی |
+
 ## ترتیب اجرا
 
 پیاده‌سازی ویس CHAT-005 طبق OD-24 و آزمون‌های محلی Backend، Chrome و Firefox تحویل شده‌اند. وضعیت Blocked به آزمون پذیرش بومی Safari روی macOS و iPhone مربوط است. [Gate فاز ۴](../harness/phase-gates/PHASE-04-REPORT.md)
