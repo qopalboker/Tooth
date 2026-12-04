@@ -150,6 +150,9 @@ func (s *Settings) Update(ctx context.Context, session, provider string, input S
 		settings.Enabled = *input.Enabled
 	}
 	if settings.Enabled {
+		if spec.SandboxGateway == nil {
+			return SettingsStatus{}, ErrGatewayUnavailable
+		}
 		if len(sandboxMerchant) == 0 {
 			return SettingsStatus{}, identity.ErrInvalid
 		}
@@ -183,7 +186,9 @@ func (s *Settings) status(ctx context.Context, reader SettingsReader, spec Provi
 	status := data.SettingsStatus
 	status.KeyAvailable = s.cipher != nil
 	status.SandboxStatus = "unconfigured"
-	if data.SandboxConfigured {
+	if spec.SandboxGateway == nil {
+		status.SandboxStatus = "environment_locked"
+	} else if data.SandboxConfigured {
 		status.SandboxStatus = "credential_invalid"
 		if merchant, err := s.merchant(spec, data.Provider, sandbox, data.sandboxMerchant); err == nil {
 			status.SandboxStatus = "callback_invalid"

@@ -93,7 +93,7 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 			if err != nil {
 				return err
 			}
-			settings, err := makePaymentSettings(services, nil)
+			settings, err := makePaymentSettings(services, nil, cfg.Environment)
 			if err != nil {
 				return err
 			}

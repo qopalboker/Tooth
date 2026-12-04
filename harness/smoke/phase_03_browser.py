@@ -31,7 +31,7 @@ REVIEW_NOTICE = {
     "en": {"privacy": "The privacy notice is under review.",
            "terms": "The terms of use are under review."},
 }
-CANONICAL_ORIGIN = "https://bitaendodontics.com"
+CANONICAL_ORIGIN = "https://bita-site-preview.test"
 
 
 def expect_public_metadata(page, locale, suffix, title):
@@ -167,7 +167,8 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     with ExitStack() as cleanup:
-        origin = launch(root, "site", "127.0.0.1", args.port, args.node, cleanup)
+        origin = launch(root, "site", "127.0.0.1", args.port, args.node, cleanup,
+                        {"BITA_PUBLIC_URL": CANONICAL_ORIGIN})
         playwright = cleanup.enter_context(sync_playwright())
         browser = playwright.chromium.launch(executable_path=args.chromium)
         cleanup.callback(browser.close)

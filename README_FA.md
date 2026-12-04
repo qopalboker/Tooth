@@ -41,6 +41,14 @@ docker compose run --rm --no-deps -T --entrypoint tar api -C /var/lib/bita/keys 
 
 برای بررسی اتصال، «باز کردن چالش آزمایشی» را بزنید و چالش را روی میزبان عمومی حل کنید. توکن یک‌بارمصرف را در پنل وارد کنید و «بررسی اتصال» را بزنید. نتیجه از Verify سمت سرور ثبت می‌شود و این آزمون، مشاوره یا پیامک ایجاد نمی‌کند. برای Verify واقعی، API به دسترسی خروجی HTTPS به ArCaptcha و کلید دامنه نیاز دارد. [راهنمای Verify ارائه‌دهنده](https://github.com/arcaptcha/arcaptcha-docs/blob/main/versioned_docs/version-4.0.0/installation.md)
 
+## تنظیم زیبال
+
+در تنظیمات درگاه پنل Superadmin، Merchant محیط موردنظر را وارد کنید. Sandbox از مقدار رسمی `zibal` و Callback HTTPS محیط آزمایشی استفاده می‌کند. پنل اعتبار پیکربندی و زمان آخرین Verify موفق را نشان می‌دهد. فعال‌سازی پرداخت Production به تأیید مستقل مالک نیاز دارد. [روش بازآزمایی Sandbox](apps/api/README.md#zibal-sandbox)
+
+## دامنه و HTTPS
+
+دامنهٔ انتشار `bitaendo.ir` و میزبان کارکنان `panel.bitaendo.ir` است. تنظیم محلی از `bita.localhost` استفاده می‌کند. `BITA_PUBLIC_DOMAIN` میزبان Nginx، مبدأ هر دو پنل، URL عمومی سایت و Callback زیبال را تعیین می‌کند. تنظیمات انتشار و روش آزمون روی میزبان منتخب در راهنمای استقرار آمده‌اند. [نمونه محیط انتشار](.env.production.example) · [راهنمای دامنه و TLS](docs/RELEASE_PHASE_06_FA.md#دامنه-و-tls)
+
 | سند | کاربرد |
 |---|---|
 | [AGENTS.md](AGENTS.md) | قواعد پروژه و ترتیب اعتبار منابع |

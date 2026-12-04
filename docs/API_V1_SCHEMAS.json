@@ -33,7 +33,7 @@
         "production_configured": { "type": "boolean" },
         "production_allowed": { "const": false },
         "key_available": { "type": "boolean" },
-        "sandbox_status": { "enum": ["unconfigured", "configured", "credential_invalid", "callback_invalid"] },
+        "sandbox_status": { "enum": ["unconfigured", "configured", "credential_invalid", "callback_invalid", "environment_locked"] },
         "production_status": { "enum": ["unconfigured", "configured", "credential_invalid"] },
         "last_sandbox_verified_at": { "type": "string", "format": "date-time" }
       },

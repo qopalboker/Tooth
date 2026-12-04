@@ -79,7 +79,7 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	}
 	options.Calendar = schedule
 	options.Booking = booking.New(services.DB, service, schedule)
-	options.PaymentSettings, err = makePaymentSettings(services, service)
+	options.PaymentSettings, err = makePaymentSettings(services, service, environment)
 	if err != nil {
 		return err
 	}
@@ -107,15 +107,16 @@ func asciiDigits(value string) bool {
 	return true
 }
 
-func makePaymentSettings(services *platform.Services, accounts *identity.Service) (*payments.Settings, error) {
+func makePaymentSettings(services *platform.Services, accounts *identity.Service, environment string) (*payments.Settings, error) {
 	key, err := config.Secret("BITA_PAYMENT_SETTINGS_KEY")
 	if err != nil {
 		return nil, err
 	}
-	return payments.NewSettings(services.DB, accounts, key,
-		map[string]payments.ProviderSettings{
-			"zibal": payments.ZibalSettings(os.Getenv("BITA_PATIENT_ORIGIN") + transport.ZibalCallbackPath),
-		})
+	zibal := payments.ZibalSettings(os.Getenv("BITA_PATIENT_ORIGIN") + transport.ZibalCallbackPath)
+	if environment == "production" {
+		zibal.SandboxGateway = nil
+	}
+	return payments.NewSettings(services.DB, accounts, key, map[string]payments.ProviderSettings{"zibal": zibal})
 }
 
 func makeCheckout(bookings *booking.Service, settings *payments.Settings) *booking.Checkout {

@@ -4,13 +4,15 @@ import type { Section } from "./public-content";
 
 type PublicPath = "" | Section;
 
-export const siteOrigin = "https://bitaendodontics.com";
+export function siteOrigin() {
+  return (process.env.BITA_PUBLIC_URL ?? process.env.BITA_PATIENT_ORIGIN ?? "http://bita.localhost:8080").replace(/\/$/, "");
+}
 
 // Each approved path covers both translations. The current content is a preview.
 export const approvedPaths: ReadonlySet<PublicPath> = new Set<PublicPath>();
 
 export function publicUrl(locale: Locale, path: PublicPath) {
-  return `${siteOrigin}/${locale}${path ? `/${path}` : ""}`;
+  return `${siteOrigin()}/${locale}${path ? `/${path}` : ""}`;
 }
 
 export function publicAlternates(path: PublicPath) {

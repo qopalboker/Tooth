@@ -593,9 +593,11 @@ tasks:
   goal: محیط تست محلی با Compose موجود و نسخه قابل اجرای QA آماده کن.
   deps: INF-002, CHAT-006, WEB-004, PAY-002, NOTIF-001
   scope: Compose موجود، نسخه، healthchecks، شبکه خصوصی، Secret محیط، migration و طرح بازگشت.
+    دامنهٔ قابل تنظیم، جداسازی تنظیمات انتشار و TLS برای میزبان عمومی و کارکنان.
     بررسی نهایی همان نسخه روی سرور منتخب مالک.
   accept: نسخه محلی با داده ساختگی برای QA و Restore قابل استفاده باشد.
-  tests: پیکربندی Compose، smoke، healthcheck و اجرای مجدد migration.
+  tests: پیکربندی Compose، smoke، healthcheck، اجرای مجدد migration و TLS
+    با دامنه و گواهی ساختگی.
   block: محدودیت محیط اجرا و آزمون‌های باقی‌مانده سرور را ثبت کن.
 - id: OPS-001
   phase: ۶ — کیفیت و انتشار

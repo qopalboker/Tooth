@@ -46,7 +46,7 @@ func (g *ConfiguredGateway) Check(ctx context.Context, providerID, orderID strin
 
 func (g *ConfiguredGateway) adapter(ctx context.Context, reader SettingsReader, requireEnabled bool) (Gateway, error) {
 	spec, registered := g.settings.providers[g.provider]
-	if !registered {
+	if !registered || spec.SandboxGateway == nil {
 		return nil, ErrGatewayUnavailable
 	}
 	data, err := readSettings(reader.QueryRowContext(ctx, readGatewaySettings, g.provider))

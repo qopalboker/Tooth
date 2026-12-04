@@ -12,7 +12,7 @@ export type GatewaySettings = {
   production_configured: boolean;
   production_allowed: boolean;
   key_available: boolean;
-  sandbox_status?: "unconfigured" | "configured" | "credential_invalid" | "callback_invalid";
+  sandbox_status?: "unconfigured" | "configured" | "credential_invalid" | "callback_invalid" | "environment_locked";
   production_status?: "unconfigured" | "configured" | "credential_invalid";
   last_sandbox_verified_at?: string;
 };
@@ -28,6 +28,7 @@ const copy = {
     error: "ذخیره انجام نشد. Merchant و وضعیت درگاه را بررسی کنید.",
     credential_invalid: "Merchant ثبت‌شده قابل اعتبارسنجی نیست.",
     callback_invalid: "برای فعال‌سازی، آدرس بازگشت HTTPS لازم است.",
+    environment_locked: "Sandbox در محیط عملیاتی غیرفعال است.",
     lastVerified: "آخرین Verify موفق Sandbox",
     neverVerified: "هنوز Verify موفق Sandbox ثبت نشده است.",
   },
@@ -41,6 +42,7 @@ const copy = {
     error: "Could not save. Check the Merchant and gateway status.",
     credential_invalid: "The saved Merchant could not be validated.",
     callback_invalid: "Activation requires an HTTPS callback URL.",
+    environment_locked: "Sandbox is disabled in the production environment.",
     lastVerified: "Last successful Sandbox verification",
     neverVerified: "No successful Sandbox verification recorded.",
   },
@@ -113,14 +115,16 @@ export function PaymentGatewaySettings({ locale, csrf, initial }: { locale: Loca
     <form onSubmit={save}>
       <fieldset className="grid min-w-0 gap-4" disabled={busy || !settings.key_available}>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+          <input type="checkbox" checked={enabled} disabled={settings.sandbox_status === "environment_locked" && !enabled}
+            onChange={(event) => setEnabled(event.target.checked)} />
           {labels.enabled}
         </label>
         {environments.map(({ id, label, configured, status }) => <fieldset key={id} className="grid min-w-0 gap-2 rounded-lg border border-border p-3">
           <legend className="px-1 font-semibold"><bdi>{label}</bdi></legend>
           {id === "production" && !settings.production_allowed && <p>{labels.locked}</p>}
           <p>{configured ? labels.configured : labels.missing}</p>
-          {(status === "credential_invalid" || status === "callback_invalid") && <p role="status">{labels[status]}</p>}
+          {(status === "credential_invalid" || status === "callback_invalid" || status === "environment_locked") &&
+            <p role="status">{labels[status]}</p>}
           {id === "sandbox" && <p>{verifiedAt
             ? <>{labels.lastVerified} · <time dateTime={verifiedAt}>{verificationTime}</time></>
             : labels.neverVerified}</p>}

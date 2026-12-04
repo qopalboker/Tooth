@@ -4,6 +4,7 @@ import { isSection, sectionCopy, sections } from "../../public-content";
 import { publicMetadata } from "../../public-seo";
 
 export const dynamicParams = false;
+export const dynamic = "force-dynamic";
 export function generateStaticParams() {
   return sections.map((section) => ({ section }));
 }

@@ -130,6 +130,20 @@ func TestPaymentGatewaySettings(t *testing.T) {
 	if status, err := localSettings.Read(ctx, admin, "zibal"); err != nil || status.SandboxStatus != "callback_invalid" {
 		t.Fatal("configured Sandbox with an HTTP callback must report the setup error")
 	}
+	releaseSpec := payments.ZibalSettings(sandboxCallbackURL)
+	releaseSpec.SandboxGateway = nil
+	release, err := payments.NewSettings(db, accounts, strings.Repeat("cf", 32), map[string]payments.ProviderSettings{"zibal": releaseSpec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifyUnavailable(release.Gateway("zibal"), true)
+	if status, err := release.Read(ctx, admin, "zibal"); err != nil || status.SandboxStatus != "environment_locked" || status.ProductionAllowed {
+		t.Fatal("production runtime did not report both environments locked for operation")
+	}
+	enable := true
+	if _, err := release.Update(ctx, admin, "zibal", payments.SettingsUpdate{Version: updated.Version, Enabled: &enable}); !errors.Is(err, payments.ErrGatewayUnavailable) {
+		t.Fatal("production runtime allowed Sandbox activation")
+	}
 
 	stored := func() ([]byte, []byte) {
 		t.Helper()
