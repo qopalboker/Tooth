@@ -67,7 +67,7 @@ func TestPrivateAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	staffHeaders := func(username string, role identity.Role) map[string]string {
-		if _, err := service.CreateStaff(ctx, adminSession, identity.StaffAccountInput{Username: username, Password: password, Role: role}); err != nil {
+		if _, err := createActiveStaffFixture(ctx, db, service, adminSession, identity.StaffAccountInput{Username: username, Password: password, Role: role}); err != nil {
 			t.Fatal(err)
 		}
 		_, session, err := service.StaffLogin(ctx, username, password, "", "192.0.2.21")

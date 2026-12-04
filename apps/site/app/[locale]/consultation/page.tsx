@@ -1,4 +1,5 @@
 import { isLocale, LanguagePicker, PageHeading } from "@bita/ui";
+import { readPanelAPI } from "@bita/ui/server-api";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -26,8 +27,12 @@ const copy = {
 export default async function Consultation({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const captchaSiteKey = await readArCaptchaSiteKey();
   await connection();
+  const [captchaSiteKey, mockCaptcha] = await Promise.all([
+    readArCaptchaSiteKey(),
+    readPanelAPI<{ status: string }>("/public/development-captcha", process.env.BITA_PATIENT_ORIGIN ?? "", "")
+      .then((result) => result.data?.status === "development").catch(() => false),
+  ]);
   const text = copy[locale];
 
   return (
@@ -38,7 +43,7 @@ export default async function Consultation({ params }: { params: Promise<{ local
       </header>
       <main className="surface space-y-4">
         <PageHeading>{text.title}</PageHeading>
-        <ConsultationForm locale={locale} captchaSiteKey={captchaSiteKey} />
+        <ConsultationForm locale={locale} captchaSiteKey={captchaSiteKey} mockCaptcha={mockCaptcha} />
         <a className="focus-ring control" href={`/${locale}/portal`}>{text.portal}</a>
       </main>
     </div>

@@ -50,7 +50,7 @@ func (s *Checkout) PatientNextVisit(ctx context.Context, session string) (*NextV
 		return nil, err
 	}
 	var next NextVisit
-	err = s.db.QueryRowContext(ctx, `SELECT c.starts_at,COALESCE(d.doctor_display_name,'')`+appointmentRows+`
+	err = s.db.QueryRowContext(ctx, `SELECT c.starts_at,COALESCE(d.display_name,'')`+appointmentRows+`
 		WHERE a.patient_id=$1 AND c.status='confirmed' AND c.starts_at>=statement_timestamp()
 		ORDER BY c.starts_at,a.id LIMIT 1`, patient.ID).Scan(&next.StartsAt, &next.Doctor)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -91,7 +91,7 @@ func (s *Checkout) Appointment(ctx context.Context, realm, session, id string) (
 	return items[0], nil
 }
 
-const appointmentViewsSQL = `SELECT a.id,COALESCE(d.doctor_display_name,''),c.starts_at,c.status,a.version,a.source,
+const appointmentViewsSQL = `SELECT a.id,COALESCE(d.display_name,''),c.starts_at,c.status,a.version,a.source,
 		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
 		CASE WHEN $1='' THEN d.id::text ELSE '' END,
 		COALESCE((SELECT x.status FROM appointment_changes x WHERE x.appointment_id=a.id
@@ -135,7 +135,7 @@ func scanAppointment(rows *sql.Rows) (Appointment, error) {
 const appointmentChangesSQL = `SELECT ` + changeFields + `,
 		CASE WHEN $1='' THEN concat_ws(' ',p.first_name,p.last_name) ELSE '' END,
 		CASE WHEN $1='' THEN COALESCE((
-			SELECT COALESCE(actor.doctor_display_name,actor.username)
+			SELECT COALESCE(actor.display_name,actor.username)
 			FROM appointment_operations o JOIN staff_accounts actor ON actor.id=o.actor_id
 			WHERE o.actor_realm='staff' AND ((o.target_type='change' AND o.target_id=x.id)
 				OR (o.target_type='appointment' AND o.target_id=a.id AND o.result->>'id'=x.id::text))
@@ -207,7 +207,7 @@ func (s *Checkout) AppointmentDoctors(ctx context.Context, session string) ([]Ma
 	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.RequestManage); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,COALESCE(doctor_display_name,username)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,COALESCE(display_name,username)
 		FROM staff_accounts WHERE enabled AND role='doctor' ORDER BY 2,id`)
 	if err != nil {
 		return nil, err

@@ -10,6 +10,7 @@ import { PaymentReviews, type PaymentReviewPage } from "../../payment-reviews";
 import { ConversationAssignment } from "../../conversation-assignment";
 import { StaffChat, StaffChatUnavailable } from "../../staff-chat";
 import { StaffAccounts, type StaffAccountPage } from "../../staff-accounts";
+import { StaffProfileForm, type StaffProfile } from "../../staff-profile";
 import { StaffLogout } from "../../staff-logout";
 import { StaffScreen } from "../../staff-screen";
 import { readStaffAPI, requireStaff, type StaffPatient } from "../../staff-session";
@@ -28,6 +29,7 @@ export default async function PanelPage({ params, searchParams }: {
   params: Promise<{ locale: string; tab: string }>;
   searchParams: Promise<{
     payment_before?: string; patient?: string; focus?: string; type?: string; staff_q?: string; staff_after?: string;
+    staff_role?: string; staff_status?: string; staff_profile?: string;
     no_show_all?: string; no_show_before?: string;
     from?: string; through?: string; q?: string; change_status?: string; booking_cursor?: string; change_cursor?: string; appointment_cursor?: string;
   }>;
@@ -47,6 +49,11 @@ export default async function PanelPage({ params, searchParams }: {
   const query = canManageAppointments ? filters : null;
   const staffQuery = typeof filters.staff_q === "string" ? filters.staff_q.trim().slice(0, 120) : "";
   const staffAfter = typeof filters.staff_after === "string" ? filters.staff_after : "";
+  const staffFilters = {
+    staff_role: typeof filters.staff_role === "string" ? filters.staff_role : "",
+    staff_status: typeof filters.staff_status === "string" ? filters.staff_status : "",
+    staff_profile: typeof filters.staff_profile === "string" ? filters.staff_profile : "",
+  };
   const cursor = query?.payment_before;
   const manualID = canBookManually && typeof query?.patient === "string" && /^[a-f0-9-]{36}$/.test(query.patient) ? query.patient : "";
   const paymentPage = typeof cursor === "string" && /^[a-f0-9-]{36}$/.test(cursor) ? `?before=${cursor}` : "";
@@ -65,7 +72,7 @@ export default async function PanelPage({ params, searchParams }: {
   const requestPath = `/${locale}/requests`;
   const pageQuery = { ...dates, q: queueSearch, change_status: changeStatus, booking_cursor: bookingCursor,
     change_cursor: changeCursor, appointment_cursor: appointmentCursor };
-  const [schedule, banks, gateway, captcha, queue, reviews, appointments, changes, manualPatient, doctors, accounts, noShows] = await Promise.all([
+  const [schedule, banks, gateway, captcha, queue, reviews, appointments, changes, manualPatient, doctors, accounts, noShows, profile] = await Promise.all([
     canEditSchedule ? readStaffAPI<ClinicSchedule>(locale, "/staff/calendar/schedule") : null,
     canEditBanks ? readStaffAPI<Bank[]>(locale, "/staff/settings/banks") : null,
     canEditGateway ? readStaffAPI<GatewaySettings>(locale, "/staff/settings/payment-gateways/zibal") : null,
@@ -82,8 +89,9 @@ export default async function PanelPage({ params, searchParams }: {
     })}`) : null,
     manualID ? readStaffAPI<StaffPatient>(locale, `/staff/patients/${manualID}`) : null,
     manualID ? readStaffAPI<ManualDoctor[]>(locale, "/staff/appointment-doctors") : null,
-    canEditAccounts ? readStaffAPI<StaffAccountPage>(locale, `/staff/accounts?${new URLSearchParams({ q: staffQuery, after: staffAfter })}`) : null,
+    canEditAccounts ? readStaffAPI<StaffAccountPage>(locale, `/staff/accounts?${new URLSearchParams({ q: staffQuery, after: staffAfter, role: staffFilters.staff_role, status: staffFilters.staff_status, profile: staffFilters.staff_profile })}`) : null,
     canManageAppointments ? readStaffAPI<NoShowPage>(locale, `/staff/no-show-followups?pending=${!noShowAll}&before=${noShowBefore}`) : null,
+    tab === "settings" ? readStaffAPI<StaffProfile>(locale, "/staff/profile") : null,
   ]);
 
   const focus = typeof query?.focus === "string" && /^[a-f0-9-]{36}$/.test(query.focus) ? query.focus : "";
@@ -151,7 +159,7 @@ export default async function PanelPage({ params, searchParams }: {
       : <p role="alert">{fa ? "بارگیری پرداخت‌ها ممکن نشد." : "Payments could not be loaded."}</p>)}
     {tab === "settings" && <div className="grid gap-6">
       {canEditAccounts && (accounts?.data
-        ? <StaffAccounts locale={locale} page={accounts.data} actor={account.id} csrf={account.csrf_token} query={staffQuery} />
+        ? <StaffAccounts locale={locale} page={accounts.data} actor={account.id} csrf={account.csrf_token} query={staffQuery} filters={staffFilters} />
         : <p role="alert">{fa ? "بارگیری حساب کارکنان ممکن نشد." : "Staff accounts could not be loaded."}</p>)}
       {canEditSchedule && (schedule?.data
         ? <ClinicScheduleForm locale={locale} csrf={account.csrf_token} initial={schedule.data} />
@@ -166,6 +174,11 @@ export default async function PanelPage({ params, searchParams }: {
         ? <ArCaptchaSettings locale={locale} csrf={account.csrf_token} initial={captcha.data}
           publicOrigin={process.env.BITA_PATIENT_ORIGIN ?? ""} />
         : <p role="alert">{fa ? "بارگیری تنظیمات کپچا ممکن نشد." : "ArCaptcha settings could not be loaded."}</p>)}
+      <section className="grid gap-3">
+        <h2 className="text-xl font-semibold">{fa ? "پروفایل من" : "My profile"}</h2>
+        {profile?.data ? <StaffProfileForm locale={locale} account={account} initial={profile.data} />
+          : <p role="alert">{fa ? "بارگیری پروفایل ممکن نشد." : "Your profile could not be loaded."}</p>}
+      </section>
       <StaffLogout locale={locale} csrf={account.csrf_token} />
     </div>}
   </StaffScreen>;

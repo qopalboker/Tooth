@@ -37,6 +37,9 @@ type IdentityOptions struct {
 	Checkout           *booking.Checkout
 	PaymentSettings    *payments.Settings
 	ArCaptcha          *identity.ArCaptchaSettings
+	DevelopmentStaff   []identity.DevelopmentStaffAccount
+	DevelopmentPatient map[string]string
+	DevelopmentCaptcha func() string
 }
 
 type identityHTTP struct {
@@ -52,6 +55,20 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 	patientHost := realmOrigin(options.PatientOrigin)
 	router.Route("/api/v1/public", func(r chi.Router) {
 		r.Use(patientHost)
+		if options.DevelopmentPatient != nil {
+			r.Get("/development-access", func(w http.ResponseWriter, _ *http.Request) {
+				respondIdentity(w, http.StatusOK, options.DevelopmentPatient)
+			})
+		}
+		if options.DevelopmentCaptcha != nil {
+			r.Get("/development-captcha", func(w http.ResponseWriter, r *http.Request) {
+				result := map[string]string{"status": "development"}
+				if r.URL.Query().Get("challenge") == "1" {
+					result["challenge"] = options.DevelopmentCaptcha()
+				}
+				respondIdentity(w, http.StatusOK, result)
+			})
+		}
 		r.Post("/login/otp", h.beginPatient)
 		r.Post("/login/verify", h.verifyPatient)
 		r.Post("/login/profile", h.profilePatient)
@@ -97,6 +114,11 @@ func RegisterIdentity(router chi.Router, service *identity.Service, options Iden
 	})
 	router.Route("/api/v1/staff", func(r chi.Router) {
 		r.Use(realmOrigin(options.StaffOrigin))
+		if options.DevelopmentStaff != nil {
+			r.Get("/development-access", func(w http.ResponseWriter, _ *http.Request) {
+				respondIdentity(w, http.StatusOK, options.DevelopmentStaff)
+			})
+		}
 		h.staffRoutes(r)
 		if options.PaymentSettings != nil {
 			h.paymentSettingsRoutes(r, options.PaymentSettings)
@@ -204,7 +226,7 @@ func identityError(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusGone, err.Error())
 	case errors.Is(err, identity.ErrUnauthenticated):
 		respondProblem(w, http.StatusUnauthorized, err.Error())
-	case errors.Is(err, identity.ErrForbidden), errors.Is(err, identity.ErrAccountBlocked):
+	case errors.Is(err, identity.ErrForbidden), errors.Is(err, identity.ErrAccountBlocked), errors.Is(err, identity.ErrStaffSetupRequired):
 		respondProblem(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, identity.ErrNotFound):
 		respondProblem(w, http.StatusNotFound, err.Error())

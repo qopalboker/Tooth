@@ -27,11 +27,35 @@ const (
 )
 
 type Staff struct {
-	ID                string `json:"id"`
-	Username          string `json:"username"`
-	Role              Role   `json:"role"`
-	Enabled           bool   `json:"enabled"`
-	DoctorDisplayName string `json:"doctor_display_name,omitempty"`
+	ID                     string `json:"id"`
+	Username               string `json:"username"`
+	Role                   Role   `json:"role"`
+	Enabled                bool   `json:"enabled"`
+	DoctorDisplayName      string `json:"doctor_display_name,omitempty"`
+	DisplayName            string `json:"display_name,omitempty"`
+	ProfileComplete        bool   `json:"profile_complete"`
+	ProfileRequired        bool   `json:"profile_required"`
+	PasswordChangeRequired bool   `json:"password_change_required,omitempty"`
+}
+
+const staffColumns = `id,username,role,enabled,COALESCE(display_name,''),profile_complete,
+	(onboarding_required AND role<>'superadmin' AND NOT profile_complete),password_change_required`
+const staffSessionSQL = `SELECT a.* FROM staff_accounts a JOIN staff_sessions s ON a.id=s.staff_id
+	WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND a.enabled`
+
+type staffScanner interface{ Scan(...any) error }
+
+func (account *Staff) scan(row staffScanner) error {
+	err := row.Scan(&account.ID, &account.Username, &account.Role, &account.Enabled, &account.DisplayName,
+		&account.ProfileComplete, &account.ProfileRequired, &account.PasswordChangeRequired)
+	if account.Role == Doctor {
+		account.DoctorDisplayName = account.DisplayName
+	}
+	return err
+}
+
+func (account Staff) setupRequired() bool {
+	return account.PasswordChangeRequired || account.ProfileRequired
 }
 
 var (
@@ -72,12 +96,24 @@ func hashPassword(ctx context.Context, password string) ([]byte, error) {
 	if len(password) < 12 || len(password) > 256 {
 		return nil, ErrInvalid
 	}
+	return encodePassword(ctx, password)
+}
+
+func encodePassword(ctx context.Context, password string) ([]byte, error) {
 	salt := randomBytes(16)
 	hash, err := derivePassword(ctx, password, salt)
 	if err != nil {
 		return nil, err
 	}
 	return append(append([]byte{passwordVersion}, salt...), hash...), nil
+}
+
+func matchesPassword(ctx context.Context, password string, hash []byte) (bool, error) {
+	if len(hash) != 49 || hash[0] != passwordVersion {
+		return false, nil
+	}
+	candidate, err := derivePassword(ctx, password, hash[1:17])
+	return subtle.ConstantTimeCompare(candidate, hash[17:]) == 1, err
 }
 
 func (s *Service) StaffLogin(ctx context.Context, username, password, previous, ip string) (Staff, string, error) {
@@ -103,11 +139,11 @@ func (s *Service) StaffLogin(ctx context.Context, username, password, previous, 
 	if !found {
 		hash = append([]byte{passwordVersion}, []byte(s.digest("missing-staff-password"))[:48]...)
 	}
-	candidate, err := derivePassword(ctx, password, hash[1:17])
+	valid, err := matchesPassword(ctx, password, hash)
 	if err != nil {
 		return Staff{}, "", err
 	}
-	if subtle.ConstantTimeCompare(candidate, hash[17:]) != 1 || !found || !account.Enabled {
+	if !valid || !found || !account.Enabled {
 		_, err := s.db.ExecContext(ctx, `INSERT INTO staff_security_events (action) VALUES ('login_failed')`)
 		if err != nil {
 			return Staff{}, "", err
@@ -122,12 +158,14 @@ func (s *Service) StaffLogin(ctx context.Context, username, password, previous, 
 	}
 	defer tx.Rollback()
 	var currentHash []byte
-	err = tx.QueryRowContext(ctx, `SELECT username, role, enabled, password_hash FROM staff_accounts WHERE id = $1 FOR UPDATE`, account.ID).
-		Scan(&account.Username, &account.Role, &account.Enabled, &currentHash)
+	err = tx.QueryRowContext(ctx, `SELECT password_hash FROM staff_accounts WHERE id = $1 FOR UPDATE`, account.ID).Scan(&currentHash)
 	if err != nil {
 		return Staff{}, "", err
 	}
-	if !account.Enabled || !bytes.Equal(hash, currentHash) {
+	if err := account.scan(tx.QueryRowContext(ctx, `SELECT `+staffColumns+` FROM staff_accounts WHERE id=$1`, account.ID)); err != nil {
+		return Staff{}, "", err
+	}
+	if !account.Enabled || account.Username != username || !bytes.Equal(hash, currentHash) {
 		return Staff{}, "", ErrUnauthenticated
 	}
 	if ValidToken(previous) {
@@ -149,13 +187,24 @@ func (s *Service) StaffLogin(ctx context.Context, username, password, previous, 
 }
 
 func (s *Service) StaffSession(ctx context.Context, session string) (Staff, error) {
+	account, err := s.StaffSetupSession(ctx, session)
+	if err == nil && account.setupRequired() {
+		return Staff{}, ErrStaffSetupRequired
+	}
+	return account, err
+}
+
+// StaffSetupSession is for session status and account setup endpoints only.
+func (s *Service) StaffSetupSession(ctx context.Context, session string) (Staff, error) {
+	return staffAccountForSession(ctx, s.db, session, "")
+}
+
+func staffAccountForSession(ctx context.Context, db querier, session, lock string) (Staff, error) {
 	if !ValidToken(session) {
 		return Staff{}, ErrUnauthenticated
 	}
 	var account Staff
-	err := s.db.QueryRowContext(ctx, `SELECT a.id, a.username, a.role, a.enabled FROM staff_accounts a
-		JOIN staff_sessions s ON s.staff_id = a.id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND a.enabled`,
-		sessionHash(session)).Scan(&account.ID, &account.Username, &account.Role, &account.Enabled)
+	err := account.scan(db.QueryRowContext(ctx, `SELECT `+staffColumns+` FROM (`+staffSessionSQL+lock+`) account`, sessionHash(session)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Staff{}, ErrUnauthenticated
 	}
@@ -170,6 +219,14 @@ func (s *Service) StaffLogout(ctx context.Context, session string) error {
 }
 
 func BootstrapStaff(ctx context.Context, db *sql.DB, username, password string) error {
+	return bootstrapStaff(ctx, db, username, password, false)
+}
+
+func BootstrapProductionStaff(ctx context.Context, db *sql.DB, username, password string) error {
+	return bootstrapStaff(ctx, db, username, password, true)
+}
+
+func bootstrapStaff(ctx context.Context, db *sql.DB, username, password string, requireChange bool) error {
 	username = normalizeUsername(username)
 	if !usernamePattern.MatchString(username) {
 		return ErrInvalid
@@ -186,8 +243,11 @@ func BootstrapStaff(ctx context.Context, db *sql.DB, username, password string) 
 	if _, err := tx.ExecContext(ctx, `LOCK TABLE staff_accounts IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO staff_accounts (username, password_hash, role)
-		SELECT $1,$2,'superadmin' WHERE NOT EXISTS (SELECT 1 FROM staff_accounts)`, username, hash)
+	result, err := tx.ExecContext(ctx, `WITH created AS (
+		INSERT INTO staff_accounts (username,password_hash,role,password_change_required)
+		SELECT $1,$2,'superadmin',$3 WHERE NOT EXISTS (SELECT 1 FROM staff_accounts)
+		RETURNING id
+	) INSERT INTO staff_security_events (target_id,action) SELECT id,'superadmin_bootstrapped' FROM created`, username, hash, requireChange)
 	if err != nil {
 		return err
 	}
@@ -205,6 +265,8 @@ type StaffAccountInput struct {
 }
 
 type StaffAccountUpdate struct {
+	Username          *string `json:"username"`
+	Role              *Role   `json:"role"`
 	Enabled           *bool   `json:"enabled"`
 	Password          *string `json:"password"`
 	DoctorDisplayName *string `json:"doctor_display_name"`
@@ -215,20 +277,28 @@ type StaffAccountPage struct {
 	NextAfter string  `json:"next_after,omitempty"`
 }
 
-func (s *Service) StaffAccounts(ctx context.Context, session, search, after string) (StaffAccountPage, error) {
+type StaffAccountFilters struct {
+	Search, After, Role, Status, Profile string
+}
+
+func (s *Service) StaffAccounts(ctx context.Context, session string, filters StaffAccountFilters) (StaffAccountPage, error) {
 	if _, err := s.AuthorizeStaff(ctx, session, StaffManage); err != nil {
 		return StaffAccountPage{}, err
 	}
-	search = strings.TrimSpace(search)
+	search := strings.TrimSpace(filters.Search)
 	if utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) ||
-		(after != "" && !usernamePattern.MatchString(after)) {
+		(filters.After != "" && !usernamePattern.MatchString(filters.After)) ||
+		(filters.Role != "" && !Role(filters.Role).Valid()) ||
+		(filters.Status != "" && filters.Status != "active" && filters.Status != "inactive") ||
+		(filters.Profile != "" && filters.Profile != "complete" && filters.Profile != "incomplete") {
 		return StaffAccountPage{}, ErrInvalid
 	}
 	const pageSize = 25
-	rows, err := s.db.QueryContext(ctx, `SELECT id,username,role,enabled,COALESCE(doctor_display_name,'')
-		FROM staff_accounts WHERE username>$2
-		AND ($1='' OR position(lower($1) in username)>0 OR position(lower($1) in lower(doctor_display_name))>0)
-		ORDER BY username LIMIT $3`, search, after, pageSize+1)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+staffColumns+` FROM staff_accounts WHERE username>$2
+		AND ($1='' OR position(lower($1) in username)>0 OR position(lower($1) in lower(display_name))>0)
+		AND ($3='' OR role=$3) AND ($4='' OR enabled=($4='active'))
+		AND ($5='' OR profile_complete=($5='complete'))
+		ORDER BY username LIMIT $6`, search, filters.After, filters.Role, filters.Status, filters.Profile, pageSize+1)
 	if err != nil {
 		return StaffAccountPage{}, err
 	}
@@ -236,7 +306,7 @@ func (s *Service) StaffAccounts(ctx context.Context, session, search, after stri
 	page := StaffAccountPage{Items: []Staff{}}
 	for rows.Next() {
 		var member Staff
-		if err := rows.Scan(&member.ID, &member.Username, &member.Role, &member.Enabled, &member.DoctorDisplayName); err != nil {
+		if err := member.scan(rows); err != nil {
 			return StaffAccountPage{}, err
 		}
 		if len(page.Items) == pageSize {
@@ -261,18 +331,15 @@ func (s *Service) staffAdministration(ctx context.Context, session string) (*sql
 		tx.Rollback()
 		return nil, "", err
 	}
-	var actor string
-	err = tx.QueryRowContext(ctx, `SELECT a.id FROM staff_accounts a JOIN staff_sessions s ON a.id=s.staff_id
-		WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND a.enabled AND a.role='superadmin'
-		FOR UPDATE OF a,s`, sessionHash(session)).Scan(&actor)
+	actor, err := staffAccountForSession(ctx, tx, session, " FOR UPDATE OF a,s")
+	if err == nil && !actor.Allows(StaffManage) {
+		err = ErrForbidden
+	}
 	if err != nil {
 		tx.Rollback()
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, "", ErrForbidden
-		}
 		return nil, "", err
 	}
-	return tx, actor, nil
+	return tx, actor.ID, nil
 }
 
 func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAccountInput) (Staff, error) {
@@ -291,15 +358,11 @@ func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAc
 		return Staff{}, err
 	}
 	defer tx.Rollback()
-	account := Staff{Username: username, Role: input.Role, Enabled: true, DoctorDisplayName: displayName}
-	err = tx.QueryRowContext(ctx, `INSERT INTO staff_accounts (username,password_hash,role,doctor_display_name)
-		VALUES ($1,$2,$3,NULLIF($4,'')) RETURNING id`, username, hash, input.Role, displayName).Scan(&account.ID)
+	var account Staff
+	err = account.scan(tx.QueryRowContext(ctx, `INSERT INTO staff_accounts (username,password_hash,role,display_name)
+		VALUES ($1,$2,$3,NULLIF($4,'')) RETURNING `+staffColumns, username, hash, input.Role, displayName))
 	if err != nil {
-		var conflict *pgconn.PgError
-		if errors.As(err, &conflict) && conflict.Code == "23505" {
-			return Staff{}, ErrStaffConflict
-		}
-		return Staff{}, err
+		return Staff{}, staffWriteError(err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO staff_security_events (actor_id,target_id,action) VALUES ($1,$2,'account_created')`, actor, account.ID); err != nil {
 		return Staff{}, err
@@ -308,12 +371,23 @@ func (s *Service) CreateStaff(ctx context.Context, session string, input StaffAc
 }
 
 func (s *Service) UpdateStaff(ctx context.Context, session, id string, input StaffAccountUpdate) (Staff, error) {
-	if !ValidID(id) || (input.Enabled == nil && input.Password == nil && input.DoctorDisplayName == nil) {
+	if !ValidID(id) || (input.Enabled == nil && input.Password == nil && input.DoctorDisplayName == nil &&
+		input.Username == nil && input.Role == nil) {
+		return Staff{}, ErrInvalid
+	}
+	if input.Username != nil {
+		name := normalizeUsername(*input.Username)
+		if !usernamePattern.MatchString(name) {
+			return Staff{}, ErrInvalid
+		}
+		input.Username = &name
+	}
+	if input.Role != nil && !input.Role.Valid() {
 		return Staff{}, ErrInvalid
 	}
 	var hash []byte
-	var err error
 	if input.Password != nil {
+		var err error
 		hash, err = hashPassword(ctx, *input.Password)
 		if err != nil {
 			return Staff{}, err
@@ -324,41 +398,84 @@ func (s *Service) UpdateStaff(ctx context.Context, session, id string, input Sta
 		return Staff{}, err
 	}
 	defer tx.Rollback()
-	if id == actor && input.Enabled != nil && !*input.Enabled {
+	var previous Staff
+	err = previous.scan(tx.QueryRowContext(ctx, `SELECT `+staffColumns+` FROM staff_accounts WHERE id=$1 FOR UPDATE`, id))
+	if err != nil {
+		return Staff{}, staffWriteError(err)
+	}
+	roleChanged := input.Role != nil && *input.Role != previous.Role
+	if id == actor && (input.Enabled != nil && !*input.Enabled || roleChanged) {
 		return Staff{}, ErrStaffConflict
 	}
-	var displayName *string
+	role, username := previous.Role, previous.Username
+	if input.Role != nil {
+		role = *input.Role
+	}
+	if input.Username != nil {
+		username = *input.Username
+	}
+	displayName := previous.DisplayName
 	if input.DoctorDisplayName != nil {
-		name := strings.TrimSpace(*input.DoctorDisplayName)
-		if utf8.RuneCountInString(name) > 120 {
+		displayName = strings.TrimSpace(*input.DoctorDisplayName)
+		if role != Doctor || !validProfileText(displayName, 120) {
 			return Staff{}, ErrInvalid
 		}
-		displayName = &name
 	}
 	var account Staff
-	err = tx.QueryRowContext(ctx, `UPDATE staff_accounts SET enabled=coalesce($2,enabled),
-		password_hash=coalesce($3,password_hash), doctor_display_name=CASE WHEN $4::text IS NULL
-			THEN doctor_display_name ELSE NULLIF($4,'') END
-		WHERE id=$1 RETURNING id,username,role,enabled,COALESCE(doctor_display_name,'')`,
-		id, input.Enabled, hash, displayName).
-		Scan(&account.ID, &account.Username, &account.Role, &account.Enabled, &account.DoctorDisplayName)
-	var constraint *pgconn.PgError
-	if errors.As(err, &constraint) && constraint.Code == "23514" && constraint.ConstraintName == "staff_doctor_display_name" {
-		return Staff{}, ErrInvalid
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return Staff{}, ErrNotFound
-	}
+	err = account.scan(tx.QueryRowContext(ctx, `UPDATE staff_accounts SET enabled=coalesce($2,enabled),
+		password_hash=coalesce($3,password_hash), display_name=NULLIF($4,''), username=$5, role=$6,
+		onboarding_required=onboarding_required OR $7
+		WHERE id=$1 RETURNING `+staffColumns, id, input.Enabled, hash, displayName, username, role, roleChanged))
 	if err != nil {
-		return Staff{}, err
+		return Staff{}, staffWriteError(err)
 	}
-	if !account.Enabled || input.Password != nil {
-		if _, err := tx.ExecContext(ctx, `UPDATE staff_sessions SET revoked_at=now() WHERE staff_id=$1 AND revoked_at IS NULL`, id); err != nil {
+	if !account.Enabled || input.Password != nil || roleChanged || account.Username != previous.Username {
+		if err := revokeStaffSessions(ctx, tx, id); err != nil {
 			return Staff{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO staff_security_events (actor_id,target_id,action) VALUES ($1,$2,'account_updated')`, actor, id); err != nil {
+	actions := []string{"account_updated"}
+	if account.Username != previous.Username {
+		actions = append(actions, "username_changed")
+	}
+	if input.Password != nil {
+		actions = append(actions, "password_reset")
+	}
+	if roleChanged {
+		actions = append(actions, "role_changed")
+	}
+	if account.DisplayName != previous.DisplayName {
+		actions = append(actions, "display_name_changed")
+	}
+	if err := auditStaff(ctx, tx, actor, id, actions); err != nil {
 		return Staff{}, err
 	}
 	return account, tx.Commit()
+}
+
+func staffWriteError(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	var constraint *pgconn.PgError
+	if errors.As(err, &constraint) {
+		switch {
+		case constraint.Code == "23505":
+			return ErrStaffConflict
+		case constraint.ConstraintName == "staff_display_name":
+			return ErrInvalid
+		}
+	}
+	return err
+}
+
+func auditStaff(ctx context.Context, tx *sql.Tx, actor, target string, actions []string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO staff_security_events (actor_id,target_id,action)
+		SELECT $1,$2,unnest($3::text[])`, actor, target, actions)
+	return err
+}
+
+func revokeStaffSessions(ctx context.Context, tx *sql.Tx, id string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE staff_sessions SET revoked_at=now() WHERE staff_id=$1 AND revoked_at IS NULL`, id)
+	return err
 }

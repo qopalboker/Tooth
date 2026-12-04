@@ -59,7 +59,7 @@ func TestRealZibalSandboxCheckout(t *testing.T) {
 	}
 	admin, adminHeaders := loginPaymentStaff(t, accounts, "sandbox-fixture-admin", password)
 	staff.do("PUT", gatewayPath, `{"version":1,"enabled":true,"sandbox_merchant":"zibal"}`, key, adminHeaders, 200)
-	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	doctor, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "sandbox-fixture-doctor", Password: password, Role: identity.Doctor,
 	})
 	if err != nil {

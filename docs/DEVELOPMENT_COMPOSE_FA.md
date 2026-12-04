@@ -16,6 +16,18 @@ docker compose ps -a bootstrap
 - مقادیر `bita-development-fixture` در Compose صرفاً ورودی ساختگی این استک توسعه هستند. Imageها آن مقادیر و فایل‌های env محلی را در build دریافت نمی‌کنند.
 - WebSocket و upload با پیشوند `/api/v1/_foundation/` برای smoke طراحی شده‌اند. فقط build tag توسعه و `BITA_ENV=development` آن‌ها را فعال می‌کند. upload fixture در bucket خصوصی با سقف ۵۰٬۰۰۰٬۰۰۰ بایت مرحله‌بندی می‌شود.
 
+برای اجرای مستقیم Backend در توسعه، از `BITA_ENV=development` و Build Tag `foundationdev` برای `./cmd/db up` و `./cmd/api` استفاده کنید. Mockها با هر دو پرچم مستقل فعال می‌شوند و به اکانت‌های Seed شده همان دیتابیس متکی‌اند.
+
+## ورود آزمایشی در Codespaces
+
+Compose را در Codespace اجرا کنید. روی سیستم خود، با GitHub CLI پورت Nginx را به‌صورت خصوصی forward کنید. درگاه محلی هر دو میزبان را با همان Origin و Cookie مستقل نگه می‌دارد.
+
+```bash
+gh codespace ports forward 8080:8080 -c YOUR_CODESPACE
+```
+
+در مرورگر محلی، بیمار از `http://bita.localhost:8080/fa/portal/login` و کارکنان از `http://panel.bita.localhost:8080/fa/login` وارد می‌شوند. اگر `BITA_DEV_PORT` را تغییر دادید، شماره پورت هر دو سوی forward و آدرس‌ها را با همان مقدار تنظیم کنید. دسترسی Development Access را روی همان پورت خصوصی استفاده کنید. [حساب‌ها و روش ورود](../README_FA.md)
+
 ## بازآزمایی
 
 این فرمان‌ها برای پروژه موقت با داده ساختگی‌اند و `--restart` روند restart سرویس و بقای سه volume را بررسی می‌کند.

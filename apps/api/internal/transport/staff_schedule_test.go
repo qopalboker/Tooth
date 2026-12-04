@@ -58,7 +58,7 @@ func TestStaffClinicSchedule(t *testing.T) {
 	}, 403)
 	for _, role := range []identity.Role{identity.Doctor, identity.Assistant, identity.Secretary} {
 		username := "schedule-" + string(role)
-		if _, err := accounts.CreateStaff(ctx, session, identity.StaffAccountInput{
+		if _, err := createActiveStaffFixture(ctx, db, accounts, session, identity.StaffAccountInput{
 			Username: username, Password: password, Role: role,
 		}); err != nil {
 			t.Fatal(err)

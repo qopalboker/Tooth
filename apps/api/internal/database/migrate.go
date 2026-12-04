@@ -45,6 +45,18 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+func CheckReleaseIdentity(ctx context.Context, db *sql.DB) error {
+	var developmentAccounts bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM staff_accounts WHERE development_fixture)`).Scan(&developmentAccounts)
+	if err != nil {
+		return fmt.Errorf("check release identity requires a migrated database")
+	}
+	if developmentAccounts {
+		return fmt.Errorf("release startup refused a database with development staff accounts")
+	}
+	return nil
+}
+
 func Migrator(db *sql.DB) (*goose.Provider, error) {
 	files, err := fs.Sub(migrations, "migrations")
 	if err != nil {

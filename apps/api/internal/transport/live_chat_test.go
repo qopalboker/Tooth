@@ -54,7 +54,7 @@ func TestLiveChatAcrossRealms(t *testing.T) {
 	admin := staffSession("live-admin")
 	createStaff := func(name string, role identity.Role) (identity.Staff, map[string]string) {
 		t.Helper()
-		account, err := service.CreateStaff(ctx, strings.TrimPrefix(admin["Cookie"], staffCookie+"="),
+		account, err := createActiveStaffFixture(ctx, db, service, strings.TrimPrefix(admin["Cookie"], staffCookie+"="),
 			identity.StaffAccountInput{Username: name, Password: password, Role: role})
 		if err != nil {
 			t.Fatal(err)

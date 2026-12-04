@@ -45,18 +45,12 @@ func readAccountState(ctx context.Context, db querier, id string, lock bool) (Ac
 
 // LockStaffSession rechecks the staff session and capability in a write transaction.
 func (s *Service) LockStaffSession(ctx context.Context, tx *sql.Tx, session string, capability Capability) (Staff, error) {
-	if !ValidToken(session) {
-		return Staff{}, ErrUnauthenticated
-	}
-	var account Staff
-	err := tx.QueryRowContext(ctx, `SELECT a.id,a.username,a.role,a.enabled FROM staff_accounts a JOIN staff_sessions s ON a.id=s.staff_id
-		WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND a.enabled FOR SHARE OF a,s`, sessionHash(session)).
-		Scan(&account.ID, &account.Username, &account.Role, &account.Enabled)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Staff{}, ErrUnauthenticated
-	}
+	account, err := staffAccountForSession(ctx, tx, session, " FOR SHARE OF a,s")
 	if err != nil {
 		return Staff{}, err
+	}
+	if account.setupRequired() {
+		return Staff{}, ErrStaffSetupRequired
 	}
 	if !account.Allows(capability) {
 		return Staff{}, ErrForbidden

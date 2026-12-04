@@ -5,7 +5,14 @@ x-staff-url: &staff-url "https://panel.${BITA_PUBLIC_DOMAIN:-bitaendo.ir}"
 x-backend-image: &backend-image "bita-${COMPOSE_PROJECT_NAME:-release}-api:release"
 x-database-url: &database-url "postgres://bita:${BITA_POSTGRES_PASSWORD:?Set a release PostgreSQL password}@postgres:5432/bita?sslmode=disable"
 
+x-mock-settings: &mock-settings
+  BITA_ENABLE_MOCK_SMS: "${BITA_ENABLE_MOCK_SMS:-false}"
+  BITA_ENABLE_MOCK_CAPTCHA: "${BITA_ENABLE_MOCK_CAPTCHA:-false}"
+  BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
+  BITA_TEST_CAPTCHA: "${BITA_TEST_CAPTCHA:-}"
+
 x-release-backend: &release-backend
+  <<: *mock-settings
   BITA_ENV: "${BITA_RELEASE_ENV:-production}"
   BITA_API_ADDR: "0.0.0.0:8080"
   BITA_WORKER_ADDR: "0.0.0.0:8081"
@@ -63,6 +70,7 @@ services:
     command: ["/app/bita-db", "up"]
     volumes: !reset []
     environment: !override
+      <<: *mock-settings
       BITA_ENV: "${BITA_RELEASE_ENV:-production}"
       BITA_DATABASE_URL: *database-url
     depends_on: !override

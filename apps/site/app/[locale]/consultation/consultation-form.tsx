@@ -78,10 +78,11 @@ async function stepError(response: Response) {
   return new StepError(response.status, result?.error?.code);
 }
 
-export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey }: {
+export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey, mockCaptcha = false }: {
   locale: Locale;
   authenticatedCSRF?: string;
   captchaSiteKey?: string;
+  mockCaptcha?: boolean;
 }) {
   const text = copy[locale];
   const landing = !authenticatedCSRF;
@@ -103,6 +104,23 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey }: 
   const draft = useRef<Draft | null>(null);
   const request = useRef<AbortController | null>(null);
   const keys = useRef(new Map<string, { body: string; key: string }>());
+
+  async function solveMockCaptcha() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/public/development-captcha?challenge=1", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const result = await response.json() as { status: string; challenge?: string };
+      if (result.status !== "development" || !result.challenge) throw new Error();
+      setCaptcha(result.challenge);
+    } catch {
+      setError(text.captchaUnavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const release = useCallback(() => {
     request.current?.abort();
@@ -378,7 +396,13 @@ export function ConsultationForm({ locale, authenticatedCSRF, captchaSiteKey }: 
           {(stage === "edit" || stage === "ready") && <button className={control} type="button" disabled={busy || linking} onClick={() => removeFile(id)}>{text.remove}</button>}
         </li>)}
       </ul>}
-      {stage === "captcha" && (captchaSiteKey ? <>
+      {stage === "captcha" && (mockCaptcha ? <div className="grid gap-2 rounded-lg border border-border p-3">
+        <p className="font-semibold">Development/Test CAPTCHA</p>
+        <button className={control} type="button" disabled={busy || Boolean(captcha)} onClick={() => void solveMockCaptcha()}>
+          {locale === "fa" ? "حل چالش آزمایشی" : "Solve mock CAPTCHA"}
+        </button>
+        {captcha && <p role="status">{locale === "fa" ? "چالش آزمایشی آماده تأیید است." : "Mock challenge ready for verification."}</p>}
+      </div> : captchaSiteKey ? <>
         <p>{text.captcha}</p>
         <ArCaptcha key={captchaAttempt} locale={locale} siteKey={captchaSiteKey} onToken={setCaptcha} />
       </> : <p role="alert">{text.captchaUnavailable}</p>)}

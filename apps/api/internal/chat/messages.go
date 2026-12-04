@@ -26,13 +26,14 @@ type MessageInput struct {
 }
 
 type Message struct {
-	ID          string             `json:"id"`
-	Seq         int64              `json:"seq"`
-	SenderRealm string             `json:"sender_realm"`
-	Body        string             `json:"body"`
-	ReplyTo     string             `json:"reply_to,omitempty"`
-	CreatedAt   time.Time          `json:"created_at"`
-	Attachments []media.Attachment `json:"attachments,omitempty"`
+	ID                string             `json:"id"`
+	Seq               int64              `json:"seq"`
+	SenderRealm       string             `json:"sender_realm"`
+	SenderDisplayName string             `json:"sender_display_name,omitempty"`
+	Body              string             `json:"body"`
+	ReplyTo           string             `json:"reply_to,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	Attachments       []media.Attachment `json:"attachments,omitempty"`
 }
 
 type MessageOutcome struct {
@@ -76,9 +77,10 @@ func (s *Service) ListMessages(ctx context.Context, realm, session, id string, b
 	if after != 0 {
 		order = "ASC"
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,seq,sender_realm,body,COALESCE(reply_to::text,''),created_at
-		FROM chat_messages WHERE conversation_id=$1 AND ($2=0 OR seq<$2) AND seq>$3
-		ORDER BY seq `+order+` LIMIT $4`, id, before, after, pageSize+1)
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id,m.seq,m.sender_realm,COALESCE(a.display_name,''),m.body,COALESCE(m.reply_to::text,''),m.created_at
+		FROM chat_messages m LEFT JOIN staff_accounts a ON m.sender_realm='staff' AND a.id=m.sender_id
+		WHERE m.conversation_id=$1 AND ($2=0 OR m.seq<$2) AND m.seq>$3
+		ORDER BY m.seq `+order+` LIMIT $4`, id, before, after, pageSize+1)
 	if err != nil {
 		return MessagePage{}, err
 	}
@@ -87,7 +89,7 @@ func (s *Service) ListMessages(ctx context.Context, realm, session, id string, b
 	var messageIDs []string
 	for rows.Next() {
 		var item Message
-		if err := rows.Scan(&item.ID, &item.Seq, &item.SenderRealm, &item.Body, &item.ReplyTo, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Seq, &item.SenderRealm, &item.SenderDisplayName, &item.Body, &item.ReplyTo, &item.CreatedAt); err != nil {
 			return MessagePage{}, err
 		}
 		if len(result.Items) == pageSize {

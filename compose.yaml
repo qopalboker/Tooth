@@ -29,7 +29,9 @@ x-backend: &backend
     BITA_ARCAPTCHA_SETTINGS_KEY_FILE: /var/lib/bita/keys/arcaptcha-settings
     BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
     BITA_IDENTITY_SECRET_FILE: /var/lib/bita/keys/identity
-    BITA_TEST_OTP: "${BITA_TEST_OTP-123456}"
+    BITA_ENABLE_MOCK_SMS: "${BITA_ENABLE_MOCK_SMS:-true}"
+    BITA_ENABLE_MOCK_CAPTCHA: "${BITA_ENABLE_MOCK_CAPTCHA:-true}"
+    BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
     BITA_REQUIRE_MIGRATED_SCHEMA: "true"
     BITA_ENABLE_LIVE_IDENTITY_PROVIDERS: "${BITA_ENABLE_LIVE_IDENTITY_PROVIDERS:-false}"
     BITA_ARCAPTCHA_SITE_KEY: "${BITA_ARCAPTCHA_SITE_KEY:-}"
@@ -103,10 +105,6 @@ services:
     <<: *backend
     pull_policy: never
     command: ["/app/bita-db", "prepare"]
-    environment:
-      <<: *backend-env
-      BITA_BOOTSTRAP_STAFF_USERNAME: "${BITA_BOOTSTRAP_STAFF_USERNAME-bita-local-admin}"
-      BITA_BOOTSTRAP_STAFF_PASSWORD: "${BITA_BOOTSTRAP_STAFF_PASSWORD-bita-local-fixture-pass}"
     volumes: [local-keys:/var/lib/bita/keys]
     depends_on:
       postgres: {condition: service_healthy}

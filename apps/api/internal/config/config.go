@@ -33,6 +33,10 @@ func load(component Component, lookup func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("BITA_ENV must be development, test, staging, or production")
 	}
 
+	if _, err := loadDevelopmentProviders(environment, lookup); err != nil {
+		return Config{}, err
+	}
+
 	var key, defaultAddress string
 	switch component {
 	case API:

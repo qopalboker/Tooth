@@ -95,21 +95,21 @@ func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 		return session, map[string]string{"Cookie": staffCookie + "=" + session, "X-CSRF-Token": accounts.CSRF("staff", session)}
 	}
 	admin, adminHeaders := login("payments-admin")
-	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	doctor, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "payments-doctor", Password: password, Role: identity.Doctor,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	doctorSession, doctorHeaders := login(doctor.Username)
-	helper, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	helper, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "payments-assistant", Password: password, Role: identity.Assistant,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, helperHeaders := login(helper.Username)
-	secretary, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	secretary, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "payments-secretary", Password: password, Role: identity.Secretary,
 	})
 	if err != nil {

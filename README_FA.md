@@ -12,7 +12,19 @@ docker compose ps
 docker compose ps -a bootstrap
 ```
 
-سایت و پنل بیمار در `http://bita.localhost:8080` و پنل کارکنان در `http://panel.bita.localhost:8080` قرار دارند. تنظیمات پیش‌فرض برای داده ساختگی‌اند و به فایل `.env` یا حساب سرویس بیرونی نیاز ندارند. برای ورود آزمایشی کارکنان روی دیتابیس خالی از `bita-local-admin` و `bita-local-fixture-pass` استفاده کنید. در ورود عادی بیمار با شماره ساختگی، کد `123456` را وارد کنید. فرم عمومی تا آماده‌شدن کپچا بسته می‌ماند. [تنظیمات توسعه](.env.example)
+سایت و پنل بیمار در `http://bita.localhost:8080/fa/portal/login` و ورود کارکنان در `http://panel.bita.localhost:8080/fa/login` هستند. بخش **Development Access** در هر صفحه، اطلاعات حساب‌های همان پنل را نشان می‌دهد. استک توسعه با داده ساختگی و بدون حساب سرویس بیرونی راه می‌افتد. [تنظیمات توسعه](.env.example)
+
+| نقش | نام کاربری یا موبایل | رمز اولیه یا OTP |
+| --- | --- | --- |
+| بیمار | `09000000000` | `123456` |
+| پزشک | `demo-doctor` | `bita-demo-doctor` |
+| دستیار | `demo-assistant` | `bita-demo-assistant` |
+| منشی | `demo-secretary` | `bita-demo-secretary` |
+| سوپرادمین | `admin` | `123456789`، با تغییر اجباری در نخستین ورود |
+
+شماره ساختگی را در صفحه ورود بیمار وارد کنید، کد را درخواست کنید و OTP نمایش‌داده‌شده را در فرم وارد کنید. برای جریان مشاوره، فرم را با همان شماره تکمیل و تأیید کنید، **Development/Test CAPTCHA** را حل کنید و سپس OTP را درخواست و تأیید کنید. ارائه‌دهنده Mock SMS فقط برای حساب بیمار Seed شده کار می‌کند. در فاصله ۳۰ ثانیه‌ای میان دو درخواست باید صبر کنید.
+
+Compose توسعه هر Mock را با پرچم مستقل فعال می‌کند. `BITA_ENABLE_MOCK_SMS=false` و `BITA_ENABLE_MOCK_CAPTCHA=false` آن‌ها را خاموش می‌کنند. `BITA_TEST_OTP` فقط کد شش‌رقمی Mock را تغییر می‌دهد. گردش ورود عادی، انقضای دو دقیقه‌ای و محدودیت ارسال و تلاش برقرارند. اجرای مجدد `docker compose up -d --build` داده‌ها، نام کاربری و رمز تغییرکرده را حفظ می‌کند. [راهنمای Compose و Codespaces](docs/DEVELOPMENT_COMPOSE_FA.md)
 
 پس از شروع، وضعیت Nginx تا اولین Health Check ممکن است `starting` باشد. `docker compose ps` سلامت هشت سرویس و `docker compose ps -a bootstrap` نتیجهٔ Job مهاجرت را نشان می‌دهد.
 
@@ -86,3 +98,19 @@ npm run build
 برای build هر اپ از `npm run build --workspace @bita/site` یا `npm run build --workspace @bita/staff` استفاده کنید. UI مشترک در `packages/ui` و ماژول Backend در `apps/api` قرار دارد. [ADR فاز ۱](docs/ADR_PHASE_01_FA.md)
 
 محیط کامل توسعه با Docker Compose و داده ساختگی در [راهنمای Compose](docs/DEVELOPMENT_COMPOSE_FA.md) آمده است.
+
+
+## ساخت اولین سوپرادمین Production
+
+این فرمان عملیاتی را پس از migration، در محیط مجاز Production با فایل تنظیمات انتشار اجرا کنید. یک رمز موقت تصادفی ۲۴ تا ۲۵۶ بایتی از Secret Manager تهیه کنید. فرمان رمز را از stdin دریافت می‌کند و PostgreSQL ایجاد هم‌زمان یا تکراری حساب اولیه را رد می‌کند. پس از ورود از میزبان `panel`، رمز تازه باید پیش از باز شدن پنل ثبت شود.
+
+```bash
+read -rs -p 'Temporary superadmin password: ' bita_initial_password
+printf '\n'
+printf '%s\n' "$bita_initial_password" | docker compose --env-file .env.production \
+  -f compose.yaml -f compose.production.yaml run --rm --no-deps -T bootstrap \
+  /app/bita-db production-staff-bootstrap clinic-admin
+unset bita_initial_password
+```
+
+برای نام کاربری دلخواه، `clinic-admin` را جایگزین کنید. Build انتشار Seed توسعه و Mockها را ندارد. API، Worker و Job مهاجرت تنظیمات Mock را در Production رد می‌کنند. API و Worker با دیتابیس حاوی حساب‌های Seed توسعه شروع نمی‌شوند. [نمونه تنظیمات انتشار](.env.production.example)

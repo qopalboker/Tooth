@@ -44,7 +44,7 @@ func TestArCaptchaSettings(t *testing.T) {
 	staff.do("PUT", settingsPath, `{"version":0,"clear":true}`, changeKey, map[string]string{"Cookie": headers["Cookie"]}, 403)
 	patient.do("GET", settingsPath, "", "", headers, 404)
 	for _, role := range []identity.Role{identity.Doctor, identity.Assistant, identity.Secretary} {
-		user, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		user, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 			Username: "captcha-" + string(role), Role: role, Password: password,
 		})
 		if err != nil {

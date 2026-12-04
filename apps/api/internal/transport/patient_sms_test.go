@@ -73,7 +73,7 @@ func TestUnreadChatSMS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doctor, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+	doctor, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 		Username: "sms-doctor", Password: password, Role: identity.Doctor,
 	})
 	if err != nil {
@@ -237,7 +237,8 @@ func containsSMS(messages []string, text string) bool {
 func TestPatientSMSMigrationUpgrade(t *testing.T) {
 	db, _ := identityTestStoresAt(t, 26)
 	ctx := t.Context()
-	if err := identity.BootstrapStaff(ctx, db, "sms-migration-admin", "synthetic-migration-password"); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO staff_accounts (username,password_hash,role)
+		VALUES ('sms-migration-admin', decode(repeat('00',49),'hex'), 'superadmin')`); err != nil {
 		t.Fatal(err)
 	}
 	var patientID string

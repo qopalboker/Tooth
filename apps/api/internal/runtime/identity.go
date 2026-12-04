@@ -55,21 +55,13 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 		legacyCaptcha = identity.ArCaptcha{SiteKey: os.Getenv("BITA_ARCAPTCHA_SITE_KEY"), SecretKey: os.Getenv("BITA_ARCAPTCHA_SECRET_KEY")}
 	}
 	options.ArCaptcha = identity.NewArCaptchaSettings(services.DB, key, legacyCaptcha)
-	var service *identity.Service
-	if code := os.Getenv("BITA_TEST_OTP"); code != "" {
-		captcha := os.Getenv("BITA_TEST_CAPTCHA")
-		if environment != "development" && environment != "test" ||
-			len(code) != 6 || !asciiDigits(code) {
-			return fmt.Errorf("invalid identity fixture configuration")
-		}
-		options.ConsultationDrafts = captcha != ""
-		if options.ConsultationDrafts {
-			service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
-		} else {
-			service = identity.NewWithFixtureOTP(services.DB, services.Redis, secret, code, options.ArCaptcha)
-		}
-	} else {
-		service = identity.New(services.DB, services.Redis, secret, smsClient, options.ArCaptcha)
+	development, err := config.LoadDevelopmentProviders(environment)
+	if err != nil {
+		return err
+	}
+	service, err := developmentIdentity(environment, secret, services, &options, smsClient, options.ArCaptcha, development)
+	if err != nil {
+		return err
 	}
 	options.Chat = chat.New(services.DB, service)
 	options.Media = media.New(services.DB, service, services.S3, services.Bucket())
@@ -96,15 +88,6 @@ func validateOrigin(value, environment string) error {
 		return fmt.Errorf("invalid origin")
 	}
 	return nil
-}
-
-func asciiDigits(value string) bool {
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 func makePaymentSettings(services *platform.Services, accounts *identity.Service, environment string) (*payments.Settings, error) {

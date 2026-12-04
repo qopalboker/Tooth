@@ -5,14 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { staffRoleName, type StaffRole } from "./staff-screen";
 
-type Account = { id: string; username: string; role: StaffRole; enabled: boolean; doctor_display_name?: string };
+type Account = { id: string; username: string; role: StaffRole; enabled: boolean; display_name?: string; profile_complete: boolean };
 export type StaffAccountPage = { items: Account[]; next_after?: string };
+
+type Filters = { staff_role: string; staff_status: string; staff_profile: string };
 
 const roles: StaffRole[] = ["doctor", "assistant", "secretary", "superadmin"];
 const input = "control focus-ring min-w-0 w-full text-start";
 
-export function StaffAccounts({ locale, page, actor, csrf, query }: {
-  locale: Locale; page: StaffAccountPage; actor: string; csrf: string; query: string;
+export function StaffAccounts({ locale, page, actor, csrf, query, filters }: {
+  locale: Locale; page: StaffAccountPage; actor: string; csrf: string; query: string; filters: Filters;
 }) {
   const fa = locale === "fa";
   const router = useRouter();
@@ -40,7 +42,7 @@ export function StaffAccounts({ locale, page, actor, csrf, query }: {
           ? (fa ? "عملیات با وضعیت فعلی حساب سازگار نیست یا نام کاربری تکراری است." : "Check the account status or choose a different username.")
           : (fa ? "ذخیره حساب تأیید نشد." : "The account update could not be confirmed."));
       }
-      form?.reset();
+      if (!account || "password" in body) form?.reset();
       setConfirmDisable("");
       setMessage({ success: true, text: fa ? "حساب به‌روز شد." : "Account updated." });
       router.refresh();
@@ -66,8 +68,31 @@ export function StaffAccounts({ locale, page, actor, csrf, query }: {
     <h2 className="text-xl font-semibold" id="staff-accounts-heading">{fa ? "حساب کارکنان" : "Staff accounts"}</h2>
     <form className="flex flex-wrap items-end gap-2" role="search" action={path}>
       <label className="grid min-w-0 gap-1">
-        {fa ? "نام کاربری یا نام نمایشی پزشک" : "Username or doctor display name"}
+        {fa ? "نام کاربری یا نام نمایشی" : "Username or display name"}
         <input className={input} name="staff_q" type="search" maxLength={120} defaultValue={query} />
+      </label>
+      <label className="grid min-w-0 gap-1">
+        {fa ? "نقش" : "Role"}
+        <select className={input} name="staff_role" defaultValue={filters.staff_role}>
+          <option value="">{fa ? "همه نقش‌ها" : "All roles"}</option>
+          {roles.map((item) => <option key={item} value={item}>{staffRoleName(locale, item)}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1">
+        {fa ? "وضعیت حساب" : "Account status"}
+        <select className={input} name="staff_status" defaultValue={filters.staff_status}>
+          <option value="">{fa ? "همه حساب‌ها" : "All accounts"}</option>
+          <option value="active">{fa ? "فعال" : "Active"}</option>
+          <option value="inactive">{fa ? "غیرفعال" : "Inactive"}</option>
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1">
+        {fa ? "وضعیت پروفایل" : "Profile status"}
+        <select className={input} name="staff_profile" defaultValue={filters.staff_profile}>
+          <option value="">{fa ? "همه پروفایل‌ها" : "All profiles"}</option>
+          <option value="complete">{fa ? "تکمیل‌شده" : "Complete"}</option>
+          <option value="incomplete">{fa ? "ناقص" : "Incomplete"}</option>
+        </select>
       </label>
       <button className="control focus-ring">{fa ? "جست‌وجو" : "Search"}</button>
     </form>
@@ -101,7 +126,28 @@ export function StaffAccounts({ locale, page, actor, csrf, query }: {
       {page.items.map((account) => <li key={account.id} className="grid gap-2 rounded-lg border border-border p-3">
         <p className="break-all font-semibold"><bdi>{account.username}</bdi></p>
         <p>{staffRoleName(locale, account.role)} · {account.enabled ? (fa ? "فعال" : "Active") : (fa ? "غیرفعال" : "Inactive")}</p>
-        {account.doctor_display_name && <p className="break-words">{account.doctor_display_name}</p>}
+        {account.display_name && <p className="break-words"><bdi>{account.display_name}</bdi></p>}
+        <p>{account.profile_complete ? (fa ? "پروفایل تکمیل‌شده" : "Profile complete") : (fa ? "پروفایل ناقص" : "Profile incomplete")}</p>
+        <details>
+          <summary className="focus-ring cursor-pointer">{fa ? "ویرایش نام کاربری و نقش" : "Edit username and role"}</summary>
+          <form key={`${account.username}:${account.role}`} className="mt-2 flex flex-wrap items-end gap-2" method="post" onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            void save(null, { username: data.get("username"), ...(account.id === actor ? {} : { role: data.get("role") }) }, account);
+          }}>
+            <label className="grid min-w-0 gap-1">
+              {fa ? "نام کاربری" : "Username"}
+              <input className={input} name="username" dir="ltr" defaultValue={account.username} pattern="[A-Za-z0-9._\-]{3,48}" required />
+            </label>
+            {account.id !== actor && <label className="grid min-w-0 gap-1">
+              {fa ? "نقش" : "Role"}
+              <select className={input} name="role" defaultValue={account.role}>
+                {roles.map((item) => <option key={item} value={item}>{staffRoleName(locale, item)}</option>)}
+              </select>
+            </label>}
+            <button className="control focus-ring" disabled={busy}>{fa ? "ذخیره تغییرات" : "Save changes"}</button>
+          </form>
+        </details>
         <details>
           <summary className="focus-ring cursor-pointer">{fa ? "تنظیم رمز تازه" : "Set a new password"}</summary>
           <form className="mt-2 flex flex-wrap items-end gap-2" method="post" onSubmit={(event) => {
@@ -116,6 +162,8 @@ export function StaffAccounts({ locale, page, actor, csrf, query }: {
             <button className="control focus-ring" disabled={busy}>{fa ? "ذخیره رمز" : "Save password"}</button>
           </form>
         </details>
+        {!account.enabled && <button className="control focus-ring justify-self-start" disabled={busy}
+          onClick={() => void save(null, { enabled: true }, account)}>{fa ? "فعال‌سازی" : "Activate"}</button>}
         {account.enabled && account.id !== actor && (confirmDisable === account.id
           ? <div className="flex flex-wrap items-center gap-2">
             <p>{fa ? "نشست‌های این کارمند پایان می‌یابد." : "This will end the staff member’s sessions."}</p>
@@ -130,7 +178,7 @@ export function StaffAccounts({ locale, page, actor, csrf, query }: {
       </li>)}
     </ul>
     {page.next_after && <a className="focus-ring justify-self-start underline" href={`${path}?${new URLSearchParams({
-      staff_q: query, staff_after: page.next_after,
+      ...filters, staff_q: query, staff_after: page.next_after,
     })}`}>{fa ? "صفحه بعد" : "Next page"}</a>}
   </section>;
 }

@@ -44,7 +44,7 @@ func TestLiveMessageAttachments(t *testing.T) {
 	}
 	adminSession, admin := staffLogin("media-message-admin")
 	for name, role := range map[string]identity.Role{"media-message-doctor": identity.Doctor, "media-message-assistant": identity.Assistant} {
-		if _, err := service.CreateStaff(ctx, adminSession, identity.StaffAccountInput{Username: name, Password: password, Role: role}); err != nil {
+		if _, err := createActiveStaffFixture(ctx, db, service, adminSession, identity.StaffAccountInput{Username: name, Password: password, Role: role}); err != nil {
 			t.Fatal(err)
 		}
 	}

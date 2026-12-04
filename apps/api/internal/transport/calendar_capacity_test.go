@@ -37,7 +37,7 @@ func TestCalendarCapacity(t *testing.T) {
 	_, admin := login("calendar-admin")
 	createStaff := func(username string, role identity.Role) identity.Staff {
 		t.Helper()
-		account, err := accounts.CreateStaff(ctx, admin, identity.StaffAccountInput{
+		account, err := createActiveStaffFixture(ctx, db, accounts, admin, identity.StaffAccountInput{
 			Username: username, Password: password, Role: role,
 		})
 		if err != nil {
