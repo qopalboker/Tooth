@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"strings"
 	"time"
 
 	"bita.invalid/clinic/api/internal/config"
@@ -20,19 +23,39 @@ func main() {
 	}
 }
 
+var errDevelopmentAccounts = errors.New("initialize synthetic staff and patient accounts")
+
+const usage = "usage: bita-db {up|status|seed|prepare|staff-bootstrap|production-staff-bootstrap USERNAME}"
+
 func run(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: bita-db {up|status|seed|prepare|staff-bootstrap}")
+	if len(args) == 0 {
+		return errors.New(usage)
 	}
 	command := args[0]
 	switch command {
 	case "up", "status", "seed", "prepare", "staff-bootstrap":
+		if len(args) != 1 {
+			return errors.New(usage)
+		}
+	case "production-staff-bootstrap":
+		if len(args) != 2 {
+			return errors.New(usage)
+		}
 	default:
-		return fmt.Errorf("usage: bita-db {up|status|seed|prepare|staff-bootstrap}")
+		return errors.New(usage)
 	}
 	environment := os.Getenv("BITA_ENV")
-	if (command == "seed" || command == "prepare") && environment != "development" {
-		return fmt.Errorf("fixture seed requires BITA_ENV=development")
+	if _, err := config.LoadDevelopmentProviders(environment); err != nil {
+		return err
+	}
+	if (command == "seed" || command == "prepare") && (!developmentBuild || environment != "development") {
+		return fmt.Errorf("fixture preparation requires a development build and BITA_ENV=development")
+	}
+	if command == "staff-bootstrap" && (!developmentBuild || environment != "development" && environment != "test") {
+		return fmt.Errorf("synthetic staff bootstrap requires a development build and BITA_ENV=development or test")
+	}
+	if command == "production-staff-bootstrap" && (developmentBuild || environment != "production") {
+		return fmt.Errorf("production staff bootstrap requires a release build and BITA_ENV=production")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -55,24 +78,14 @@ func run(args []string) error {
 				return err
 			}
 			fmt.Printf("applied %d migration(s)\n", count)
+			if err := config.PrepareDevelopmentSecrets(); err != nil {
+				return err
+			}
 		}
 		if err := database.Seed(ctx, environment, services); err != nil {
 			return err
 		}
-		if command != "prepare" {
-			return nil
-		}
-		if err := config.PrepareDevelopmentSecrets(); err != nil {
-			return err
-		}
-		username := os.Getenv("BITA_BOOTSTRAP_STAFF_USERNAME")
-		password := os.Getenv("BITA_BOOTSTRAP_STAFF_PASSWORD")
-		if username != "" || password != "" {
-			if err := identity.BootstrapStaff(ctx, services.DB, username, password); err != nil && !errors.Is(err, identity.ErrStaffConflict) {
-				return fmt.Errorf("initialize synthetic staff account")
-			}
-		}
-		return nil
+		return seedAccounts(ctx, environment, services.DB)
 	}
 	db, err := platform.OpenDatabase(os.Getenv("BITA_DATABASE_URL"))
 	if err != nil {
@@ -80,13 +93,32 @@ func run(args []string) error {
 	}
 	defer db.Close()
 	if command == "staff-bootstrap" {
-		if environment != "development" && environment != "test" {
-			return fmt.Errorf("staff bootstrap in this release requires a synthetic development or test environment")
-		}
 		if err := identity.BootstrapStaff(ctx, db, os.Getenv("BITA_BOOTSTRAP_STAFF_USERNAME"), os.Getenv("BITA_BOOTSTRAP_STAFF_PASSWORD")); err != nil {
 			return fmt.Errorf("initialize first staff account: %w", err)
 		}
 		fmt.Println("initial staff account created")
+		return nil
+	}
+	if command == "production-staff-bootstrap" {
+		if err := database.CheckSchema(ctx, db); err != nil {
+			return err
+		}
+		// Read one bounded line through stdin. Keep credentials out of argv and the container environment.
+		password, err := bufio.NewReader(io.LimitReader(os.Stdin, 258)).ReadString('\n')
+		password = strings.TrimSuffix(password, "\n")
+		if err != nil && err != io.EOF || len(password) < 24 || len(password) > 256 {
+			return fmt.Errorf("provide a random temporary password of 24–256 bytes through stdin")
+		}
+		if err := identity.BootstrapProductionStaff(ctx, db, args[1], password); err != nil {
+			if errors.Is(err, identity.ErrStaffConflict) {
+				return fmt.Errorf("staff bootstrap has already been used")
+			}
+			if errors.Is(err, identity.ErrInvalid) {
+				return fmt.Errorf("invalid staff bootstrap username or password")
+			}
+			return fmt.Errorf("initialize first production staff account")
+		}
+		fmt.Println("initial production staff account created; password change is required")
 		return nil
 	}
 	if command == "up" {
@@ -95,7 +127,7 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Printf("applied %d migration(s)\n", count)
-		return nil
+		return seedAccounts(ctx, environment, db)
 	}
 	migrator, err := database.Migrator(db)
 	if err != nil {

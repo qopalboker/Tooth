@@ -26,3 +26,32 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestMockIdentityConfiguration(t *testing.T) {
+	for _, environment := range []string{"production", "staging", "development", "test"} {
+		t.Run(environment, func(t *testing.T) {
+			for _, flag := range []string{"BITA_ENABLE_MOCK_SMS", "BITA_ENABLE_MOCK_CAPTCHA"} {
+				config := map[string]string{"BITA_ENV": environment, flag: "true"}
+				_, err := load(API, func(key string) string { return config[key] })
+				if (err != nil) != (environment == "production" || environment == "staging") {
+					t.Fatalf("%s configuration: %v", flag, err)
+				}
+			}
+		})
+	}
+	for name, settings := range map[string]map[string]string{
+		"missing-explicit-environment": {"BITA_ENABLE_MOCK_SMS": "true"},
+		"live-with-mock":               {"BITA_ENV": "test", "BITA_ENABLE_MOCK_SMS": "true", "BITA_ENABLE_LIVE_IDENTITY_PROVIDERS": "true"},
+		"event-with-mock":              {"BITA_ENV": "development", "BITA_ENABLE_MOCK_CAPTCHA": "true", "BITA_ENABLE_LIVE_EVENT_SMS": "true"},
+		"old-production-code":          {"BITA_ENV": "production", "BITA_TEST_OTP": "123456"},
+		"old-production-captcha":       {"BITA_ENV": "production", "BITA_TEST_CAPTCHA": "legacy"},
+		"production-dev-credentials":   {"BITA_ENV": "production", "BITA_BOOTSTRAP_STAFF_USERNAME": "admin"},
+		"invalid-otp":                  {"BITA_ENV": "development", "BITA_ENABLE_MOCK_SMS": "true", "BITA_TEST_OTP": "12345x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := load(API, func(key string) string { return settings[key] }); err == nil {
+				t.Fatal("accepted unsafe identity configuration")
+			}
+		})
+	}
+}

@@ -66,6 +66,14 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 				return err
 			}
 		}
+		if cfg.Environment == "production" || cfg.Environment == "staging" {
+			startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := database.CheckReleaseIdentity(startup, services.DB)
+			cancel()
+			if err != nil {
+				return err
+			}
+		}
 	}
 	var handler http.Handler
 	var checkout *booking.Checkout
@@ -83,7 +91,7 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		if os.Getenv("BITA_ENABLE_LIVE_EVENT_SMS") == "true" {
 			client := sms.Kavenegar{Key: os.Getenv("BITA_KAVENEGAR_API_KEY"), Sender: os.Getenv("BITA_KAVENEGAR_SENDER")}
 			if services == nil || client.Key == "" || client.Sender == "" ||
-				cfg.Environment == "test" || os.Getenv("BITA_TEST_OTP") != "" {
+				cfg.Environment == "test" || os.Getenv("BITA_ENABLE_MOCK_SMS") == "true" || os.Getenv("BITA_ENABLE_MOCK_CAPTCHA") == "true" {
 				return fmt.Errorf("live event SMS requires platform services, Kavenegar secrets and a non-fixture environment")
 			}
 			smsWorker = notifications.NewWorker(services.DB, client)

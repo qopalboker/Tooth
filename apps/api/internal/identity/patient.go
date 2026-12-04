@@ -111,6 +111,9 @@ func (s *Service) createPatientSession(ctx context.Context, mobile, first, last,
 		return PatientLogin{}, err
 	}
 	defer tx.Rollback()
+	if err := s.allowOTP(ctx, tx, mobile); err != nil {
+		return PatientLogin{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO patients (mobile, first_name, last_name) VALUES ($1, $2, $3)
 		ON CONFLICT (mobile) DO NOTHING`, mobile, first, last); err != nil {
 		return PatientLogin{}, err

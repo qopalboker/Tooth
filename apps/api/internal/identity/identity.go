@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -26,6 +27,13 @@ var (
 	ErrUnauthenticated = errors.New("unauthenticated")
 )
 
+type DevelopmentStaffAccount struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Role     Role   `json:"role"`
+	ID       string `json:"-"`
+}
+
 type Service struct {
 	db          *sql.DB
 	cache       *redis.Client
@@ -33,6 +41,7 @@ type Service struct {
 	sms         SMS
 	captcha     Captcha
 	fixtureCode string
+	otpAllowed  func(context.Context, querier, string) error
 }
 
 func New(db *sql.DB, cache *redis.Client, secret string, sms SMS, captcha Captcha) *Service {

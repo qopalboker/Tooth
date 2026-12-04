@@ -64,6 +64,9 @@ func (s *Service) BeginLogin(ctx context.Context, mobile, ip, key string) (Chall
 }
 
 func (s *Service) beginOTP(ctx context.Context, mobile, ip, key, scope, captchaKey string) (Challenge, error) {
+	if err := s.allowOTP(ctx, s.db, mobile); err != nil {
+		return Challenge{}, err
+	}
 	id := token()
 	expires := time.Now().UTC().Add(otpTTL).Truncate(time.Millisecond)
 	code := s.fixtureCode
@@ -163,6 +166,9 @@ func (s *Service) verifyOTP(ctx context.Context, id, code, scope, key, mobile st
 		}
 		mobile, legacyMobile = value, value
 	}
+	if err := s.allowOTP(ctx, s.db, mobile); err != nil {
+		return "", err
+	}
 	out, err := consumeOTP.Run(ctx, s.cache, []string{challenge, "identity:latest:" + s.digest("mobile", mobile)},
 		scope, s.digest("otp", id, code), s.digest("verify-replay", key), id,
 		s.digest("otp-subject", scope, mobile), legacyMobile).StringSlice()
@@ -179,4 +185,11 @@ func (s *Service) verifyOTP(ctx context.Context, id, code, scope, key, mobile st
 	default:
 		return "", ErrOTP
 	}
+}
+
+func (s *Service) allowOTP(ctx context.Context, db querier, mobile string) error {
+	if s.otpAllowed != nil {
+		return s.otpAllowed(ctx, db, mobile)
+	}
+	return nil
 }
