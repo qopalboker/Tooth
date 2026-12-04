@@ -136,7 +136,7 @@ func (s *Checkout) cancelAppointmentClaim(ctx context.Context, tx *sql.Tx, curre
 		refundReason = "cancelled_by_doctor"
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO refund_requests(payment_attempt_id,reason)
-		SELECT id,$2 FROM payment_attempts WHERE appointment_request_id=$1 AND status='applied'
+		SELECT payment_attempt_id,$2 FROM appointment_deposit_payments WHERE appointment_id=$1
 		ON CONFLICT(payment_attempt_id) DO UPDATE SET reason=EXCLUDED.reason,review_status='pending_review',
 			decision_reason=NULL,original_starts_at=NULL,review_version=refund_requests.review_version+1
 		WHERE refund_requests.review_status='rejected' AND refund_requests.decision_reason='patient_will_attend'`,

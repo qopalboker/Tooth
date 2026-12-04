@@ -214,9 +214,10 @@ func (s *Checkout) CancelOnBlock(ctx context.Context, tx *sql.Tx, patientID stri
 		FROM cancelled c WHERE x.appointment_id=c.id AND x.status IN ('pending_review','needs_alternative')
 	), refunds AS (
 		INSERT INTO refund_requests(payment_attempt_id,reason)
-		SELECT p.id,'cancelled_while_blocked' FROM payment_attempts p JOIN cancelled c ON c.id=p.appointment_request_id
-		WHERE p.status='applied' AND NOT EXISTS (
-			SELECT 1 FROM refund_requests f WHERE f.payment_attempt_id=p.id AND f.review_status='replacement_pending'
+		SELECT p.payment_attempt_id,'cancelled_while_blocked' FROM cancelled c
+		JOIN appointment_deposit_payments p ON c.id=p.appointment_id
+		WHERE NOT EXISTS (
+			SELECT 1 FROM refund_requests f WHERE f.payment_attempt_id=p.payment_attempt_id AND f.review_status='replacement_pending'
 		) ON CONFLICT(payment_attempt_id) DO UPDATE SET
 			reason=EXCLUDED.reason,review_status='pending_review',decision_reason=NULL,
 			original_starts_at=NULL,review_version=refund_requests.review_version+1

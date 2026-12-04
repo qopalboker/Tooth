@@ -75,9 +75,13 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	date := time.Now().In(tehran).AddDate(0, 0, 2)
+	replacementDate := date.AddDate(0, 0, 2)
 	_, err = schedule.Save(ctx, admin, "appointment-change-schedule", calendar.Update{
 		Version: 1, DefaultDurationMinutes: 60, Rules: []calendar.Rule{},
-		Exceptions: []calendar.Exception{{Date: date.Format(time.DateOnly), Windows: []calendar.Window{{Start: "09:00", End: "18:00"}}}},
+		Exceptions: []calendar.Exception{
+			{Date: date.Format(time.DateOnly), Windows: []calendar.Window{{Start: "09:00", End: "18:00"}}},
+			{Date: replacementDate.Format(time.DateOnly), Windows: []calendar.Window{{Start: "09:00", End: "13:00"}}},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -670,9 +674,11 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		}
 		paidFollowUp := mark(paid.ID, "mark-paid-no-show", assistantHeaders, 200)
 		path := "/staff/no-show-followups/" + paidFollowUp.ID + "/decisions"
-		post(staff, doctorHeaders, path, map[string]any{"action": "reschedule", "version": 1, "slot_id": startAt(17)},
-			"paid-no-show-rebooking-has-no-policy", 409)
-		post(staff, secretaryHeaders, path, map[string]any{"action": "refund", "version": 1}, "request-manual-no-show-refund", 200)
+		offer = post(staff, doctorHeaders, path, map[string]any{"action": "offer_reschedule", "version": 1}, "offer-paid-rebooking", 200)
+		result := post(staff, secretaryHeaders, path, map[string]any{"action": "refund", "version": offer.Version},
+			"request-manual-no-show-refund", 200)
+		post(patient, paidOwner, "/patient/no-show-followups/"+paidFollowUp.ID+"/selection",
+			map[string]any{"version": result.Version, "slot_id": startAt(17)}, "cannot-transfer-in-refund-review", 409)
 		page := readTestJSON[booking.NoShowPage](t, patient.do("GET", "/patient/no-show-followups", "", "", paidOwner, 200))
 		if len(page.Items) != 1 || page.Items[0].RefundStatus != "pending_review" || page.Items[0].ReplacementID != "" {
 			t.Fatal("explicit refund choice did not create an open manual review")
@@ -682,6 +688,216 @@ func TestAppointmentChangesAndCancellation(t *testing.T) {
 		original := readTestJSON[booking.Appointment](t, patient.do("GET", "/patient/appointments/"+paid.ID, "", "", paidOwner, 200))
 		if original.Status != calendar.NoShow {
 			t.Fatal("refund review replaced or reopened the original missed appointment")
+		}
+	})
+
+	t.Run("paid no-show deposit transfer", func(t *testing.T) {
+		newSlot := func(hour int) time.Time {
+			return time.Date(replacementDate.Year(), replacementDate.Month(), replacementDate.Day(), hour, 0, 0, 0, tehran)
+		}
+		preparePaid := func(patientHeaders map[string]string, previous time.Time, key string) (booking.Request, *booking.AppointmentResult) {
+			t.Helper()
+			paid := createBooking(patientHeaders, 17, false, "start-"+key)
+			post(staff, secretaryHeaders, "/staff/appointment-requests/"+paid.ID+"/decisions",
+				map[string]any{"action": "approve", "version": paid.Version}, "approve-"+key, 200)
+			if _, err := db.ExecContext(ctx, `UPDATE calendar_claims SET starts_at=$2,ends_at=$3 WHERE id=$1`,
+				paid.ID, previous, previous.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			missed := post(staff, assistantHeaders, "/staff/appointments/"+paid.ID+"/actions",
+				map[string]any{"action": "no_show", "version": 1}, "mark-"+key, 200)
+			return paid, missed
+		}
+		followUp := func(headers map[string]string, id string) booking.NoShowFollowUp {
+			t.Helper()
+			page := readTestJSON[booking.NoShowPage](t, patient.do("GET", "/patient/no-show-followups", "", "", headers, 200))
+			for _, item := range page.Items {
+				if item.ID == id {
+					return item
+				}
+			}
+			t.Fatalf("no-show follow-up %s missing from Requests", id)
+			return booking.NoShowFollowUp{}
+		}
+		appointment := func(headers map[string]string, id string) booking.Appointment {
+			t.Helper()
+			return readTestJSON[booking.Appointment](t, patient.do("GET", "/patient/appointments/"+id, "", "", headers, 200))
+		}
+		type history struct{ appointment, request, claim, payment, track string }
+		snapshot := func(requestID string) history {
+			t.Helper()
+			var h history
+			err := db.QueryRowContext(ctx, `SELECT to_jsonb(a),to_jsonb(r),to_jsonb(c),to_jsonb(p),p.provider_id
+				FROM appointments a JOIN appointment_requests r ON r.id=a.booking_request_id
+				JOIN calendar_claims c ON c.id=a.id
+				JOIN payment_attempts p ON p.appointment_request_id=r.id AND p.status='applied' WHERE a.id=$1`, requestID).
+				Scan(&h.appointment, &h.request, &h.claim, &h.payment, &h.track)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return h
+		}
+		checkFunding := func(paymentID, replacementID string) {
+			t.Helper()
+			var effectiveID string
+			var transfers int
+			if err := db.QueryRowContext(ctx, `SELECT
+				(SELECT count(*) FROM no_show_deposit_transfers WHERE payment_attempt_id=$1),
+				(SELECT appointment_id::text FROM appointment_deposit_payments WHERE payment_attempt_id=$1)`,
+				paymentID).Scan(&transfers, &effectiveID); err != nil {
+				t.Fatal(err)
+			}
+			if transfers != 1 || effectiveID != replacementID {
+				t.Fatalf("expected one transfer to %s, got %d transfers and funding for %s", replacementID, transfers, effectiveID)
+			}
+		}
+
+		paidOwnerID, paidOwner := chatPatientFixture(t, accounts, "09000000327", "deposit-transfer-owner")
+		previous := newSlot(11).AddDate(0, 0, -8)
+		paid, missed := preparePaid(paidOwner, previous, "deposit-transfer")
+		before := snapshot(paid.ID)
+		offers := followUp(paidOwner, missed.ID)
+		if !offers.DepositPaid || !offers.CanReschedule || offers.RefundID != "" || offers.Status != "pending" {
+			t.Fatalf("paid follow-up could not be selected by the patient: %+v", offers)
+		}
+		slotURL := "/patient/no-show-followups/" + missed.ID + "/slots?from=" + replacementDate.Format(time.DateOnly) +
+			"&to=" + replacementDate.AddDate(0, 0, 1).Format(time.DateOnly)
+		patient.do("GET", slotURL, "", "", paidOwner, 200)
+		patient.do("GET", slotURL, "", "", other, 404)
+		post(staff, doctorHeaders, "/staff/patients/"+paidOwnerID+"/manual-appointments",
+			map[string]any{"doctor_id": doctor.ID, "slot_id": newSlot(9)}, "fill-paid-no-show-slot", 200)
+		selection := "/patient/no-show-followups/" + missed.ID + "/selection"
+		payload := map[string]any{"version": offers.Version, "slot_id": newSlot(9)}
+		post(patient, paidOwner, selection, payload, "failed-paid-no-show-selection", 409)
+		failed := followUp(paidOwner, missed.ID)
+		var transfers, attemptsBefore int
+		err := db.QueryRowContext(ctx, `SELECT
+			(SELECT count(*) FROM no_show_deposit_transfers WHERE payment_attempt_id=$1),
+			(SELECT count(*) FROM payment_attempts)`, paid.Payment.ID).Scan(&transfers, &attemptsBefore)
+		if err != nil || transfers != 0 || failed.Version != offers.Version || failed.ReplacementID != "" ||
+			failed.RefundID != "" || !failed.CanReschedule || snapshot(paid.ID) != before {
+			t.Fatalf("failed capacity allocation changed the paid follow-up: %+v, transfers=%d, err=%v", failed, transfers, err)
+		}
+
+		payload["slot_id"] = newSlot(10)
+		success := post(patient, paidOwner, selection, payload, "confirm-paid-no-show-selection", 200)
+		retry := post(patient, paidOwner, selection, payload, "confirm-paid-no-show-selection", 200)
+		if *success != *retry || success.Status != "rescheduled" {
+			t.Fatalf("selection was not confirmed idempotently: %+v %+v", success, retry)
+		}
+		completed := followUp(paidOwner, missed.ID)
+		replacement := appointment(paidOwner, completed.ReplacementID)
+		if replacement.Status != calendar.Confirmed || replacement.Version != 1 || !replacement.StartsAt.Equal(newSlot(10)) ||
+			replacement.NoShowOrigin != paid.ID || replacement.DepositID != paid.Payment.ID ||
+			completed.TransferredAt == nil || replacement.TransferredAt == nil ||
+			!completed.TransferredAt.Equal(*replacement.TransferredAt) ||
+			appointment(paidOwner, paid.ID).Status != calendar.NoShow {
+			t.Fatalf("incorrect paid replacement or original visit: %+v %+v", replacement, completed)
+		}
+		var auditedAt time.Time
+		err = db.QueryRowContext(ctx, `SELECT op.occurred_at FROM no_show_deposit_transfers t
+			JOIN appointment_operations op USING(actor_realm,actor_id,request_key)
+			WHERE t.replacement_id=$1 AND op.target_id=$2 AND op.status_after='rescheduled'
+				AND op.request_key='confirm-paid-no-show-selection' AND op.actor_realm='patient'
+				AND op.payload->>'action'='reschedule'`, replacement.ID, missed.ID).Scan(&auditedAt)
+		if err != nil || !auditedAt.Equal(*replacement.TransferredAt) {
+			t.Fatalf("incorrect transfer audit: %v %v", auditedAt, err)
+		}
+		staffDecision := "/staff/no-show-followups/" + missed.ID + "/decisions"
+		post(staff, secretaryHeaders, staffDecision, map[string]any{"action": "refund", "version": success.Version},
+			"cannot-refund-transferred-no-show", 409)
+		patient.do("POST", "/patient/appointment-requests/"+replacement.ID+"/payment-attempts", "{}",
+			"cannot-pay-for-replacement", paidOwner, 404)
+		originalPayment := readTestJSON[booking.Request](t, patient.do("POST", "/patient/appointment-requests/"+paid.ID+"/payment-attempts",
+			"{}", "cannot-pay-original-again", paidOwner, 200))
+		if !originalPayment.Paid || originalPayment.Payment == nil || originalPayment.Payment.ID != paid.Payment.ID {
+			t.Fatalf("the original payment attempt was not retained: %+v", originalPayment)
+		}
+		for range 2 {
+			patient.do("GET", "/patient/payments/zibal/callback?trackId="+before.track, "", "", paidOwner, 303)
+		}
+		checkFunding(paid.Payment.ID, replacement.ID)
+		var attemptsAfter int
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM payment_attempts`).Scan(&attemptsAfter)
+		if err != nil || attemptsAfter != attemptsBefore || snapshot(paid.ID) != before || fake.checks[before.track] != 1 {
+			t.Fatalf("transfer or callback changed the original payment or visit: attempts=%d, err=%v", attemptsAfter, err)
+		}
+
+		post(staff, secretaryHeaders, "/staff/appointments/"+replacement.ID+"/actions",
+			map[string]any{"action": "cancel", "reason": "doctor_cancelled", "version": replacement.Version}, "cancel-paid-replacement", 200)
+		var refundID string
+		err = db.QueryRowContext(ctx, `SELECT id FROM refund_requests
+			WHERE payment_attempt_id=$1 AND reason='cancelled_by_doctor'`, paid.Payment.ID).Scan(&refundID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refundPost(staff, secretaryHeaders, "/staff/refund-requests/"+refundID+"/decisions", 1,
+			"patient_will_attend", "restore-replacement-not-original", 0, 200)
+		if appointment(paidOwner, replacement.ID).Status != calendar.Confirmed || snapshot(paid.ID) != before {
+			t.Fatal("refund review did not restore the replacement visit independently of the original")
+		}
+		secondMiss := previous.AddDate(0, 0, 1)
+		if _, err := db.ExecContext(ctx, `UPDATE calendar_claims SET starts_at=$2,ends_at=$3 WHERE id=$1`,
+			replacement.ID, secondMiss, secondMiss.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		replacement = appointment(paidOwner, replacement.ID)
+		second := post(staff, assistantHeaders, "/staff/appointments/"+replacement.ID+"/actions",
+			map[string]any{"action": "no_show", "version": replacement.Version}, "mark-replacement-no-show", 200)
+		post(patient, paidOwner, "/patient/no-show-followups/"+second.ID+"/selection",
+			map[string]any{"version": 1, "slot_id": newSlot(10)}, "cannot-transfer-a-second-time", 409)
+		post(staff, secretaryHeaders, "/staff/no-show-followups/"+second.ID+"/decisions",
+			map[string]any{"action": "refund", "version": 1}, "refund-after-second-no-show", 200)
+		if item := followUp(paidOwner, second.ID); item.RefundID != refundID || item.RefundStatus != "pending_review" {
+			t.Fatalf("replacement refund was not linked to the original payment: %+v", item)
+		}
+		checkFunding(paid.Payment.ID, replacement.ID)
+
+		racingOwnerID, racingOwner := chatPatientFixture(t, accounts, "09000000328", "deposit-race-owner")
+		racing, racingMiss := preparePaid(racingOwner, previous.AddDate(0, 0, -1), "deposit-race")
+		outcomes := make(chan error, 2)
+		start := make(chan struct{})
+		var race sync.WaitGroup
+		for i, actor := range []struct{ realm, session string }{
+			{"patient", strings.TrimPrefix(racingOwner["Cookie"], patientCookie+"=")},
+			{"staff", doctorSession},
+		} {
+			race.Go(func() {
+				slot := newSlot(11 + i)
+				<-start
+				_, err := checkout.ApplyAppointmentAction(ctx, actor.realm, actor.session, fmt.Sprintf("race-paid-transfer-%d", i),
+					"no_show", racingMiss.ID, booking.AppointmentAction{Action: "reschedule", Version: 1, Slot: &slot})
+				outcomes <- err
+			})
+		}
+		close(start)
+		race.Wait()
+		win, stale := 0, 0
+		for range 2 {
+			switch err := <-outcomes; {
+			case err == nil:
+				win++
+			case errors.Is(err, identity.ErrStaleVersion):
+				stale++
+			default:
+				t.Fatal(err)
+			}
+		}
+		racingResult := followUp(racingOwner, racingMiss.ID)
+		var claims int
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM calendar_claims WHERE doctor_id=$1
+			AND starts_at IN ($2,$3) AND status='confirmed'`, doctor.ID, newSlot(11), newSlot(12)).Scan(&claims)
+		if err != nil || win != 1 || stale != 1 || claims != 1 || racingResult.Status != "rescheduled" {
+			t.Fatalf("competing requests did not reserve exactly one replacement: win=%d stale=%d claims=%d %v", win, stale, claims, err)
+		}
+		checkFunding(racing.Payment.ID, racingResult.ReplacementID)
+		staff.do("PUT", "/staff/patients/"+racingOwnerID+"/block-state", `{"blocked":true,"version":1}`,
+			"block-patient-with-transferred-deposit", adminHeaders, 200)
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM refund_requests
+			WHERE payment_attempt_id=$1 AND reason='cancelled_while_blocked'`, racing.Payment.ID).Scan(&claims)
+		if err != nil || claims != 1 || appointment(racingOwner, racingResult.ReplacementID).Status != calendar.Cancelled ||
+			appointment(racingOwner, racing.ID).Status != calendar.NoShow {
+			t.Fatalf("blocking did not cancel and refund the funded replacement: refund count=%d, err=%v", claims, err)
 		}
 	})
 }

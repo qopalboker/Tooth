@@ -11,6 +11,9 @@ type FollowUp = {
   version: number;
   patient_name?: string;
   deposit_paid: boolean;
+  can_reschedule: boolean;
+  can_refund?: boolean;
+  deposit_transferred_at?: string;
   replacement_starts_at?: string;
   refund_status?: string;
 };
@@ -61,9 +64,13 @@ function FollowUpActions({ locale, realm, csrf, item }: {
     }
   }
 
-  if (!staff && item.status !== "reschedule_open") return null;
-  const choices: Action[] = item.deposit_paid ? (staff ? ["refund"] : [])
-    : staff && item.status === "pending" ? ["reschedule", "offer_reschedule"] : ["reschedule"];
+  const choices: Action[] = [];
+  if (item.can_reschedule) {
+    choices.push("reschedule");
+    if (staff && item.status === "pending") choices.push("offer_reschedule");
+  }
+  if (staff && item.can_refund) choices.push("refund");
+  if (!choices.length) return null;
   return <div className="grid gap-2">
     {action ? <form className="grid gap-2" method="post" onSubmit={(event) => {
       event.preventDefault();
@@ -72,6 +79,9 @@ function FollowUpActions({ locale, realm, csrf, item }: {
       <p className="font-medium">{copy[action]}</p>
       {action === "reschedule" && <VisitSlotPicker key={pickerVersion} locale={locale}
         endpoint={`${base}/slots`} selected={slot} onSelect={setSlot} />}
+      {action === "reschedule" && item.deposit_paid && <p>{fa
+        ? "با ثبت زمان جدید، نوبت قطعی می‌شود و بیعانه قبلی به آن منتقل می‌شود."
+        : "Confirming this time books the replacement and transfers the deposit already paid."}</p>}
       <div className="flex flex-wrap gap-2">
         <button className="control focus-ring" disabled={busy || action === "reschedule" && !slot}>
           {fa ? "تأیید" : "Confirm"}
@@ -121,13 +131,14 @@ export function NoShowFollowUps({ locale, realm, page, csrf, nextHref }: {
         <p>{fa ? "نوبت عدم مراجعه" : "Missed appointment"}{" "}
           <time dateTime={item.starts_at}>{date.format(new Date(item.starts_at))}</time>
         </p>
-        <p>{labels[item.status]}</p>
+        <p>{realm === "patient" && item.status === "pending" && item.can_reschedule
+          ? labels.reschedule_open : labels[item.status]}</p>
         {item.replacement_starts_at && <time dateTime={item.replacement_starts_at}>{date.format(new Date(item.replacement_starts_at))}</time>}
         {item.refund_status && <p>{refundLabels[item.refund_status] ?? item.refund_status}</p>}
-        {item.deposit_paid && item.status === "pending" && <p>{fa
-          ? "تغییر زمان نوبت دارای بیعانه در انتظار تعیین تکلیف مالی است."
-          : "Rescheduling an appointment with a deposit is awaiting a payment policy decision."}</p>}
-        {csrf && (item.status === "pending" || item.status === "reschedule_open") &&
+        {item.deposit_transferred_at && <p>{fa
+          ? "بیعانه به نوبت جایگزین منتقل شد."
+          : "The deposit was transferred to the replacement appointment."}</p>}
+        {csrf && (item.can_reschedule || item.can_refund) &&
           <FollowUpActions key={item.version} locale={locale} realm={realm} csrf={csrf} item={item} />}
       </li>)}
     </ul>

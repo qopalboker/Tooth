@@ -23,9 +23,9 @@ type RefundDecision struct {
 }
 
 type refundCase struct {
-	requestID, doctorID, originalReason, status string
-	original                                    time.Time
-	version                                     int64
+	claimID, doctorID, originalReason, status string
+	original                                  time.Time
+	version                                   int64
 }
 
 func (s *Checkout) RefundSlots(ctx context.Context, realm, session, id, from, to string) ([]calendar.Slot, error) {
@@ -47,7 +47,9 @@ func (s *Checkout) RefundSlots(ctx context.Context, realm, session, id, from, to
 	var doctor string
 	err := s.db.QueryRowContext(ctx, `SELECT c.doctor_id FROM refund_requests f
 		JOIN payment_attempts p ON p.id=f.payment_attempt_id AND p.status='applied'
-		JOIN appointment_requests r ON r.id=p.appointment_request_id JOIN calendar_claims c ON c.id=r.id
+		JOIN appointment_deposit_payments deposit ON deposit.payment_attempt_id=p.id
+		JOIN appointment_requests r ON r.id=p.appointment_request_id
+		JOIN calendar_claims c ON c.id=deposit.appointment_id
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id JOIN patients u ON u.id=b.patient_id
 		WHERE f.id=$1 AND ($2='' OR u.id=NULLIF($2,'')::uuid) AND NOT u.blocked
 		AND f.review_status='needs_alternative' AND f.approved_at IS NULL AND c.status='cancelled'`, id, owner).Scan(&doctor)
@@ -80,13 +82,15 @@ func (s *Checkout) DecideRefund(ctx context.Context, realm, session, id, key str
 		return Refund{}, err
 	}
 	var item refundCase
-	err = tx.QueryRowContext(ctx, `SELECT r.id,c.doctor_id,f.reason,`+refundStatusSQL+`,
+	err = tx.QueryRowContext(ctx, `SELECT c.id,c.doctor_id,f.reason,`+refundStatusSQL+`,
 		COALESCE(f.original_starts_at,c.starts_at),f.review_version
 		FROM refund_requests f JOIN payment_attempts p ON p.id=f.payment_attempt_id
-		JOIN appointment_requests r ON r.id=p.appointment_request_id JOIN calendar_claims c ON c.id=r.id
+		JOIN appointment_requests r ON r.id=p.appointment_request_id
+		LEFT JOIN appointment_deposit_payments deposit ON deposit.payment_attempt_id=p.id
+		JOIN calendar_claims c ON c.id=COALESCE(deposit.appointment_id,r.id)
 		JOIN booking_attempts b ON b.id=r.booking_attempt_id
 		WHERE f.id=$1 AND b.patient_id=$2 FOR UPDATE OF f`, id, owner).
-		Scan(&item.requestID, &item.doctorID, &item.originalReason, &item.status, &item.original, &item.version)
+		Scan(&item.claimID, &item.doctorID, &item.originalReason, &item.status, &item.original, &item.version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Refund{}, identity.ErrNotFound
 	}
@@ -159,7 +163,7 @@ func (s *Checkout) DecideRefund(ctx context.Context, realm, session, id, key str
 			return Refund{}, err
 		}
 	}
-	if err := emitAppointmentChange(ctx, tx, owner, AppointmentResult{item.requestID, status, result.Version}); err != nil {
+	if err := emitAppointmentChange(ctx, tx, owner, AppointmentResult{item.claimID, status, result.Version}); err != nil {
 		return Refund{}, err
 	}
 	if status == "rejected" && reason == refundAttends && item.originalReason != "no_show" {
@@ -218,7 +222,7 @@ func (s *Checkout) reviewRefund(ctx context.Context, tx *sql.Tx, item refundCase
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT refund_slot"); err != nil {
 		return "", "", "", err
 	}
-	err = s.calendar.Reinstate(ctx, tx, item.requestID, item.doctorID, start, claimStatus)
+	err = s.calendar.Reinstate(ctx, tx, item.claimID, item.doctorID, start, claimStatus)
 	if input.Slot == nil && errors.Is(err, identity.ErrConflict) {
 		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT refund_slot"); err != nil {
 			return "", "", "", err
@@ -232,16 +236,18 @@ func (s *Checkout) reviewRefund(ctx context.Context, tx *sql.Tx, item refundCase
 	if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT refund_slot"); err != nil {
 		return "", "", "", err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO appointments(id,patient_id,booking_request_id,source)
-		VALUES($1,$2,$1,'patient_booking') ON CONFLICT(id) DO UPDATE SET version=appointments.version+1`,
-		item.requestID, owner)
+	_, err = tx.ExecContext(ctx, `WITH updated AS (
+		UPDATE appointments SET version=version+1 WHERE id=$1 RETURNING id
+	) INSERT INTO appointments(id,patient_id,booking_request_id,source)
+		SELECT $1,$2,$1,'patient_booking' WHERE NOT EXISTS (SELECT 1 FROM updated)`,
+		item.claimID, owner)
 	if err != nil {
 		return "", "", "", err
 	}
 	if realm == "staff" {
 		return "rejected", refundAttends, "", nil
 	}
-	result, err := createAppointmentChange(ctx, tx, claim{id: item.requestID, start: item.original},
+	result, err := createAppointmentChange(ctx, tx, claim{id: item.claimID, start: item.original},
 		"reschedule", "pending_review", "", &start)
 	return "replacement_pending", refundAttends, result.ID, err
 }

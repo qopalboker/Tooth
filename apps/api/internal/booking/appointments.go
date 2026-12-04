@@ -21,6 +21,9 @@ type Appointment struct {
 	DoctorID      string               `json:"doctor_id,omitempty"`
 	ActiveChange  string               `json:"active_change,omitempty"`
 	CanMarkNoShow bool                 `json:"can_mark_no_show,omitempty"`
+	NoShowOrigin  string               `json:"no_show_appointment_id,omitempty"`
+	DepositID     string               `json:"deposit_payment_attempt_id,omitempty"`
+	TransferredAt *time.Time           `json:"deposit_transferred_at,omitempty"`
 }
 
 type AppointmentChange struct {
@@ -93,7 +96,10 @@ const appointmentViewsSQL = `SELECT a.id,COALESCE(d.doctor_display_name,''),c.st
 		CASE WHEN $1='' THEN d.id::text ELSE '' END,
 		COALESCE((SELECT x.status FROM appointment_changes x WHERE x.appointment_id=a.id
 			AND x.status IN ('pending_review','needs_alternative')),''),
-		($1='' AND c.status='confirmed' AND c.starts_at<=statement_timestamp())` + appointmentRows
+		($1='' AND c.status='confirmed' AND c.starts_at<=statement_timestamp()),
+		COALESCE(n.appointment_id::text,''),COALESCE(t.payment_attempt_id::text,''),op.occurred_at` + appointmentRows + `
+		LEFT JOIN appointment_no_show_followups n ON n.replacement_id=a.id
+		LEFT JOIN no_show_deposit_transfers t ON t.replacement_id=a.id` + depositTransferOperation
 
 func (s *Checkout) readAppointments(ctx context.Context, realm, session, id string) ([]Appointment, error) {
 	owner, err := s.appointmentsViewer(ctx, realm, session)
@@ -121,7 +127,8 @@ func (s *Checkout) readAppointments(ctx context.Context, realm, session, id stri
 func scanAppointment(rows *sql.Rows) (Appointment, error) {
 	var item Appointment
 	err := rows.Scan(&item.ID, &item.Doctor, &item.StartsAt, &item.Status, &item.Version, &item.Source,
-		&item.PatientName, &item.DoctorID, &item.ActiveChange, &item.CanMarkNoShow)
+		&item.PatientName, &item.DoctorID, &item.ActiveChange, &item.CanMarkNoShow,
+		&item.NoShowOrigin, &item.DepositID, &item.TransferredAt)
 	return item, err
 }
 

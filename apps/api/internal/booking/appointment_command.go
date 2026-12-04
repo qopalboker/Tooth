@@ -98,6 +98,23 @@ func (s *Checkout) ApplyAppointmentAction(ctx context.Context, realm, session, k
 		}
 		return AppointmentResult{}, err
 	}
+	if target == "no_show" && result.Status == "rescheduled" {
+		// Record the allocation with the same operation as the replacement.
+		// Unpaid follow-ups have no deposit row to write.
+		_, err := tx.ExecContext(ctx, `INSERT INTO no_show_deposit_transfers
+			(replacement_id,payment_attempt_id,actor_realm,actor_id,request_key)
+			SELECT n.replacement_id,p.id,$2,$3,$4 FROM appointment_no_show_followups n
+			JOIN appointments a ON a.id=n.appointment_id
+			JOIN payment_attempts p ON p.appointment_request_id=a.booking_request_id AND p.status='applied'
+			WHERE n.id=$1`, id, realm, actor, key)
+		if err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && pg.Code == "23505" {
+				return AppointmentResult{}, identity.ErrConflict
+			}
+			return AppointmentResult{}, err
+		}
+	}
 	requestType := ""
 	if realm == "patient" {
 		if target == "appointment" {
