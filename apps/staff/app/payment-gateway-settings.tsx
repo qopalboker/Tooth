@@ -12,6 +12,9 @@ export type GatewaySettings = {
   production_configured: boolean;
   production_allowed: boolean;
   key_available: boolean;
+  sandbox_status?: "unconfigured" | "configured" | "credential_invalid" | "callback_invalid";
+  production_status?: "unconfigured" | "configured" | "credential_invalid";
+  last_sandbox_verified_at?: string;
 };
 
 const copy = {
@@ -23,6 +26,10 @@ const copy = {
     key: "کلید رمزنگاری تنظیمات در Backend در دسترس نیست.",
     conflict: "تنظیمات تغییر کرده است. صفحه را تازه‌سازی کنید.",
     error: "ذخیره انجام نشد. Merchant و وضعیت درگاه را بررسی کنید.",
+    credential_invalid: "Merchant ثبت‌شده قابل اعتبارسنجی نیست.",
+    callback_invalid: "برای فعال‌سازی، آدرس بازگشت HTTPS لازم است.",
+    lastVerified: "آخرین Verify موفق Sandbox",
+    neverVerified: "هنوز Verify موفق Sandbox ثبت نشده است.",
   },
   en: {
     heading: "Payment Gateway Settings", enabled: "Enable gateway", sandbox: "Sandbox",
@@ -32,6 +39,10 @@ const copy = {
     key: "The settings encryption key is unavailable in the backend.",
     conflict: "The settings have changed. Refresh the page.",
     error: "Could not save. Check the Merchant and gateway status.",
+    credential_invalid: "The saved Merchant could not be validated.",
+    callback_invalid: "Activation requires an HTTPS callback URL.",
+    lastVerified: "Last successful Sandbox verification",
+    neverVerified: "No successful Sandbox verification recorded.",
   },
 };
 
@@ -42,9 +53,13 @@ export function PaymentGatewaySettings({ locale, csrf, initial }: { locale: Loca
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<"saved" | "conflict" | "error">();
   const environments = [
-    { id: "sandbox", label: labels.sandbox, configured: settings.sandbox_configured },
-    { id: "production", label: labels.production, configured: settings.production_configured },
+    { id: "sandbox", label: labels.sandbox, configured: settings.sandbox_configured, status: settings.sandbox_status },
+    { id: "production", label: labels.production, configured: settings.production_configured, status: settings.production_status },
   ];
+  const verifiedAt = settings.last_sandbox_verified_at;
+  const verificationTime = verifiedAt && new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : "en-GB", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran",
+  }).format(new Date(verifiedAt));
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,10 +116,14 @@ export function PaymentGatewaySettings({ locale, csrf, initial }: { locale: Loca
           <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
           {labels.enabled}
         </label>
-        {environments.map(({ id, label, configured }) => <fieldset key={id} className="grid min-w-0 gap-2 rounded-lg border border-border p-3">
+        {environments.map(({ id, label, configured, status }) => <fieldset key={id} className="grid min-w-0 gap-2 rounded-lg border border-border p-3">
           <legend className="px-1 font-semibold"><bdi>{label}</bdi></legend>
           {id === "production" && !settings.production_allowed && <p>{labels.locked}</p>}
           <p>{configured ? labels.configured : labels.missing}</p>
+          {(status === "credential_invalid" || status === "callback_invalid") && <p role="status">{labels[status]}</p>}
+          {id === "sandbox" && <p>{verifiedAt
+            ? <>{labels.lastVerified} · <time dateTime={verifiedAt}>{verificationTime}</time></>
+            : labels.neverVerified}</p>}
           <label className="grid max-w-md gap-1">
             <span><bdi>{label} {labels.merchant}</bdi></span>
             <input className="control focus-ring min-w-0" name={`${id}_merchant`} type="password"

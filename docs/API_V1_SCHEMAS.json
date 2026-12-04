@@ -32,11 +32,14 @@
         "sandbox_configured": { "type": "boolean" },
         "production_configured": { "type": "boolean" },
         "production_allowed": { "const": false },
-        "key_available": { "type": "boolean" }
+        "key_available": { "type": "boolean" },
+        "sandbox_status": { "enum": ["unconfigured", "configured", "credential_invalid", "callback_invalid"] },
+        "production_status": { "enum": ["unconfigured", "configured", "credential_invalid"] },
+        "last_sandbox_verified_at": { "type": "string", "format": "date-time" }
       },
       "required": [
         "provider", "version", "active_environment", "enabled", "sandbox_configured",
-        "production_configured", "production_allowed", "key_available"
+        "production_configured", "production_allowed", "key_available", "sandbox_status", "production_status"
       ],
       "additionalProperties": false
     },

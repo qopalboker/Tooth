@@ -14,6 +14,14 @@ Go API و Worker در این ماژول قرار می‌گیرند. هر process
 
 پس از migration نسخه ۲۶، در **Settings → Payment Gateway Settings** با حساب Superadmin مقدار Sandbox برابر `zibal` را ثبت و درگاه را فعال کنید. این گام روی محیط آزمایشی که برای درگاه پیکربندی شده انجام می‌شود. در نصب تازه یا پس از ارتقا، تا ثبت و فعال‌سازی، پرداخت تازه در حالت بسته است. غیرفعال‌کردن درگاه پرداخت تازه را متوقف می‌کند. پیگیری TrackIdهای قبلی تا وقتی Merchant معتبر باقی بماند ادامه دارد. Production قفل است. قرارداد API در [راهنمای API](../../docs/API_V1_CONTRACT_FA.md#rest--تقویم-نوبت-و-پرداخت) آمده است.
 
+پنل اعتبار پیکربندی هر محیط، نیاز به Callback HTTPS و زمان آخرین Verify موفق Sandbox را نشان می‌دهد. زمان ثبت‌شده سابقهٔ Verify است و مشاهده صفحه تماس تازه‌ای با درگاه ایجاد نمی‌کند.
+
+برای اجرای دوباره آزمون رسمی Sandbox با مجوز مستقل مالک، در `apps/api` متغیرهای `BITA_TEST_IDENTITY_DB` و `BITA_TEST_IDENTITY_REDIS` را به PostgreSQL و Redis موقت loopback با داده ساختگی وصل کنید. PostgreSQL آزمایش از نقش `bita_phase2` استفاده می‌کند.
+
+```bash
+BITA_TEST_REAL_ZIBAL_SANDBOX=1 go test -mod=readonly -count=1 -run '^TestRealZibalSandboxCheckout$' -v ./internal/transport
+```
+
 ## Kavenegar SMS
 
 The API uses the existing `BITA_ENABLE_LIVE_IDENTITY_PROVIDERS` switch and

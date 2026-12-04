@@ -326,6 +326,19 @@ func testAppointmentPaymentLifecycle(t *testing.T, verifyBackup func(*sql.DB)) {
 	if expired := read(a.ID, owner); expired.Status != calendar.Expired || !expired.Paid || expired.CanRetry {
 		t.Fatalf("late Verify consumed capacity or hid the payment: %+v", expired)
 	}
+	settings, err := payments.NewSettings(db, accounts, "", map[string]payments.ProviderSettings{
+		"zibal": payments.ZibalSettings(sandboxCallbackURL),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, err := settings.Read(ctx, admin, "zibal"); err != nil || status.LastSandboxVerifiedAt != nil {
+		t.Fatal("a verified payment without Sandbox evidence counted as a Sandbox check")
+	}
+	exec(`UPDATE payment_attempts SET sandbox_verified=true WHERE id=$1`, firstID)
+	if status, err := settings.Read(ctx, admin, "zibal"); err != nil || status.LastSandboxVerifiedAt == nil {
+		t.Fatal("verified Sandbox evidence was not reflected in settings")
+	}
 	var outcome string
 	var tracked int
 	if err := db.QueryRowContext(ctx, `SELECT status,(SELECT count(*) FROM payment_attempts

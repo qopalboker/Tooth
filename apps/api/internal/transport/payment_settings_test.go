@@ -83,7 +83,8 @@ func TestPaymentGatewaySettings(t *testing.T) {
 	verifyUnavailable(gateway, true)
 	initial := readTestJSON[payments.SettingsStatus](t, staff.do("GET", gatewayPath, "", "", headers, 200))
 	if initial.Enabled || initial.SandboxConfigured || initial.ProductionConfigured || initial.ProductionAllowed ||
-		initial.ActiveEnvironment != "sandbox" || !initial.KeyAvailable {
+		initial.ActiveEnvironment != "sandbox" || !initial.KeyAvailable || initial.SandboxStatus != "unconfigured" ||
+		initial.ProductionStatus != "unconfigured" || initial.LastSandboxVerifiedAt != nil {
 		t.Fatalf("unexpected default settings: %+v", initial)
 	}
 
@@ -97,7 +98,7 @@ func TestPaymentGatewaySettings(t *testing.T) {
 			return nil
 		}
 		fields := readTestJSON[map[string]json.RawMessage](t, output)
-		if len(fields) != 8 || fields["sandbox_merchant"] != nil || fields["production_merchant"] != nil || output.Header().Get("Cache-Control") != "no-store" {
+		if len(fields) != 10 || fields["sandbox_merchant"] != nil || fields["production_merchant"] != nil || output.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("settings API returned unexpected fields or cache policy")
 		}
 		statusValue := readTestJSON[payments.SettingsStatus](t, output)
@@ -109,15 +110,25 @@ func TestPaymentGatewaySettings(t *testing.T) {
 	put(`{"version":1,"sandbox_merchant":"fixture-dormant"}`, 422)
 	put(`{"version":1,"production_merchant":"zibal"}`, 422)
 	updated := put(`{"version":1,"enabled":true,"sandbox_merchant":"zibal","production_merchant":"fixture-dormant"}`, 200)
-	if !updated.Enabled || !updated.SandboxConfigured || !updated.ProductionConfigured || updated.ProductionAllowed || updated.Version != 2 {
+	if !updated.Enabled || !updated.SandboxConfigured || !updated.ProductionConfigured || updated.ProductionAllowed || updated.Version != 2 ||
+		updated.SandboxStatus != "configured" || updated.ProductionStatus != "configured" {
 		t.Fatalf("unexpected settings after update: %+v", updated)
 	}
 	put(`{"version":1,"enabled":false}`, 409)
 	readback := staff.do("GET", gatewayPath, "", "", headers, 200)
 	fields := readTestJSON[map[string]json.RawMessage](t, readback)
-	if len(fields) != 8 || fields["sandbox_merchant"] != nil || fields["production_merchant"] != nil ||
+	if len(fields) != 10 || fields["sandbox_merchant"] != nil || fields["production_merchant"] != nil ||
 		strings.Contains(readback.Body.String(), "fixture-dormant") || readback.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("GET exposed credentials or allowed caching")
+	}
+	localSettings, err := payments.NewSettings(db, accounts, strings.Repeat("cf", 32), map[string]payments.ProviderSettings{
+		"zibal": payments.ZibalSettings("http://bita.localhost/api/v1/patient/payments/zibal/callback"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, err := localSettings.Read(ctx, admin, "zibal"); err != nil || status.SandboxStatus != "callback_invalid" {
+		t.Fatal("configured Sandbox with an HTTP callback must report the setup error")
 	}
 
 	stored := func() ([]byte, []byte) {
@@ -159,6 +170,10 @@ func TestPaymentGatewaySettings(t *testing.T) {
 	verifyUnavailable(gateway, true)
 	exec(`UPDATE payment_gateway_settings SET active_environment='sandbox',sandbox_merchant=$1,production_merchant=$2`, prod2, sbx2)
 	verifyUnavailable(gateway, true)
+	if status, err := settings.Read(ctx, admin, "zibal"); err != nil ||
+		status.SandboxStatus != "credential_invalid" || status.ProductionStatus != "credential_invalid" {
+		t.Fatal("incompatible encrypted Merchants must report a validation error in each environment")
+	}
 	exec(`UPDATE payment_gateway_settings SET sandbox_merchant=decode('e9a1','hex'),production_merchant=$1`, prod2)
 	verifyUnavailable(gateway, true)
 	exec(`UPDATE payment_gateway_settings SET sandbox_merchant=$1`, sbx2)

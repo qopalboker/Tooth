@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"time"
 
 	"bita.invalid/clinic/api/internal/identity"
 )
@@ -51,14 +52,17 @@ func NewSettings(db *sql.DB, accounts *identity.Service, keyHex string, provider
 }
 
 type SettingsStatus struct {
-	Provider             string `json:"provider"`
-	Version              int64  `json:"version"`
-	ActiveEnvironment    string `json:"active_environment"`
-	Enabled              bool   `json:"enabled"`
-	SandboxConfigured    bool   `json:"sandbox_configured"`
-	ProductionConfigured bool   `json:"production_configured"`
-	ProductionAllowed    bool   `json:"production_allowed"`
-	KeyAvailable         bool   `json:"key_available"`
+	Provider              string     `json:"provider"`
+	Version               int64      `json:"version"`
+	ActiveEnvironment     string     `json:"active_environment"`
+	Enabled               bool       `json:"enabled"`
+	SandboxConfigured     bool       `json:"sandbox_configured"`
+	ProductionConfigured  bool       `json:"production_configured"`
+	ProductionAllowed     bool       `json:"production_allowed"`
+	KeyAvailable          bool       `json:"key_available"`
+	SandboxStatus         string     `json:"sandbox_status"`
+	ProductionStatus      string     `json:"production_status"`
+	LastSandboxVerifiedAt *time.Time `json:"last_sandbox_verified_at,omitempty"`
 }
 
 type SettingsUpdate struct {
@@ -93,12 +97,15 @@ func (s *Settings) Read(ctx context.Context, session, provider string) (Settings
 	if _, err := s.identity.AuthorizeStaff(ctx, session, identity.PaymentSettingsManage); err != nil {
 		return SettingsStatus{}, err
 	}
-	if _, registered := s.providers[provider]; !registered {
+	spec, registered := s.providers[provider]
+	if !registered {
 		return SettingsStatus{}, identity.ErrNotFound
 	}
 	settings, err := readSettings(s.db.QueryRowContext(ctx, readGatewaySettings, provider))
-	settings.KeyAvailable = s.cipher != nil
-	return settings.SettingsStatus, err
+	if err != nil {
+		return SettingsStatus{}, err
+	}
+	return s.status(ctx, s.db, spec, settings)
 }
 
 func (s *Settings) Update(ctx context.Context, session, provider string, input SettingsUpdate) (SettingsStatus, error) {
@@ -165,8 +172,36 @@ func (s *Settings) Update(ctx context.Context, session, provider string, input S
 		VALUES($1,$2,$3)`, provider, updated.Version, actor.ID); err != nil {
 		return SettingsStatus{}, err
 	}
-	updated.KeyAvailable = true
-	return updated.SettingsStatus, tx.Commit()
+	status, err := s.status(ctx, tx, spec, updated)
+	if err != nil {
+		return SettingsStatus{}, err
+	}
+	return status, tx.Commit()
+}
+
+func (s *Settings) status(ctx context.Context, reader SettingsReader, spec ProviderSettings, data storedSettings) (SettingsStatus, error) {
+	status := data.SettingsStatus
+	status.KeyAvailable = s.cipher != nil
+	status.SandboxStatus = "unconfigured"
+	if data.SandboxConfigured {
+		status.SandboxStatus = "credential_invalid"
+		if merchant, err := s.merchant(spec, data.Provider, sandbox, data.sandboxMerchant); err == nil {
+			status.SandboxStatus = "callback_invalid"
+			if adapter, err := spec.SandboxGateway(merchant); err == nil && adapter != nil {
+				status.SandboxStatus = "configured"
+			}
+		}
+	}
+	status.ProductionStatus = "unconfigured"
+	if data.ProductionConfigured {
+		status.ProductionStatus = "credential_invalid"
+		if _, err := s.merchant(spec, data.Provider, production, data.productionMerchant); err == nil {
+			status.ProductionStatus = "configured"
+		}
+	}
+	err := reader.QueryRowContext(ctx, `SELECT max(verified_at) FROM payment_attempts
+		WHERE provider=$1 AND sandbox_verified`, data.Provider).Scan(&status.LastSandboxVerifiedAt)
+	return status, err
 }
 
 func (s *Settings) updateCredential(spec ProviderSettings, provider, environment string, value *string, stored []byte) ([]byte, error) {
