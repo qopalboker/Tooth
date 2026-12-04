@@ -1,0 +1,188 @@
+name: bita-dev
+
+x-patient-origin: &patient-origin "http://${BITA_PUBLIC_DOMAIN:-bita.localhost}:${BITA_DEV_PORT:-8080}"
+x-staff-origin: &staff-origin "http://panel.${BITA_PUBLIC_DOMAIN:-bita.localhost}:${BITA_DEV_PORT:-8080}"
+
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  retries: 20
+  start_period: 5s
+
+x-backend: &backend
+  image: bita-${COMPOSE_PROJECT_NAME:-dev}-api:foundation-dev
+  networks: [private]
+  environment: &backend-env
+    BITA_ENV: development
+    BITA_API_ADDR: "0.0.0.0:8080"
+    BITA_WORKER_ADDR: "0.0.0.0:8081"
+    BITA_DATABASE_URL: postgres://bita_dev:bita-development-fixture@postgres:5432/bita_dev?sslmode=disable
+    BITA_REDIS_URL: redis://redis:6379/0
+    BITA_S3_ENDPOINT: http://minio:9000
+    BITA_S3_BUCKET: bita-dev
+    BITA_S3_REGION: us-east-1
+    BITA_S3_ACCESS_KEY: bita-dev-fixture
+    BITA_S3_SECRET_KEY: bita-development-fixture
+    BITA_PAYMENT_SETTINGS_KEY: "${BITA_PAYMENT_SETTINGS_KEY:-}"
+    BITA_PAYMENT_SETTINGS_KEY_FILE: /var/lib/bita/keys/payment-settings
+    BITA_ARCAPTCHA_SETTINGS_KEY: "${BITA_ARCAPTCHA_SETTINGS_KEY:-}"
+    BITA_ARCAPTCHA_SETTINGS_KEY_FILE: /var/lib/bita/keys/arcaptcha-settings
+    BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
+    BITA_IDENTITY_SECRET_FILE: /var/lib/bita/keys/identity
+    BITA_TEST_OTP: "${BITA_TEST_OTP-123456}"
+    BITA_REQUIRE_MIGRATED_SCHEMA: "true"
+    BITA_ENABLE_LIVE_IDENTITY_PROVIDERS: "${BITA_ENABLE_LIVE_IDENTITY_PROVIDERS:-false}"
+    BITA_ARCAPTCHA_SITE_KEY: "${BITA_ARCAPTCHA_SITE_KEY:-}"
+    BITA_ARCAPTCHA_SECRET_KEY: "${BITA_ARCAPTCHA_SECRET_KEY:-}"
+    BITA_KAVENEGAR_API_KEY: "${BITA_KAVENEGAR_API_KEY:-}"
+    BITA_KAVENEGAR_TEMPLATE: "${BITA_KAVENEGAR_TEMPLATE:-}"
+    BITA_PATIENT_ORIGIN: *patient-origin
+    BITA_STAFF_ORIGIN: *staff-origin
+    BITA_IDENTITY_TRUST_PROXY: "true"
+  tmpfs:
+    - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+  volumes: [local-keys:/var/lib/bita/keys:ro]
+
+services:
+  site:
+    build:
+      context: .
+      dockerfile: apps/site/Dockerfile
+    networks: [private]
+    environment:
+      BITA_INTERNAL_API: http://api:8080
+      BITA_PATIENT_ORIGIN: *patient-origin
+      BITA_PUBLIC_URL: *patient-origin
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/fa').then(r=>process.exit(r.ok?0:1))"]
+    restart: unless-stopped
+
+  staff:
+    build:
+      context: .
+      dockerfile: apps/staff/Dockerfile
+    networks: [private]
+    environment:
+      BITA_INTERNAL_API: http://api:8080
+      BITA_STAFF_ORIGIN: *staff-origin
+      BITA_PATIENT_ORIGIN: *patient-origin
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/fa/login').then(r=>process.exit(r.ok?0:1))"]
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        GO_BUILD_TAGS: foundationdev
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/app/bita-httpcheck", "http://127.0.0.1:8080/readyz"]
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    pull_policy: never
+    command: ["/app/bita-worker"]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/app/bita-httpcheck", "http://127.0.0.1:8081/readyz"]
+    restart: unless-stopped
+
+  bootstrap:
+    <<: *backend
+    pull_policy: never
+    command: ["/app/bita-db", "prepare"]
+    environment:
+      <<: *backend-env
+      BITA_BOOTSTRAP_STAFF_USERNAME: "${BITA_BOOTSTRAP_STAFF_USERNAME-bita-local-admin}"
+      BITA_BOOTSTRAP_STAFF_PASSWORD: "${BITA_BOOTSTRAP_STAFF_PASSWORD-bita-local-fixture-pass}"
+    volumes: [local-keys:/var/lib/bita/keys]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    restart: "no"
+
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    networks: [private]
+    environment:
+      POSTGRES_DB: bita_dev
+      POSTGRES_USER: bita_dev
+      POSTGRES_PASSWORD: bita-development-fixture
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+    restart: unless-stopped
+
+  redis:
+    image: public.ecr.aws/docker/library/redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    networks: [private]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "redis-cli", "ping"]
+    restart: unless-stopped
+
+  minio:
+    build:
+      context: .
+      dockerfile: infra/docker/minio.Dockerfile
+    networks: [private]
+    environment:
+      MINIO_ROOT_USER: bita-dev-fixture
+      MINIO_ROOT_PASSWORD: bita-development-fixture
+      MINIO_BROWSER: "off"
+      MINIO_UPDATE: "off"
+    volumes: [minio-data:/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/usr/local/bin/httpcheck", "http://127.0.0.1:9000/minio/health/ready"]
+    restart: unless-stopped
+
+  nginx:
+    image: public.ecr.aws/docker/library/nginx:1.30.0-alpine@sha256:0272e4604ed93c1792f03695a033a6e8546840f86e0de20a884bb17d2c924883
+    entrypoint: ["/bin/sh", "/etc/nginx/bita-entrypoint.sh"]
+    user: "101:101"
+    environment:
+      BITA_PUBLIC_DOMAIN: "${BITA_PUBLIC_DOMAIN:-bita.localhost}"
+    networks: [edge, private]
+    ports:
+      - "127.0.0.1:${BITA_DEV_PORT:-8080}:8080"
+    volumes:
+      - ./infra/docker/nginx.conf:/etc/nginx/bita-nginx.conf.template:ro
+      - ./infra/docker/nginx-entrypoint.sh:/etc/nginx/bita-entrypoint.sh:ro
+      - ./infra/docker/nginx-listen-local.conf:/etc/nginx/bita-listen.conf:ro
+    depends_on:
+      site: {condition: service_healthy}
+      staff: {condition: service_healthy}
+      api: {condition: service_healthy}
+      worker: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/_health"]
+    restart: unless-stopped
+
+networks:
+  edge:
+  private:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  local-keys:

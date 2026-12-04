@@ -8,21 +8,27 @@
 قابلیت پیام‌رسانی Real-time را پیاده کن.
 
 ## محدوده کار
-WebSocket auth، send/receive، event IDs، ACK، read receipts، typing/presence در صورت نیاز، reconnect و sync پس از قطع اتصال.
+WebSocket auth، پیام پایدار پیش از انتشار، deduplication، read receipt مستقل، reconnect/sync و به‌روزرسانی لحظه‌ای وضعیت درخواست‌ها. کنترل ارسال REST و WS برای حساب مسدود و رویداد مستقل بازگشایی.
 
 ## معیارهای پذیرش
-- [ ] پیام قبل از broadcast پایدار ذخیره شود؛ duplicate event کنترل شود؛ بعد از reconnect تاریخچه با سرور همگام شود.
+- [x] پس از رفع مسدودی، نخستین پیام معتبر در گفت‌وگوی بسته قبلی همان شناسه را فعال کند، مگر گفت‌وگوی فعال دیگری برای همان کلید وجود داشته باشد. در آن حالت بیمار به گفت‌وگوی فعال جدید هدایت شود و قدیمی بسته بماند. در هیچ رقابت ایجاد/بازگشایی دو گفت‌وگوی فعال هم‌کلید ساخته نشود.
 
 ## تست‌های موردنیاز
-تست multi-client، قطع و وصل شبکه، duplicate delivery و ordering.
+ارسال با نشست/اتصال قدیمی بیمار مسدود، بازگشایی و retry، رقابت با ایجاد تازه، هدایت بدون فعال‌شدن قدیمی، reconnect، چند کارمند و ordering.
 
 ## شرط توقف
 اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن و تصمیم لازم را در گزارش بنویس.
 
-## گزارش اجرا (توسط عامل تکمیل شود)
-- فایل‌های تغییرکرده:
-- Migration/API/Event جدید:
-- دستورهای اجراشده و نتیجه:
-- ریسک/تصمیم باز:
-- Commit:
-- وضعیت نهایی: Backlog / In Progress / Blocked / Review / Done
+## گزارش اجرا — Done
+
+- Go API و WebSocket یک سرویس مشترک برای ارسال دارند. شناسه UUID پیام در PostgreSQL با digest ورودی، مقصد و نتیجه ثبت می‌شود. قفل بیمار و قید یکتایی گفتگو، ایجاد و بازگشایی را مرتب می‌کنند. in-flight یا retry هویت و وضعیت فعلی را دوباره بررسی می‌کند. مسیر هدایت پیش‌نویس را برای مقصد نگه می‌دارد.
+- دو پنل تاریخچه شماره‌دار، پاسخ به پیام، retry و اتصال مجدد دارند. خواندن کارکنان مستقل است و رسید فقط برای حساب خواننده پخش می‌شود. بیمار نیز cursor مستقل خود را دارد. پزشک، دستیار و منشی بدون نیاز به انتساب پاسخ می‌دهند.
+- Migration `00012_live_chat.sql` جدول پیام و فرمان، cursorهای پیام و شمارنده و ترتیب انتشار تراکنشی Outbox را اضافه می‌کند. مسیرهای `GET/POST /{realm}/conversations/{id}/messages`، `PUT /patient/conversations/{id}/read`، `GET /{realm}/sync` و `GET /{realm}/ws` اضافه شدند. `message.created` و `conversation.reopened` در همان تراکنش و رویداد خواندن با scope حساب ثبت می‌شوند.
+- `go test -mod=readonly -count=1 -tags foundationdev -run '^TestLiveChat' -v ./internal/transport` روی سرویس‌های موقت محلی پاس شد. آزمون‌ها مسیرهای REST و WebSocket، پاسخ سه نقش غیرمسئول، رد حساب فاقد مجوز، Origin، مالکیت، لغو نشست، مسدودی روی اتصال قدیمی، بازگشایی و replay، هم‌زمانی ایجاد با ارسال تکراری، ترتیب Commit، بازیابی، cursor مستقل و تحویل رویداد ساختگی درخواست را پوشش دادند.
+- `go test -mod=readonly -count=1 ./...` و نسخه همراه `-tags foundationdev`، gofmt، `go mod verify`، vet، Staticcheck 0.8.2 و `go build -mod=readonly ./cmd/...` پاس شدند. `bash scripts/ci.sh frontend`، اعتبارسنجی JSON Schema و `git diff --check` پاس شدند. `python3 harness/smoke/phase_04_browser.py --locale <en/fa> --chromium <chromium> --site-origin <site> --staff-origin <staff>` در هر دو زبان، روی سرویس‌های loopback و proxy عبوردهنده WebSocket پاس شد. مرورگر تخصیص مسئول، ارسال از مسیر WebSocket در دو پنل و بازیابی یک‌باره پیام پس از قطع اتصال را نشان داد. `bita-db prepare`، `bita-db up` و `bita-db status` روی پایگاه ساختگی به نسخه ۱۲ و صفر Migration در replay رسیدند.
+- مسیر `requests` رویداد وضعیت را به بیمار مالک و کارکنان مجاز می‌رساند. تولید رویداد واقعی تقویم و درخواست‌ها به فاز ۵ وابسته است. انتشار رویداد PostgreSQL دوره‌ای است و آزمون بار در این کارت انجام نشد.
+- Commit محلی در [Gate فاز ۴](../../harness/phase-gates/PHASE-04-REPORT.md) ثبت می‌شود. کارت بعدی CHAT-005 است.
+
+## تکمیل یادآوری بیمار در NOTIF-001
+
+طبق OD-30، اولین پیام خوانده‌نشده کارکنان برای هر گفتگو یک دوره یادآوری می‌سازد. خواندن کامل از REST یا WebSocket و از هر نشست، دوره و پیامک باقیمانده را از همان نشانگر حساب می‌بندد. موعد ۲۰ و ۶۰ دقیقه‌ای در Worker پردازش می‌شود. [قرارداد API](../API_V1_CONTRACT_FA.md#قرارداد-داخلی-پیامک-بیمار-od-30) · [شواهد NOTIF-001](NOTIF-001.md)

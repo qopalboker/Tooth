@@ -1,38 +1,88 @@
-# بسته شروع اجرای AI — BITA ENDODONTICS
+# بسته اجرای BITA ENDODONTICS
 
-این بسته برای استفاده در ریشه مخزن پروژه و هدایت Coding Agent تهیه شده است.
+این مخزن شامل مستندات اجرایی پروژه است. وضعیت و ترتیب کار در [Roadmap اجرایی](docs/ROADMAP_FA.md) ثبت می‌شوند.
 
-## محتویات
-- `AGENTS.md`: قواعدی که عامل باید در تمام تسک‌ها رعایت کند.
-- `docs/ROADMAP_FA.md`: نقشه فازها و backlog مرتب‌شده.
-- `docs/tasks/`: کارت مستقل هر تسک با وابستگی و معیار پذیرش.
-- `docs/OPEN_DECISIONS_FA.md`: مواردی که عامل نباید حدس بزند.
-- `docs/ACCEPTANCE_FA.md`: معیارهای کلان پذیرش.
-- `docs/WORKFLOW_FA.md`: روش اجرای agent و promptهای آماده.
-- `docs/ARCHITECTURE_FA.md`: خلاصه معماری پیاده‌سازی.
-- `prompts/`: prompt ممیزی اولیه، اجرای تسک، بازبینی مستقل و بازبینی پایان فاز.
-- `reference/`: سند اصلی ۱.۲، استخراج Markdown آن و فایل V6 صفحه اصلی به‌عنوان مرجع بصری.
+## راه‌اندازی محلی با Docker
 
-## شروع پیشنهادی
-1. این zip را در ریشه مخزن خالی یا مخزن فعلی extract کن.
-2. سند `reference/PRODUCT_REFERENCE_v1.2.md` و `AGENTS.md` را به Agent بده.
-3. از `docs/WORKFLOW_FA.md`، «Prompt صفر» را اجرا کن تا Agent فقط مخزن را ممیزی کند.
-4. پس از تأیید گزارش ممیزی، اجرای `SET-001` و سپس تسک‌های آماده را شروع کن.
-5. Agent را در پایان هر فاز متوقف و Gate انسانی همان فاز را تأیید کن.
+از ریشه مخزن اجرا کنید. Docker Engine و Docker Compose v2 لازم‌اند و اولین Build برای دریافت تصاویر و وابستگی‌ها به اینترنت نیاز دارد.
 
-## مهم
-- این بسته کد محصول را تولید نمی‌کند؛ برنامه و قواعد اجرای کنترل‌شده آن را فراهم می‌کند.
-- همه تسک‌ها ابتدا `Backlog` هستند. وضعیت واقعی را فقط پس از اجرای تست‌ها تغییر دهید.
-- موارد مالی، دسترسی پزشکی، ارسال واقعی پیامک، پرداخت واقعی و Production بدون تأیید صریح انسانی انجام نشوند.
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose ps -a bootstrap
+```
 
+سایت و پنل بیمار در `http://bita.localhost:8080` و پنل کارکنان در `http://panel.bita.localhost:8080` قرار دارند. تنظیمات پیش‌فرض برای داده ساختگی‌اند و به فایل `.env` یا حساب سرویس بیرونی نیاز ندارند. برای ورود آزمایشی کارکنان روی دیتابیس خالی از `bita-local-admin` و `bita-local-fixture-pass` استفاده کنید. در ورود عادی بیمار با شماره ساختگی، کد `123456` را وارد کنید. فرم عمومی تا آماده‌شدن کپچا بسته می‌ماند. [تنظیمات توسعه](.env.example)
 
-## اجرای اختصاصی با Codex
-1. این پوشه را در ریشه Git repository پروژه قرار بده.
-2. `.codex/config.toml` و `AGENTS.md` را بررسی کن.
-3. Repository را در Codex باز و فقط در صورت اطمینان Trust کن.
-4. ابتدا `prompts/codex/00-repository-audit.md` را اجرا کن؛ ممیزی باید read-only باشد.
-5. پس از بررسی گزارش، فاز را با `prompts/codex/01-phase-start.md` برنامه‌ریزی کن.
-6. پس از تأیید، `prompts/codex/02-phase-execute.md` را اجرا کن.
-7. در پایان فاز، Reviewer و گزارش Gate را اجرا کن. فاز بعد فقط با تأیید صریح مالک آغاز می‌شود.
+پس از شروع، وضعیت Nginx تا اولین Health Check ممکن است `starting` باشد. `docker compose ps` سلامت هشت سرویس و `docker compose ps -a bootstrap` نتیجهٔ Job مهاجرت را نشان می‌دهد.
 
-راهنمای کامل: `docs/CODEX_WORKFLOW_FA.md`
+| عملیات | فرمان |
+|---|---|
+| توقف | `docker compose stop` |
+| شروع دوباره بعد از توقف | `docker compose up -d` |
+| Restart سرویس‌های برنامه | `docker compose restart api worker site staff nginx` |
+| لاگ‌ها | `docker compose logs -f --tail=100` |
+| نتیجه مهاجرت | `docker compose ps -a bootstrap` و `docker compose logs bootstrap` |
+| حذف کانتینرها و شبکه با حفظ Volumeها | `docker compose down` |
+
+برای بکاپ محلی، یک مسیر تازه خارج از مخزن و در فضای رمزنگاری‌شده در `BITA_BACKUP_DIR` تعیین کنید. فرمان‌ها ورودی و پردازش نوشتن را در طول بکاپ متوقف می‌کنند.
+
+```bash
+umask 077
+mkdir -p "${BITA_BACKUP_DIR:?Set the backup directory outside the repository}"
+docker compose stop nginx api worker minio
+docker compose exec -T postgres pg_dump -Fc -U bita_dev -d bita_dev > "$BITA_BACKUP_DIR/postgres.dump"
+docker compose run --rm --no-deps -T --entrypoint tar minio -C /data -czf - . > "$BITA_BACKUP_DIR/minio-data.tar.gz"
+docker compose run --rm --no-deps -T --entrypoint tar api -C /var/lib/bita/keys -czf - . > "$BITA_BACKUP_DIR/local-keys.tar.gz"
+```
+
+این آرشیو MinIO به نسخه و پیکربندی ذخیره‌ساز محلی وابسته است. برای جابه‌جایی به Storage دیگر از بکاپ سطح اشیای S3 استفاده کنید. اگر کلیدها از Secret محیط تزریق شده‌اند، نسخهٔ حفاظت‌شدهٔ همان کلیدها برای بازیابی لازم است. پس از تکمیل بکاپ `docker compose up -d` را اجرا کنید. [راهنمای بکاپ و بازیابی](docs/BACKUP_RESTORE_FA.md)
+
+## تنظیم ArCaptcha
+
+در تنظیمات پنل Superadmin، کلید سایت و کلید محرمانهٔ صادرشده برای میزبان عمومی را ثبت کنید. فرم مشاوره در صفحهٔ تازه از Site Key جاری استفاده می‌کند. کلید محرمانه فقط هنگام ثبت یا تعویض وارد می‌شود و در پنل به نمایش درنمی‌آید.
+
+برای بررسی اتصال، «باز کردن چالش آزمایشی» را بزنید و چالش را روی میزبان عمومی حل کنید. توکن یک‌بارمصرف را در پنل وارد کنید و «بررسی اتصال» را بزنید. نتیجه از Verify سمت سرور ثبت می‌شود و این آزمون، مشاوره یا پیامک ایجاد نمی‌کند. برای Verify واقعی، API به دسترسی خروجی HTTPS به ArCaptcha و کلید دامنه نیاز دارد. [راهنمای Verify ارائه‌دهنده](https://github.com/arcaptcha/arcaptcha-docs/blob/main/versioned_docs/version-4.0.0/installation.md)
+
+## تنظیم زیبال
+
+در تنظیمات درگاه پنل Superadmin، Merchant محیط موردنظر را وارد کنید. Sandbox از مقدار رسمی `zibal` و Callback HTTPS محیط آزمایشی استفاده می‌کند. پنل اعتبار پیکربندی و زمان آخرین Verify موفق را نشان می‌دهد. فعال‌سازی پرداخت Production به تأیید مستقل مالک نیاز دارد. [روش بازآزمایی Sandbox](apps/api/README.md#zibal-sandbox)
+
+## دامنه و HTTPS
+
+دامنهٔ انتشار `bitaendo.ir` و میزبان کارکنان `panel.bitaendo.ir` است. تنظیم محلی از `bita.localhost` استفاده می‌کند. `BITA_PUBLIC_DOMAIN` میزبان Nginx، مبدأ هر دو پنل، URL عمومی سایت و Callback زیبال را تعیین می‌کند. تنظیمات انتشار و روش آزمون روی میزبان منتخب در راهنمای استقرار آمده‌اند. [نمونه محیط انتشار](.env.production.example) · [راهنمای دامنه و TLS](docs/RELEASE_PHASE_06_FA.md#دامنه-و-tls)
+
+| سند | کاربرد |
+|---|---|
+| [AGENTS.md](AGENTS.md) | قواعد پروژه و ترتیب اعتبار منابع |
+| [مرجع رسمی ۱.۲](reference/PRODUCT_REFERENCE_v1.2.md) | استخراج مرجع Word رسمی، محفوظ تا اجازه جداگانه انتشار |
+| [مکمل جاری ۱.۲](docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.2.md) | رفتارهای تکمیلی و جایگزین مصوب |
+| [رجیستر تصمیم‌ها](docs/OPEN_DECISIONS_FA.md) | تصمیم نهایی بازگشایی/هدایت، نقاط باز و تغییرات در انتظار نسخه بعدی مرجع |
+| [Backlog](docs/backlog.yaml) و [کارت‌ها](docs/tasks/) | قرارداد دامنه، پذیرش و وابستگی ۴۵ شناسه |
+| [معماری](docs/ARCHITECTURE_FA.md) و [پذیرش](docs/ACCEPTANCE_FA.md) | قراردادهای مشترک و معیارهای پذیرش |
+| [راهنمای Codex](docs/CODEX_WORKFLOW_FA.md) و [گردش کار](docs/WORKFLOW_FA.md) | Preflight، اجرای فازها و تأیید انسانی |
+
+[مکمل ۱.۱](docs/BITA_PRODUCT_OWNER_DECISIONS_SUPPLEMENT_v1.1.md) برای تاریخچه نگهداری می‌شود. فایل [V6](reference/homepage-v6-visual-reference.html) مرجع بصری است.
+
+## شروع با Codex
+
+1. در ریشه همین مخزن، [تنظیم پروژه](.codex/config.toml)، AGENTS و کنترل‌های مؤثر نشست را بررسی کنید.
+2. [Prompt 00](prompts/codex/00-repository-audit.md) را برای ممیزی خواندنی اجرا کنید. نتیجه آن ورودی SET-001 است.
+3. مالک، شروع فاز اجرایی ۰ را جداگانه تأیید کند. [Prompt 01](prompts/codex/01-phase-start.md) برای Preflight و [Prompt 02](prompts/codex/02-phase-execute.md) پس از اجازه اجرا استفاده می‌شوند. Backlog → Ready در Preflight ثبت‌شدنی است. وضعیت جاری در Roadmap است و WEB-003 خارج از دامنه است.
+4. برای Codex هر فاز یک شاخه و هر تسک یک commit محلی دارد. شاخه bootstrap محل آماده‌سازی است. بعد از گزارش و تأیید [Phase Gate](harness/phase-gates/README.md)، شروع فاز بعد مجوز جداگانه می‌خواهد.
+5. QA و Restore در محیط اجرای موجود انجام می‌شوند. بررسی نهایی و UAT روی سرور منتخب مالک و Go-live پس از اجازه صریح انجام می‌شوند. [راهنمای انتشار](docs/RELEASE_PHASE_06_FA.md)
+
+## Workspace توسعه
+
+با Node.js 24.23.0 و npm 11.21.3 از ریشه مخزن اجرا کنید.
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+برای build هر اپ از `npm run build --workspace @bita/site` یا `npm run build --workspace @bita/staff` استفاده کنید. UI مشترک در `packages/ui` و ماژول Backend در `apps/api` قرار دارد. [ADR فاز ۱](docs/ADR_PHASE_01_FA.md)
+
+محیط کامل توسعه با Docker Compose و داده ساختگی در [راهنمای Compose](docs/DEVELOPMENT_COMPOSE_FA.md) آمده است.

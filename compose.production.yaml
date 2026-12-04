@@ -1,0 +1,98 @@
+name: bita-release
+
+x-public-url: &public-url "https://${BITA_PUBLIC_DOMAIN:-bitaendo.ir}"
+x-staff-url: &staff-url "https://panel.${BITA_PUBLIC_DOMAIN:-bitaendo.ir}"
+x-backend-image: &backend-image "bita-${COMPOSE_PROJECT_NAME:-release}-api:release"
+x-database-url: &database-url "postgres://bita:${BITA_POSTGRES_PASSWORD:?Set a release PostgreSQL password}@postgres:5432/bita?sslmode=disable"
+
+x-release-backend: &release-backend
+  BITA_ENV: "${BITA_RELEASE_ENV:-production}"
+  BITA_API_ADDR: "0.0.0.0:8080"
+  BITA_WORKER_ADDR: "0.0.0.0:8081"
+  BITA_DATABASE_URL: *database-url
+  BITA_REDIS_URL: redis://redis:6379/0
+  BITA_S3_ENDPOINT: "${BITA_S3_ENDPOINT:?Set the private HTTPS S3 endpoint}"
+  BITA_S3_BUCKET: "${BITA_S3_BUCKET:?Set the private S3 bucket}"
+  BITA_S3_REGION: "${BITA_S3_REGION:-us-east-1}"
+  BITA_S3_ACCESS_KEY: "${BITA_S3_ACCESS_KEY:?Set the S3 access key}"
+  BITA_S3_SECRET_KEY: "${BITA_S3_SECRET_KEY:?Set the S3 secret key}"
+  BITA_PAYMENT_SETTINGS_KEY: "${BITA_PAYMENT_SETTINGS_KEY:?Set the payment settings encryption key}"
+  BITA_REQUIRE_MIGRATED_SCHEMA: "true"
+  BITA_PATIENT_ORIGIN: *public-url
+  BITA_STAFF_ORIGIN: *staff-url
+
+services:
+  site:
+    environment:
+      BITA_PUBLIC_URL: *public-url
+      BITA_PATIENT_ORIGIN: *public-url
+
+  staff:
+    environment:
+      BITA_STAFF_ORIGIN: *staff-url
+      BITA_PATIENT_ORIGIN: *public-url
+
+  api:
+    image: *backend-image
+    build:
+      args:
+        GO_BUILD_TAGS: ""
+    networks: [private, egress]
+    volumes: !reset []
+    environment: !override
+      <<: *release-backend
+      BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:?Set the identity secret}"
+      BITA_ARCAPTCHA_SETTINGS_KEY: "${BITA_ARCAPTCHA_SETTINGS_KEY:?Set the ArCaptcha settings encryption key}"
+      BITA_IDENTITY_TRUST_PROXY: "true"
+      BITA_ENABLE_LIVE_IDENTITY_PROVIDERS: "${BITA_ENABLE_LIVE_IDENTITY_PROVIDERS:-false}"
+      BITA_KAVENEGAR_API_KEY: "${BITA_KAVENEGAR_API_KEY:-}"
+      BITA_KAVENEGAR_TEMPLATE: "${BITA_KAVENEGAR_TEMPLATE:-}"
+
+  worker:
+    image: *backend-image
+    networks: [private, egress]
+    volumes: !reset []
+    environment: !override
+      <<: *release-backend
+      BITA_ENABLE_LIVE_EVENT_SMS: "${BITA_ENABLE_LIVE_EVENT_SMS:-false}"
+      BITA_KAVENEGAR_API_KEY: "${BITA_KAVENEGAR_API_KEY:-}"
+      BITA_KAVENEGAR_SENDER: "${BITA_KAVENEGAR_SENDER:-}"
+
+  bootstrap:
+    image: *backend-image
+    command: ["/app/bita-db", "up"]
+    volumes: !reset []
+    environment: !override
+      BITA_ENV: "${BITA_RELEASE_ENV:-production}"
+      BITA_DATABASE_URL: *database-url
+    depends_on: !override
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  postgres:
+    environment:
+      POSTGRES_DB: bita
+      POSTGRES_USER: bita
+      POSTGRES_PASSWORD: "${BITA_POSTGRES_PASSWORD:?Set a release PostgreSQL password}"
+
+  minio:
+    profiles: [local-storage]
+
+  nginx:
+    environment:
+      BITA_PUBLIC_DOMAIN: "${BITA_PUBLIC_DOMAIN:-bitaendo.ir}"
+    ports: !override
+      - "${BITA_PUBLIC_BIND:-127.0.0.1}:443:8443"
+    volumes:
+      - ./infra/docker/nginx-listen-tls.conf:/etc/nginx/bita-listen.conf:ro
+      - type: bind
+        source: "${BITA_TLS_DIR:?Set the TLS directory containing fullchain.pem and privkey.pem}"
+        target: /run/bita-tls
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-qO-", "https://127.0.0.1:8443/_health"]
+
+networks:
+  egress:

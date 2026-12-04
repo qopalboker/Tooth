@@ -1,6 +1,7 @@
 # گزارش تأیید پایان فاز — BITA ENDODONTICS
 
-- فاز:
+- شماره و نام فاز اجرایی:
+- مبنای مصوب و نسخه:
 - تاریخ:
 - Branch:
 - Commit range:
@@ -20,6 +21,15 @@
 ## ۶. موارد Blocked و تصمیم‌های باز
 ## ۷. بدهی فنی و ریسک‌ها
 ## ۸. موارد نیازمند تصمیم مالک
+## شواهد Gate انتشار، فقط در فاز مرتبط
+
+- نسخه/Image تأییدشده در Staging و نتیجه smoke:
+- QA و تست بار:
+- Restore آزمایش‌شده:
+- UAT امضاشده در Staging:
+- طرح migration و Rollback:
+- اجازه جداگانه مالک برای Go-live، تاریخ و دامنه:
+
 ## ۹. نتیجه Reviewer
 - PASS / PASS WITH CONDITIONS / FAIL
 

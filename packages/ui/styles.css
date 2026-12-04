@@ -1,0 +1,88 @@
+@import "@fontsource-variable/vazirmatn";
+
+@theme {
+  --color-surface: #f6f3ed;
+  --color-paper: #fffefa;
+  --color-ink: #23312e;
+  --color-primary: #24352f;
+  --color-sage: #e7ebe5;
+  --color-accent: #b8955f;
+  --color-border: #708378;
+  --color-focus: #4b6038;
+  --radius-card: 0.875rem;
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body { background: var(--color-surface); color: var(--color-ink); line-height: 1.65; }
+  :lang(fa) { font-family: "Vazirmatn Variable", Tahoma, sans-serif; }
+  :lang(en) { font-family: system-ui, sans-serif; }
+}
+
+@layer components {
+  .page-frame {
+    display: grid;
+    gap: 1rem;
+    max-inline-size: 72.5rem;
+    margin-inline: auto;
+    padding: clamp(0.75rem, 3vw, 2rem);
+  }
+  .top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .control,
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 2.75rem;
+    border-radius: 0.625rem;
+    text-align: center;
+    padding-inline: 0.625rem;
+    transition: background-color 140ms ease;
+  }
+  .control { border: 1px solid var(--color-border); background: var(--color-paper); }
+  .focus-ring:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+  .surface {
+    min-inline-size: 0;
+    padding: clamp(0.75rem, 3vw, 1.5rem);
+    background: var(--color-paper);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+  .panel-layout {
+    display: grid;
+    gap: 1rem;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-block-size: calc(100dvh - 6rem);
+  }
+  .panel-content { min-block-size: 10rem; }
+  .panel-tabs {
+    order: 1;
+    align-self: end;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding: 0.5rem;
+    padding-block-end: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .tab { padding-inline: 0.125rem; overflow-wrap: anywhere; font-size: clamp(0.75rem, 4vw, 1rem); }
+  .tab[aria-current="page"] { background: var(--color-primary); color: var(--color-paper); }
+  .tab:not([aria-current]):hover,
+  .control:hover { background: var(--color-sage); }
+  @media (min-width: 40rem) {
+    .panel-layout { grid-template-rows: auto minmax(0, 1fr); }
+    .panel-tabs { order: 0; align-self: start; }
+  }
+  @media (min-width: 64rem) {
+    .panel-layout { grid-template-columns: 12rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    .panel-tabs { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .control, .tab { transition: none; }
+  }
+}

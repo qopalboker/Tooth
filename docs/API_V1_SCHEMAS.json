@@ -1,0 +1,1245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BITA Phase 0 API payload contracts",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "PaymentGatewaySettingsUpdate": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "enabled": { "type": "boolean" },
+        "sandbox_merchant": { "type": "string", "maxLength": 256, "writeOnly": true },
+        "production_merchant": { "type": "string", "maxLength": 256, "writeOnly": true }
+      },
+      "required": ["version"],
+      "anyOf": [
+        { "required": ["enabled"] },
+        { "required": ["sandbox_merchant"] },
+        { "required": ["production_merchant"] }
+      ],
+      "additionalProperties": false
+    },
+    "PaymentGatewaySettingsStatus": {
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+        "version": { "type": "integer", "minimum": 1 },
+        "active_environment": { "enum": ["sandbox", "production"] },
+        "enabled": { "type": "boolean" },
+        "sandbox_configured": { "type": "boolean" },
+        "production_configured": { "type": "boolean" },
+        "production_allowed": { "const": false },
+        "key_available": { "type": "boolean" },
+        "sandbox_status": { "enum": ["unconfigured", "configured", "credential_invalid", "callback_invalid", "environment_locked"] },
+        "production_status": { "enum": ["unconfigured", "configured", "credential_invalid"] },
+        "last_sandbox_verified_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "provider", "version", "active_environment", "enabled", "sandbox_configured",
+        "production_configured", "production_allowed", "key_available", "sandbox_status", "production_status"
+      ],
+      "additionalProperties": false
+    },
+    "CaptchaInput": {
+      "type": "object",
+      "properties": {
+        "captcha_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "form_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "captcha_token",
+        "form_version"
+      ],
+      "additionalProperties": false
+    },
+    "OTPProof": {
+      "type": "object",
+      "properties": {
+        "challenge_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "otp": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "maxLength": 12
+        }
+      },
+      "required": [
+        "challenge_id",
+        "otp"
+      ],
+      "additionalProperties": false
+    },
+    "ConsultationToothSelection": {
+      "description": "Tooth fields for the authenticated consultation request under OD-22.",
+      "type": "object",
+      "properties": {
+        "tooth_selection": {
+          "enum": ["selected", "unknown"]
+        },
+        "tooth_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "enum": [
+              11, 12, 13, 14, 15, 16, 17, 18,
+              21, 22, 23, 24, 25, 26, 27, 28,
+              31, 32, 33, 34, 35, 36, 37, 38,
+              41, 42, 43, 44, 45, 46, 47, 48
+            ]
+          }
+        }
+      },
+      "required": ["tooth_selection", "tooth_ids"],
+      "if": {
+        "properties": {
+          "tooth_selection": {"const": "unknown"}
+        }
+      },
+      "then": {
+        "properties": {
+          "tooth_ids": {"maxItems": 0}
+        }
+      },
+      "else": {
+        "properties": {
+          "tooth_ids": {"minItems": 1}
+        }
+      }
+    },
+    "ConsultationOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "created"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "outcome",
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "redirected"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "outcome",
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "MessageInput": {
+      "type": "object",
+      "properties": {
+        "client_message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "attachment_ids": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "reply_to": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "client_message_id"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "body"
+          ],
+          "properties": {
+            "body": {
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "required": [
+            "attachment_ids"
+          ],
+          "properties": {
+            "attachment_ids": {
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "MessageOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "created"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "message_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "outcome",
+            "conversation_id",
+            "message_id",
+            "seq"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "reopened"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "message_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "outcome",
+            "conversation_id",
+            "message_id",
+            "seq"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "redirected"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "outcome",
+            "conversation_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ReadInput": {
+      "type": "object",
+      "properties": {
+        "through_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "through_seq"
+      ],
+      "additionalProperties": false
+    },
+    "UploadRequest": {
+      "type": "object",
+      "properties": {
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mime_hint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000000
+        },
+        "purpose": {
+          "enum": ["initial", "message"],
+          "default": "initial"
+        }
+      },
+      "required": [
+        "filename",
+        "mime_hint",
+        "byte_size"
+      ],
+      "additionalProperties": false
+    },
+    "BookingAttemptInput": {
+      "type": "object",
+      "properties": {
+        "eligibility_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "slot_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "has_booklet": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "eligibility_id",
+        "slot_id",
+        "has_booklet"
+      ],
+      "additionalProperties": false
+    },
+    "BookingOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "pending_review"
+            },
+            "request_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "outcome",
+            "request_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "const": "payment_required"
+            },
+            "attempt_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "payment_url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "amount_toman": {
+              "const": 200000
+            }
+          },
+          "required": [
+            "outcome",
+            "attempt_id",
+            "payment_url",
+            "amount_toman"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AppointmentAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reschedule"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "time_full"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason",
+            "slot_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "cancel"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "enum": [
+                "patient_cancelled",
+                "doctor_cancelled"
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RefundDecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "patient_will_attend"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "version",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "late_cancellation"
+            }
+          },
+          "required": [
+            "version",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RefundReplacementInput": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "slot_id": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "version",
+        "slot_id"
+      ],
+      "additionalProperties": false
+    },
+    "ManualRefund": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "date",
+        "time"
+      ],
+      "additionalProperties": false
+    },
+    "AcquisitionTouch": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "medium": {
+          "type": "string",
+          "minLength": 1
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1
+        },
+        "referrer_host": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.-]+$"
+        },
+        "landing_path": {
+          "type": "string",
+          "pattern": "^/[^?#]*$"
+        }
+      },
+      "required": [
+        "landing_path"
+      ],
+      "additionalProperties": false
+    },
+    "Problem": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "request_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "field_errors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "code",
+            "request_id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "WsCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "subscribe"
+            },
+            "command_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "topic": {
+              "enum": [
+                "conversation",
+                "inbox",
+                "requests",
+                "notifications"
+              ]
+            },
+            "resource_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "command_id",
+            "topic"
+          ],
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "conversation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "resource_id"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "resource_id"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "message.send"
+            },
+            "command_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "data": {
+              "$ref": "#/$defs/MessageInput"
+            }
+          },
+          "required": [
+            "type",
+            "command_id",
+            "conversation_id",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "conversation.read"
+            },
+            "command_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "data": {
+              "$ref": "#/$defs/ReadInput"
+            }
+          },
+          "required": [
+            "type",
+            "command_id",
+            "conversation_id",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AppointmentDecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "approve"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "action",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reject_booking"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "const": "time_full"
+            },
+            "slot_id": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason",
+            "slot_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reject_booking"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "reason": {
+              "enum": [
+                "patient_cancelled",
+                "doctor_cancelled"
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "version",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WsEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.created"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "conversation_id",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.reopened"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "conversation_id",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "conversation_id",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "message.created"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "message_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "conversation_id",
+                "message_id",
+                "seq"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.read.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "through_seq": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unread_conversations": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "conversation_id",
+                "through_seq",
+                "unread_conversations"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "appointment_request.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "request_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "status": {
+                  "enum": [
+                    "pending_review",
+                    "approved",
+                    "rejected",
+                    "cancelled",
+                    "expired_unfollowed",
+                    "confirmed",
+                    "waiting_unblock",
+                    "needs_alternative",
+                    "replacement_pending"
+                  ]
+                },
+                "request_type": {
+                  "enum": ["booking", "reschedule", "cancel"]
+                }
+              },
+              "required": [
+                "request_id",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "appointment.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "appointment_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "status": {
+                  "enum": [
+                    "confirmed",
+                    "reschedule_pending",
+                    "replacement_required",
+                    "cancelled",
+                    "completed",
+                    "no_show"
+                  ]
+                }
+              },
+              "required": [
+                "appointment_id",
+                "version",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "refund_request.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "refund_request_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "status": {
+                  "enum": [
+                    "pending_review",
+                    "approved_awaiting_manual_record",
+                    "completed",
+                    "rejected"
+                  ]
+                }
+              },
+              "required": [
+                "refund_request_id",
+                "version",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "notification.created"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "notification_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": [
+                "notification_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "type": {
+              "const": "conversation.assignment.changed"
+            },
+            "occurred_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": [
+                "conversation_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event_id",
+            "type",
+            "occurred_at",
+            "cursor",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
