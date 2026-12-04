@@ -113,11 +113,11 @@ tasks:
   scope: Dockerfile چندمرحله‌ای Site/Staff/API و Compose توسعه برای site، staff، api،
     worker، PostgreSQL، Redis، MinIO و Nginx، با volume، شبکه خصوصی و healthcheck. API
     و Worker از یک Image/Codebase با process جدا اجرا شوند.
-  accept: راه‌اندازی از صفر با docker compose up --build و داده ساختگی کار کند. مسیر
-    استاندارد فقط Nginx را به بیرون منتشر کند؛ سرویس‌های داخلی روی شبکه خصوصی باشند،
-    secret در image نباشد و مسیرهای HTTP، WebSocket و آپلود از ورودی مصوب قابل تست باشند.
-  tests: راه‌اندازی پاک، healthcheck، restart، پایداری volume، فهرست پورت‌های منتشرشده
-    و دسترسی مسیر واقعی.
+  accept: راه‌اندازی از صفر با docker compose up -d --build و داده ساختگی، بدون حساب
+    سرویس خارجی کار کند. مهاجرت موفق پیش‌شرط API و Worker است. فقط Nginx منتشر شود،
+    Secret در image قرار نگیرد و داده بعد از restart، rebuild و down معمول حفظ شود.
+  tests: راه‌اندازی پاک، شکست و اجرای مجدد مهاجرت، healthcheck، ورود دو پنل، HTTP،
+    WebSocket، آپلود خصوصی، restart، پایداری Volume و فرمان‌های بکاپ.
   block: اگر اجرای درست تسک به یک تصمیم باز وابسته است، حدس نزن؛ وضعیت را Blocked کن
     و تصمیم لازم را در گزارش بنویس.
 - id: INF-003

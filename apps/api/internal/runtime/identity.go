@@ -9,6 +9,7 @@ import (
 	"bita.invalid/clinic/api/internal/booking"
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/chat"
+	"bita.invalid/clinic/api/internal/config"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/payments"
@@ -19,7 +20,10 @@ import (
 )
 
 func registerIdentity(router chi.Router, environment string, services *platform.Services) error {
-	secret := os.Getenv("BITA_IDENTITY_SECRET")
+	secret, err := config.Secret("BITA_IDENTITY_SECRET")
+	if err != nil {
+		return err
+	}
 	if secret == "" && (environment == "development" || environment == "test") {
 		return nil
 	}
@@ -44,11 +48,11 @@ func registerIdentity(router chi.Router, environment string, services *platform.
 	if code := os.Getenv("BITA_TEST_OTP"); code != "" {
 		captcha := os.Getenv("BITA_TEST_CAPTCHA")
 		if environment != "development" && environment != "test" ||
-			len(code) != 6 || !asciiDigits(code) || captcha == "" {
+			len(code) != 6 || !asciiDigits(code) {
 			return fmt.Errorf("invalid identity fixture configuration")
 		}
 		service = identity.NewFixture(services.DB, services.Redis, secret, code, captcha)
-		options.ConsultationDrafts = true
+		options.ConsultationDrafts = captcha != ""
 	} else {
 		var smsClient sms.Kavenegar
 		var captcha identity.ArCaptcha
@@ -97,7 +101,11 @@ func asciiDigits(value string) bool {
 }
 
 func makePaymentSettings(services *platform.Services, accounts *identity.Service) (*payments.Settings, error) {
-	return payments.NewSettings(services.DB, accounts, os.Getenv("BITA_PAYMENT_SETTINGS_KEY"),
+	key, err := config.Secret("BITA_PAYMENT_SETTINGS_KEY")
+	if err != nil {
+		return nil, err
+	}
+	return payments.NewSettings(services.DB, accounts, key,
 		map[string]payments.ProviderSettings{
 			"zibal": payments.ZibalSettings(os.Getenv("BITA_PATIENT_ORIGIN") + transport.ZibalCallbackPath),
 		})

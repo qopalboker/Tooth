@@ -16,6 +16,7 @@ import (
 	"bita.invalid/clinic/api/internal/booking"
 	"bita.invalid/clinic/api/internal/calendar"
 	"bita.invalid/clinic/api/internal/config"
+	"bita.invalid/clinic/api/internal/database"
 	"bita.invalid/clinic/api/internal/media"
 	"bita.invalid/clinic/api/internal/notifications"
 	"bita.invalid/clinic/api/internal/platform"
@@ -54,6 +55,17 @@ func run(ctx context.Context, component config.Component, cfg config.Config, log
 		}
 		defer services.Close()
 		check = services.Check
+		if os.Getenv("BITA_REQUIRE_MIGRATED_SCHEMA") == "true" {
+			startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := database.CheckSchema(startup, services.DB)
+			if err == nil {
+				err = services.Check(startup)
+			}
+			cancel()
+			if err != nil {
+				return err
+			}
+		}
 	}
 	var handler http.Handler
 	var checkout *booking.Checkout

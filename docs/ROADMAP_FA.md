@@ -71,7 +71,7 @@
 | SET-005 | ۰ — تحلیل و آماده‌سازی | [نمونه فنی پرریسک (Technical Spikes)](tasks/SET-005.md) | SET-004 | Done |
 | SET-006 | ۰ — تحلیل و آماده‌سازی | [Design System و وایرفریم Responsive](tasks/SET-006.md) | SET-001 | Done |
 | INF-001 | ۱ — زیرساخت و اسکلت | [ساخت Monorepo و قرارداد Workspace](tasks/INF-001.md) | SET-002, SET-006 | Done |
-| INF-002 | ۱ — زیرساخت و اسکلت | [Docker Compose توسعه](tasks/INF-002.md) | INF-001, SET-005 | Done |
+| INF-002 | ۱ — زیرساخت و اسکلت | [Docker Compose توسعه](tasks/INF-002.md) | INF-001, SET-005 | Done، شامل راه‌اندازی یکپارچه نسخه ۱ |
 | INF-003 | ۱ — زیرساخت و اسکلت | [CI و کیفیت کد](tasks/INF-003.md) | INF-001 | Done |
 | INF-004 | ۱ — زیرساخت و اسکلت | [اسکلت Go API و Worker](tasks/INF-004.md) | INF-001, SET-005 | Done |
 | INF-005 | ۱ — زیرساخت و اسکلت | [PostgreSQL، migration و داده ساختگی](tasks/INF-005.md) | INF-004, SET-003 | Done |

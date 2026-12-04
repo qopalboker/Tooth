@@ -9,7 +9,7 @@ x-health: &health
 x-backend: &backend
   image: bita-${COMPOSE_PROJECT_NAME:-dev}-api:foundation-dev
   networks: [private]
-  environment:
+  environment: &backend-env
     BITA_ENV: development
     BITA_API_ADDR: "0.0.0.0:8080"
     BITA_WORKER_ADDR: "0.0.0.0:8081"
@@ -21,9 +21,11 @@ x-backend: &backend
     BITA_S3_ACCESS_KEY: bita-dev-fixture
     BITA_S3_SECRET_KEY: bita-development-fixture
     BITA_PAYMENT_SETTINGS_KEY: "${BITA_PAYMENT_SETTINGS_KEY:-}"
+    BITA_PAYMENT_SETTINGS_KEY_FILE: /var/lib/bita/keys/payment-settings
     BITA_IDENTITY_SECRET: "${BITA_IDENTITY_SECRET:-}"
-    BITA_TEST_OTP: "${BITA_TEST_OTP:-}"
-    BITA_TEST_CAPTCHA: "${BITA_TEST_CAPTCHA:-}"
+    BITA_IDENTITY_SECRET_FILE: /var/lib/bita/keys/identity
+    BITA_TEST_OTP: "${BITA_TEST_OTP-123456}"
+    BITA_REQUIRE_MIGRATED_SCHEMA: "true"
     BITA_ENABLE_LIVE_IDENTITY_PROVIDERS: "${BITA_ENABLE_LIVE_IDENTITY_PROVIDERS:-false}"
     BITA_ARCAPTCHA_SITE_KEY: "${BITA_ARCAPTCHA_SITE_KEY:-}"
     BITA_ARCAPTCHA_SECRET_KEY: "${BITA_ARCAPTCHA_SECRET_KEY:-}"
@@ -34,6 +36,7 @@ x-backend: &backend
     BITA_IDENTITY_TRUST_PROXY: "true"
   tmpfs:
     - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+  volumes: [local-keys:/var/lib/bita/keys:ro]
 
 services:
   site:
@@ -94,10 +97,16 @@ services:
     <<: *backend
     pull_policy: never
     command: ["/app/bita-db", "prepare"]
+    environment:
+      <<: *backend-env
+      BITA_BOOTSTRAP_STAFF_USERNAME: "${BITA_BOOTSTRAP_STAFF_USERNAME-bita-local-admin}"
+      BITA_BOOTSTRAP_STAFF_PASSWORD: "${BITA_BOOTSTRAP_STAFF_PASSWORD-bita-local-fixture-pass}"
+    volumes: [local-keys:/var/lib/bita/keys]
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
       minio: {condition: service_healthy}
+    restart: "no"
 
   postgres:
     image: public.ecr.aws/docker/library/postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
@@ -151,6 +160,7 @@ services:
       site: {condition: service_healthy}
       staff: {condition: service_healthy}
       api: {condition: service_healthy}
+      worker: {condition: service_healthy}
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/_health"]
@@ -165,3 +175,4 @@ volumes:
   postgres-data:
   redis-data:
   minio-data:
+  local-keys:

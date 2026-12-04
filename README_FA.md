@@ -2,6 +2,39 @@
 
 این مخزن شامل مستندات اجرایی پروژه است. وضعیت و ترتیب کار در [Roadmap اجرایی](docs/ROADMAP_FA.md) ثبت می‌شوند.
 
+## راه‌اندازی محلی با Docker
+
+از ریشه مخزن اجرا کنید. Docker Engine و Docker Compose v2 لازم‌اند و اولین Build برای دریافت تصاویر و وابستگی‌ها به اینترنت نیاز دارد.
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose ps -a bootstrap
+```
+
+سایت و پنل بیمار در `http://bita.localhost:8080` و پنل کارکنان در `http://panel.bita.localhost:8080` قرار دارند. تنظیمات پیش‌فرض برای داده ساختگی‌اند و به فایل `.env` یا حساب سرویس بیرونی نیاز ندارند. برای ورود آزمایشی کارکنان روی دیتابیس خالی از `bita-local-admin` و `bita-local-fixture-pass` استفاده کنید. در ورود عادی بیمار با شماره ساختگی، کد `123456` را وارد کنید. فرم عمومی تا آماده‌شدن کپچا بسته می‌ماند. [تنظیمات توسعه](.env.example)
+
+| عملیات | فرمان |
+|---|---|
+| توقف | `docker compose stop` |
+| شروع دوباره بعد از توقف | `docker compose up -d` |
+| Restart سرویس‌های برنامه | `docker compose restart api worker site staff nginx` |
+| لاگ‌ها | `docker compose logs -f --tail=100` |
+| نتیجه مهاجرت | `docker compose ps -a bootstrap` و `docker compose logs bootstrap` |
+| حذف کانتینرها و شبکه با حفظ Volumeها | `docker compose down` |
+
+برای بکاپ محلی، ابتدا ورودی و پردازش نوشتن را متوقف کنید. مسیر بکاپ را بیرون از مخزن و در فضای رمزنگاری‌شده قرار دهید.
+
+```bash
+umask 077
+docker compose stop nginx api worker minio
+docker compose exec -T postgres pg_dump -Fc -U bita_dev -d bita_dev > "$BITA_BACKUP_DIR/postgres.dump"
+docker compose run --rm --no-deps -T --entrypoint tar minio -C /data -czf - . > "$BITA_BACKUP_DIR/minio-data.tar.gz"
+docker compose run --rm --no-deps -T --entrypoint tar api -C /var/lib/bita/keys -czf - . > "$BITA_BACKUP_DIR/local-keys.tar.gz"
+```
+
+این آرشیو MinIO به نسخه و پیکربندی ذخیره‌ساز محلی وابسته است. برای جابه‌جایی به Storage دیگر از بکاپ سطح اشیای S3 استفاده کنید. اگر کلیدها از Secret محیط تزریق شده‌اند، نسخهٔ حفاظت‌شدهٔ همان کلیدها برای بازیابی لازم است. پس از تکمیل بکاپ `docker compose up -d` را اجرا کنید. [راهنمای بکاپ و بازیابی](docs/BACKUP_RESTORE_FA.md)
+
 | سند | کاربرد |
 |---|---|
 | [AGENTS.md](AGENTS.md) | قواعد پروژه و ترتیب اعتبار منابع |

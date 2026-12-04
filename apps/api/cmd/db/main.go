@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
+	"bita.invalid/clinic/api/internal/config"
 	"bita.invalid/clinic/api/internal/database"
 	"bita.invalid/clinic/api/internal/identity"
 	"bita.invalid/clinic/api/internal/platform"
@@ -48,15 +50,29 @@ func run(args []string) error {
 		}
 		defer services.Close()
 		if command == "prepare" {
-			migrator, err := database.Migrator(services.DB)
+			count, err := database.ApplyMigrations(ctx, services.DB)
 			if err != nil {
-				return fmt.Errorf("initialize migration provider")
+				return err
 			}
-			if _, err := migrator.Up(ctx); err != nil {
-				return fmt.Errorf("apply migrations")
+			fmt.Printf("applied %d migration(s)\n", count)
+		}
+		if err := database.Seed(ctx, environment, services); err != nil {
+			return err
+		}
+		if command != "prepare" {
+			return nil
+		}
+		if err := config.PrepareDevelopmentSecrets(); err != nil {
+			return err
+		}
+		username := os.Getenv("BITA_BOOTSTRAP_STAFF_USERNAME")
+		password := os.Getenv("BITA_BOOTSTRAP_STAFF_PASSWORD")
+		if username != "" || password != "" {
+			if err := identity.BootstrapStaff(ctx, services.DB, username, password); err != nil && !errors.Is(err, identity.ErrStaffConflict) {
+				return fmt.Errorf("initialize synthetic staff account")
 			}
 		}
-		return database.Seed(ctx, environment, services)
+		return nil
 	}
 	db, err := platform.OpenDatabase(os.Getenv("BITA_DATABASE_URL"))
 	if err != nil {
@@ -73,17 +89,17 @@ func run(args []string) error {
 		fmt.Println("initial staff account created")
 		return nil
 	}
+	if command == "up" {
+		count, err := database.ApplyMigrations(ctx, db)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("applied %d migration(s)\n", count)
+		return nil
+	}
 	migrator, err := database.Migrator(db)
 	if err != nil {
 		return fmt.Errorf("initialize migration provider")
-	}
-	if command == "up" {
-		result, err := migrator.Up(ctx)
-		if err != nil {
-			return fmt.Errorf("apply migrations")
-		}
-		fmt.Printf("applied %d migration(s)\n", len(result))
-		return nil
 	}
 	version, err := migrator.GetDBVersion(ctx)
 	if err != nil {
