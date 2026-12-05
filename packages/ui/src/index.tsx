@@ -7,6 +7,7 @@ export { ConversationClose } from "./conversation-close";
 export { ChatThread } from "./chat-thread";
 export { useChatLive, type ChatEvent } from "./chat-live";
 export { PrivateAttachments } from "./private-attachments";
+export { PageNotFound, pageNotFoundTitle } from "./page-not-found";
 
 export { isLocale, localeRedirect, localeCookie, locales, type Locale } from "./locale";
 
